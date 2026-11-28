@@ -818,13 +818,14 @@ describe("#68 L 已加载集合生命周期", () => {
     });
     await dispatch("tool_search", JSON.stringify({ query: "widget_00" }), toolCtx(agent));
     expect(hasFullSchema(specOf(agent.toolSpecsFor(), "mcp__big__widget_00"), "schema-marker-big-widget_00")).toBe(true);
-    // fixture 稳健性（#98 回归定位，见 #123）：estimateTokens 把工具 schema 计入占用，
-    // read_file spec 增长（描述 + pages 参数）抬高基础占用后，同一 0.35 目标能垫进的消息
-    // 条数变少 —— 原来的「>6」是对 padHistory 条数的刀刃断言，与 spec 尺寸脆弱耦合
-    // （基线垫出 7-8 条，spec 增长后恰好 6 条）。保留场景前提：垫到 ≥0.35 阈值线；
-    // 护栏语义改为「确实垫进了真实历史」（≥5 条），防 padHistory 空转导致测试虚过。
-    padHistory(agent, Math.max(0.35, estimateTokens(agent.messages, agent.toolSpecsFor()) / 8_000 + 0.02));
-    expect(agent.messages.length).toBeGreaterThanOrEqual(5);
+    // fixture 稳健性（#98 回归，Boris 复核口径）：estimateTokens 把工具 schema 计入占用，
+    // spec 尺寸变化会改变同一目标下能垫进的消息条数。场景前提必须显式成立：
+    // 垫到 0.45（高于 compactThreshold 0.3，低于窗口；「usage 越线 → 自动压缩触发」
+    // 语义与基线一致，仅抬高目标让历史足够多），下方以 usage≥0.35 与 compactCalls>0
+    // 双重锁定场景；垫历史条数护栏维持原严格断言（>6）不降级。
+    padHistory(agent, Math.max(0.45, estimateTokens(agent.messages, agent.toolSpecsFor()) / 8_000 + 0.02));
+    expect(estimateTokens(agent.messages, agent.toolSpecsFor()) / 8_000).toBeGreaterThanOrEqual(0.35);
+    expect(agent.messages.length).toBeGreaterThan(6);
     const stats = await agent.send("new question after threshold compact");
     expect(stats.hadError).toBe(false);
     expect(compactCalls).toBeGreaterThan(0);

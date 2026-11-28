@@ -18,18 +18,14 @@ export const readFile: ToolImpl = {
     function: {
       name: "read_file",
       description:
-        "读取文本文件内容。返回带行号的内容（cat -n 风格）。可指定 offset/limit 分页读取大文件。" +
-        "图片（PNG/JPEG/GIF/WebP）作为视觉附件交给模型；PDF 提取文本层，pages 参数（如 \"1-5\"）按页渲染成图片（单次最多 20 页，依赖 poppler）。",
+        "读取文本文件内容（cat -n 风格）。可 offset/limit 分页。图片按视觉读取；PDF 提取文本层，pages 按页范围读取。",
       parameters: {
         type: "object",
         properties: {
           path: { type: "string", description: "文件路径，相对路径基于工作目录" },
           offset: { type: "integer", description: "起始行号（1 起），默认 1（仅文本文件）" },
           limit: { type: "integer", description: "最多读取行数，默认 2000（仅文本文件）" },
-          pages: {
-            type: "string",
-            description: 'PDF 页范围（如 "1-5"、"3"、"1,3-5"，单次最多 20 页）。指定时把页面渲染成图片（模型直接看版面）',
-          },
+          pages: { type: "string", description: 'PDF 页范围，如 "1-5"（单次最多 20 页）' },
         },
         required: ["path"],
       },
