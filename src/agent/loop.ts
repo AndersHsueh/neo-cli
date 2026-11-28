@@ -27,7 +27,8 @@ import { clearFileFreshness } from "../tools/fileFreshness.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
 import { formatModelLine } from "../prompt/modelLine.ts";
 import { isRecallMessage } from "../memory/port.ts";
-import { applyCompaction, planCompaction } from "./compact.ts";
+import { applyCompaction, planCompaction, type CompactionPlan } from "./compact.ts";
+import { DEFAULT_PREPARE_RATIO, Precompactor, preparedPlan } from "./precompact.ts";
 import { CompactBlockedError } from "./lifecycle.ts";
 import {
   PlanSession,
@@ -179,6 +180,14 @@ export class Agent {
    * resume 回来只保留 alwaysLoad 的工具（需要再搜一次）。
    */
   private mcpLoaded = new McpLoadState();
+
+  /**
+   * issue #96：后台预压缩器。
+   *
+   * 接近压缩阈值时在后台把摘要生成好，到阈值直接换上 —— 当前轮次不等模型。
+   * 挂在会话上：预压缩只活在本进程内，不写 session meta。
+   */
+  readonly precompactor = new Precompactor();
 
   constructor(readonly opt: AgentOptions) {
     this.mode = opt.mode;
@@ -601,6 +610,8 @@ export class Agent {
     // issue #68：/clear 是一次真实的会话重来 —— 已装入的 MCP 工具跟着丢，
     // 只留 alwaysLoad（它们由配置决定，不在这里）。
     this.mcpLoaded.clear();
+    // issue #96：历史被清空 → 后台预压缩备好的摘要作废（它覆盖的是已经不存在的消息）。
+    this.precompactor.clear();
     // issue #94：同一 Agent 实例复用，WeakMap 不会自动空；必须 clear() 已发出的 tracker。
     clearFileFreshness(this);
   }
@@ -622,7 +633,25 @@ export class Agent {
     const signal = this.abort.signal;
     const pre = await this.runPreCompact(opts.compactTrigger ?? "manual");
     signal.throwIfAborted();
-    if (pre.blocked) throw new CompactBlockedError(pre.reason);
+    if (pre.blocked) {
+      // issue #96：用户拒绝压缩 → 预备好的摘要一并作废，不留「下次偷偷换上」的后手。
+      this.precompactor.clear();
+      throw new CompactBlockedError(pre.reason);
+    }
+
+    // issue #96：后台预压缩命中 → 直接换上，不等模型（这才是「不卡轮次」）。
+    // 两个前提：
+    //  - 必须是**整体**压缩：定点压缩（from）压的是另一段，预备摘要覆盖不到。
+    //  - hook 附加了上下文就不能用：预备摘要是照着「没有附加指令」的输入生成的，
+    //    用了就等于把用户的 hook 指令绕过去 → 退回同步压缩重生成。
+    if (opts.from === undefined && pre.context === "") {
+      const prepared = await this.precompactor.take(this);
+      if (prepared) {
+        this.opt.console.info("已用后台预压缩摘要替换较早历史（无需等待）");
+        return this.applySummary(prepared.summary, preparedPlan(prepared, this.messages));
+      }
+    }
+
     const plan = planCompaction(this.messages, opts);
     const budget = Math.min(12_000, Math.floor(this.opt.cfg.contextWindow * 0.2));
     // 附加上下文只喂摘要器：拼在摘要提示之后，不落历史。
@@ -645,16 +674,32 @@ export class Agent {
     // 压缩请求本身也花 token：计入累计，否则 /cost 与真实账单对不上（P0-2）。
     if (res.usage) this.recordUsage(res.usage);
 
+    return this.applySummary(res.content.trim(), plan);
+  }
+
+  /**
+   * 压缩成功的公共收口：写回历史 + 记忆捕获 + 事件 + 记账。
+   *
+   * 同步压缩与「后台预压缩命中」走同一段 —— 两条路径的差别只有摘要从哪来，
+   * 落地后的历史形状、事件口径、记忆捕获时机必须完全一致。
+   */
+  private applySummary(
+    summary: string,
+    plan: CompactionPlan,
+  ): { beforeTokens: number; afterTokens: number } {
+    // 历史即将被替换：任何预备摘要到此为止（覆盖的是已经不存在的消息）。
+    this.precompactor.clear();
+
     // v0.2 记忆激活 §7.6.1 T2：压缩前捕获摘要 —— 历史即将被替换，
     // 这轮对话的信息价值最高（决策/踩坑很可能只在这一轮里出现过）。
     this.turnSeq += 1;
     try {
-      this.opt.memory?.captureCompact(res.content.trim(), this.turnSeq);
+      this.opt.memory?.captureCompact(summary, this.turnSeq);
     } catch {
       // 记忆失败不影响压缩
     }
 
-    this.messages = applyCompaction(this.messages, res.content.trim(), plan);
+    this.messages = applyCompaction(this.messages, summary, plan);
     // issue #68：压缩成功落地后，已装入的 MCP 工具跟着丢（发现它们的消息已被摘要替换，
     // 模型需要重新搜索）。**只在这里清** —— PreCompact 阻断与压缩失败都在上面抛错，
     // 走不到这一行，历史与已加载集合都原样保留。
@@ -676,6 +721,27 @@ export class Agent {
     this.lastCompact = { beforeTokens: plan.convoTokens, afterTokens };
     this.opt.onEvent?.({ type: "compact", data: { beforeTokens: plan.convoTokens, afterTokens } });
     return { beforeTokens: plan.convoTokens, afterTokens };
+  }
+
+  /**
+   * issue #96：接近阈值时后台预压缩（不阻塞本轮）。
+   *
+   * 只在「还没到压缩阈值」时启动：已经越过阈值就直接同步压缩，没必要再花一次摘要。
+   * 返回 true = 本次启动了后台预压缩。
+   */
+  maybePrepareCompaction(usage: number): boolean {
+    const cfg = this.opt.cfg;
+    if (cfg.compactBackground === false) return false;
+    const ratio = cfg.compactPrepareRatio ?? DEFAULT_PREPARE_RATIO;
+    if (!(usage >= ratio)) return false;
+    if (usage > cfg.compactThreshold) return false;
+    if (this.precompactor.active) return false;
+    if (this.messages.length <= 6) return false;
+    if (!this.precompactor.start(this, usage)) return false;
+    this.opt.console.info(
+      `上下文使用率 ${(usage * 100).toFixed(0)}%，后台预压缩摘要中…（到阈值直接替换，不卡本轮）`,
+    );
+    return true;
   }
 
   /**

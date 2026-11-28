@@ -65,7 +65,7 @@ import {
   numOrNull,
   str,
   windowSourceFor,
-  normalizeBaseUrl,
+  normalizeBaseUrl, resolveCompactConfig,
 } from "./config/types.ts";
 
 // 公共 API 以拆分前 src/config.ts 的导出为准；Raw、TIER_FIELD、num/bool/str 等解析辅助只在配置模块内部使用，不再导出。
@@ -687,7 +687,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     configuredContextWindowExplicit: ctxExplicit,
     globalWindowExplicit: typeof raw["context_window"] === "number",
     globalDefaults: { maxTokens: gMax, temperature: gTemp, contextWindow: gCtx },
-    compactThreshold: num(raw["compact_threshold"], num(dflt["compact_threshold"], 0.75)),
+    ...resolveCompactConfig(raw, dflt),
     maxToolIterations: num(raw["max_tool_iterations"], num(dflt["max_tool_iterations"], 80)),
     toolOutputLimit: num(raw["tool_output_limit"], num(dflt["tool_output_limit"], 30_000)),
     retry: resolveRetryConfig(raw["retry"]),

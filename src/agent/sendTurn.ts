@@ -179,6 +179,8 @@ export async function sendTurn(
 
     // 上下文超阈值 → 自动压缩
     const usage = estimateTokens(this.messages, specs) / this.opt.cfg.contextWindow;
+    // issue #96：接近阈值 → 后台预压缩（只生成摘要，不动历史；到阈值直接换上，不卡本轮）。
+    this.maybePrepareCompaction(usage);
     if (usage > this.opt.cfg.compactThreshold && this.messages.length > 6) {
       this.opt.console.info(`上下文使用率 ${(usage * 100).toFixed(0)}%，自动压缩中…`);
       // #64：PreCompact 拒绝 ≠ 压缩失败。拒绝是用户的决定，本轮必须明确停下，

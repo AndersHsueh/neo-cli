@@ -79,6 +79,10 @@
   "_model_fallback_note": "顶层有序模型备用链（#59）：数组顺序即优先级，最多 8 项，每项必须引用已存在的 provider_name；缺省或 [] = 禁用。CLI --fallback <provider>:<model> 可重复，任一项出现即整体替换本链；--no-fallback 本次禁用，二者互斥。只对主 Agent 请求生效：同模型重试耗尽后有界切换，已发出流式增量后禁止切换，只有完整成功才提交目标，会话内保持、不自动回切、不改写 settings；用量按实际 provider/model 分桶。与 model_routes.*.fallback_allowed（档位目标不可用时降级到 default 档）不同义。",
 
   "compact_threshold": 0.75,
+  "_compact_background_note": "后台预压缩（#96）：上下文使用率越过 compact_prepare_ratio 时，后台提前把摘要生成好；到 compact_threshold 直接替换较早历史，当前轮次不用停下来等模型。预压缩只生成摘要、不动历史，PreCompact hook 的拒绝语义不变。设为 false = 关闭预压缩，行为与开启前完全一致（代价是提前写好但没用上的摘要仍会花 token）。",
+  "compact_background": true,
+  "_compact_prepare_ratio_note": "后台预压缩的触发比例（上下文使用率 0..1），必须小于 compact_threshold；越界会被夹回（低于阈值 0.05、下限 0.1）。",
+  "compact_prepare_ratio": 0.6,
   "max_tool_iterations": 80,
   "tool_output_limit": 30000,
 

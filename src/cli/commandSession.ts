@@ -307,6 +307,16 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       ui.kv("threshold", `${(cfg.compactThreshold * 100).toFixed(0)}% · ${Math.round(
         cfg.compactThreshold * cfg.contextWindow,
       ).toLocaleString()} tokens`);
+      // issue #96：后台预压缩的实际取值（关掉时明说，不让人以为「预压缩没生效」是 bug）。
+      {
+        const prepareRatio = cfg.compactPrepareRatio ?? 0.6;
+        ui.kv(
+          "pre-compact",
+          cfg.compactBackground === false
+            ? c.dim("关闭（到阈值才同步压缩）")
+            : `${(prepareRatio * 100).toFixed(0)}% · 后台预压缩`,
+        );
+      }
       ui.kv("estimate", `${est.toLocaleString()} tokens ${c.dim(`(${(usage * 100).toFixed(1)}%)`)}`);
       ui.kv("messages", String(agent.messages.length));
       if (last) {

@@ -21,6 +21,49 @@ class ConfigError extends Error {
 
 export { ConfigError };
 
+/**
+ * issue #96：后台预压缩的默认触发比例（上下文使用率 0..1）。
+ *
+ * 缺省在 0.6 起后台生成摘要；压缩阈值缺省 0.75，于是留出约 15% 窗口的提前量。
+ * 真正的取值由 settings 的 compact_prepare_ratio 覆盖，这里是缺省与夹紧的基准。
+ */
+export const DEFAULT_COMPACT_PREPARE_RATIO = 0.6;
+
+/**
+ * issue #96：预压缩触发比例的夹紧。
+ *
+ * 规则：比例必须**低于**压缩阈值（到阈值时直接用预备摘要，比率 ≥ 阈值就没有「提前」可言），
+ * 且不低于 0.1（太低的比例会让预压缩几乎每轮都启动，白花 token）。
+ * 越界的值不是报错而是夹回 —— 配置写错不该让会话直接起不来。
+ */
+export function resolvePrepareRatio(ratio: number, threshold: number): number {
+  const upper = Math.max(0.1, threshold - 0.05);
+  return Math.min(Math.max(ratio, 0.1), upper);
+}
+
+/**
+ * issue #96：压缩相关配置的解析（阈值 + 后台预压缩开关/比例）。
+ *
+ * 放在类型模块而不是 config.ts：config.ts 的运行时导出被拆分残留守卫锁死
+ * （tests/source-hygiene.test.ts H1），新解析函数只能从这里进。
+ */
+export function resolveCompactConfig(raw: Raw, dflt: Raw): {
+  compactThreshold: number;
+  compactBackground: boolean;
+  compactPrepareRatio: number;
+} {
+  const threshold = num(raw["compact_threshold"], num(dflt["compact_threshold"], 0.75));
+  const prepare = num(
+    raw["compact_prepare_ratio"],
+    num(dflt["compact_prepare_ratio"], DEFAULT_COMPACT_PREPARE_RATIO),
+  );
+  return {
+    compactThreshold: threshold,
+    compactBackground: bool(raw["compact_background"], bool(dflt["compact_background"], true)),
+    compactPrepareRatio: resolvePrepareRatio(prepare, threshold),
+  };
+}
+
 export function windowSourceFor(cfg: Config, providerWindow: number | null | undefined): "config" | "default" {
   if (providerWindow != null) return "config";
   return cfg.globalWindowExplicit ? "config" : "default";
@@ -443,6 +486,18 @@ export interface Config {
   /** 顶层全局默认。provider 未覆盖某项时用它，切换 provider 时据此回滚。 */
   globalDefaults: { maxTokens: number; temperature: number; contextWindow: number };
   compactThreshold: number;
+  /**
+   * issue #96：后台预压缩开关。true（缺省）= 接近阈值时后台提前生成摘要，
+   * 到阈值直接替换、不卡当前轮次；false = 行为与 v0.5.1 完全一致。
+   * 缺省按开启处理（compactBackground !== false）。
+   */
+  compactBackground?: boolean;
+  /**
+   * issue #96：后台预压缩的触发比例（上下文使用率 0..1）。
+   * 必须小于 compactThreshold —— 到阈值时直接用预备摘要，不再同步压缩。
+   * 缺省 DEFAULT_COMPACT_PREPARE_RATIO。
+   */
+  compactPrepareRatio?: number;
   maxToolIterations: number;
   toolOutputLimit: number;
   /**
