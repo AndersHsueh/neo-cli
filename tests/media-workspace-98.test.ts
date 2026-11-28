@@ -27,6 +27,7 @@ import {
   popplerMissingHint,
 } from "../src/media/pdf.ts";
 import { readFile } from "../src/tools/readFile.ts";
+import { expandMessageReferences } from "../src/input/references.ts";
 import type { ToolCtx, ToolOutput } from "../src/tools/types.ts";
 
 function tmpWc(): string {
@@ -133,6 +134,7 @@ describe("media/pdf", () => {
 describe("read_file 图片/PDF（issue #98）", () => {
   const ctx = (cwd: string): ToolCtx => ({ cfg: { cwd } } as unknown as ToolCtx);
 
+
   test("PNG → 视觉附件（ToolOutput.images）", () => {
     const dir = tmpWc();
     const p = join(dir, "ui.png");
@@ -168,3 +170,57 @@ describe("read_file 图片/PDF（issue #98）", () => {
     expect(typeof out).toBe("string");
   });
 });
+
+describe("@ 引用图片与 PDF（issue 验收 1）", () => {
+  test("expandMessageReferences：@pic.png → images 通道（不进文本预算）", async () => {
+    const dir = tmpWc();
+    const p = join(dir, "ui.png");
+    writeFileSync(p, fakePngBytes(4, 2));
+    const r = await expandMessageReferences(`看这张 @ui.png`, {
+      cwd: dir,
+      readImage: (path) => ({ dataUrl: `data:image/png;base64,AAA:${path}`, bytes: 3 }),
+    });
+    expect(r.images.length).toBe(1);
+    expect(r.images[0]!.path).toBe("ui.png");
+    expect(r.images[0]!.dataUrl).toContain("ui.png");
+    expect(r.text).not.toContain("data:image"); // 图片不进引用块文本
+    expect(r.refs[0]!.lines).toBe(0);
+    expect(r.errors.length).toBe(0);
+  });
+
+  test("@pdf → PDF 文本层进引用块（注入假 pdftotext）", async () => {
+    const dir = tmpWc();
+    const p = join(dir, "spec.pdf");
+    writeFileSync(p, "%PDF-1.4 /Type /Pages /Count 3");
+    const r = await expandMessageReferences(`读 @spec.pdf`, {
+      cwd: dir,
+      readPdfText: () => ({ ok: true, text: "PDF 行一\nPDF 行二" }),
+    });
+    expect(r.images.length).toBe(0);
+    expect(r.text).toContain("spec.pdf");
+    expect(r.text).toContain("PDF 行一");
+    expect(r.errors.length).toBe(0);
+  });
+
+  test("@pdf 缺依赖/超页数 → 可执行 reason 进 errors，不阻断", async () => {
+    const dir = tmpWc();
+    const p = join(dir, "big.pdf");
+    writeFileSync(p, "%PDF-1.4 /Type /Pages /Count 30");
+    const r = await expandMessageReferences(`读 @big.pdf`, {
+      cwd: dir,
+      readPdfText: () => ({ ok: false, reason: "PDF 有 30 页，超过整份读取上限 10 页。请用 pages 参数…" }),
+    });
+    expect(r.errors.length).toBe(1);
+    expect(r.errors[0]).toContain("pages");
+    expect(r.text).toBe(`读 @big.pdf`); // 按原文保留
+  });
+
+  test("非图片/PDF 的 @ 引用行为不变（文本块照旧）", async () => {
+    const dir = tmpWc();
+    writeFileSync(join(dir, "a.txt"), "hello");
+    const r = await expandMessageReferences(`看 @a.txt`, { cwd: dir });
+    expect(r.images.length).toBe(0);
+    expect(r.text).toContain("——— a.txt");
+  });
+});
+

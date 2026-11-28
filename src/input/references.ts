@@ -11,6 +11,8 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } fro
 import { isAbsolute, join } from "node:path";
 
 import { isAtBoundary, stripTrailingPunct } from "./completion.ts";
+import { isImagePath, prepareImage } from "../media/images.ts";
+import { isPdfPath, pdfExtractText } from "../media/pdf.ts";
 
 export interface Reference {
   /** 原文片段（含 `@`），用于定位。 */
@@ -44,6 +46,16 @@ export interface ExpandOptions {
   maxBytesTotal?: number;
   /** issue #67：已连接 MCP 资源。不传则所有 `@` 都按文件路径处理。 */
   mcp?: McpReferenceSource;
+  /**
+   * issue #98：读取图片为视觉附件（data URL）。返回 null = 读取失败（原因由调用方自行报告）。
+   * 不传 = 默认实现（media/images.ts 的 prepareImage，含过大 PNG 降采样）。
+   */
+  readImage?: (path: string) => { dataUrl: string; bytes: number } | null;
+  /**
+   * issue #98：提取 PDF 文本层。ok:false 时 reason 会进 errors 展示。
+   * 不传 = 默认实现（media/pdf.ts 的 pdfExtractText，走 pdftotext）。
+   */
+  readPdfText?: (path: string) => { ok: true; text: string } | { ok: false; reason: string } | null;
 }
 
 export interface ExpandedRef {
@@ -58,6 +70,11 @@ export interface ExpandResult {
   refs: ExpandedRef[];
   /** 非致命问题，调用方打一行软提示即可；不阻断发送。 */
   errors: string[];
+  /**
+   * issue #98：`@` 引用的图片（视觉附件）。发送方把它并进本轮 image_url parts；
+   * 与文本预算无关（图片有自己的大小上限与降采样），refs 里对应条目 lines=0。
+   */
+  images: { path: string; dataUrl: string }[];
 }
 
 export const DEFAULT_MAX_FILES = 5;
@@ -105,6 +122,17 @@ function defaultStatSize(path: string): number {
   return statSync(path).size;
 }
 
+/** issue #98：默认图片读取（含过大 PNG 降采样；失败返回 null，原因由 read_file 场景报）。 */
+function defaultReadImage(path: string): { dataUrl: string; bytes: number } | null {
+  const r = prepareImage(path);
+  return r.ok ? { dataUrl: r.dataUrl, bytes: r.bytes } : null;
+}
+
+/** issue #98：默认 PDF 文本层提取（pdftotext；缺依赖/超页数时 ok:false + 可执行 reason）。 */
+function defaultReadPdfText(path: string): { ok: true; text: string } | { ok: false; reason: string } {
+  return pdfExtractText(path);
+}
+
 /**
  * 只读前 bytes 字节（按预算截断时用，避免把 50MB 文件整份读进内存）。
  *
@@ -141,7 +169,7 @@ function normPath(p: string): string {
  */
 export function expandReferences(text: string, opts: ExpandOptions): ExpandResult {
   const refs0 = parseReferences(text);
-  if (refs0.length === 0) return { text, refs: [], errors: [] };
+  if (refs0.length === 0) return { text, refs: [], errors: [], images: [] };
 
   // 相对路径一律相对 `opts.cwd`（cfg.cwd）解析：neo 可以用 -C 切工作目录，
   // 但 process.cwd() 仍是启动目录，直接用相对路径会「明明有文件却报不存在」。
@@ -157,6 +185,7 @@ export function expandReferences(text: string, opts: ExpandOptions): ExpandResul
   const refs: ExpandedRef[] = [];
   const bodies: string[] = [];
   const errors: string[] = [];
+  const images: { path: string; dataUrl: string }[] = [];
   const seen = new Set<string>();
   let totalBytes = 0;
 
@@ -174,6 +203,58 @@ export function expandReferences(text: string, opts: ExpandOptions): ExpandResul
       errors.push(`${r.token} 不存在，按原文保留`);
       continue;
     }
+
+    // issue #98：图片走视觉附件通道，不进文本预算、不进引用块。
+    if (isImagePath(abs)) {
+      const img = (opts.readImage ?? defaultReadImage)(abs);
+      if (!img) {
+        errors.push(`${r.token} 图片读取失败（过大或无法读取）；模型可用 read_file 读取以获得具体原因`);
+        continue;
+      }
+      images.push({ path, dataUrl: img.dataUrl });
+      refs.push({ path, lines: 0, truncated: false });
+      continue;
+    }
+
+    // issue #98：PDF 整份文本层提取（pages 按页渲染走 read_file；@ 引用只做整份提取）。
+    if (isPdfPath(abs)) {
+      const remaining = maxBytes - totalBytes;
+      if (remaining <= 0) {
+        errors.push(`${r.token} 会让引用总量超出 ${maxBytes} 字节预算，已跳过`);
+        continue;
+      }
+      const pdf = (opts.readPdfText ?? defaultReadPdfText)(abs);
+      if (pdf === null) {
+        errors.push(`${r.token} PDF 读取失败`);
+        continue;
+      }
+      if (!pdf.ok) {
+        errors.push(`${r.token} ${pdf.reason}`);
+        continue;
+      }
+      let content = pdf.text;
+      let truncatedByBytes = false;
+      if (Buffer.byteLength(content, "utf8") > remaining) {
+        const buf = Buffer.from(content, "utf8").subarray(0, remaining);
+        content = new TextDecoder("utf-8", { fatal: false }).decode(buf, { stream: true });
+        truncatedByBytes = true;
+      }
+      totalBytes += Buffer.byteLength(content, "utf8");
+      // 与下方文本路径同口径：行数裁剪（sync 版无 applyBudget，就地内联）
+      let body = content;
+      let lines = content.split("\n").length;
+      if (content.endsWith("\n")) lines -= 1;
+      let clippedTruncated = truncatedByBytes;
+      if (lines > maxLines) {
+        body = content.split("\n").slice(0, maxLines).join("\n");
+        lines = maxLines;
+        clippedTruncated = true;
+      }
+      refs.push({ path, lines, truncated: clippedTruncated });
+      bodies.push(body);
+      continue;
+    }
+
     // 先看大小再读：预算只有 60KB，读进 50MB 再丢弃纯属浪费（实测 5.86ms + 50MB 瞬时占用）
     let size = 0;
     try {
@@ -214,7 +295,7 @@ export function expandReferences(text: string, opts: ExpandOptions): ExpandResul
     bodies.push(body);
   }
 
-  if (refs.length === 0) return { text, refs, errors };
+  if (refs.length === 0) return { text, refs, errors, images };
 
   const blocks = refs.map((r, i) => {
     const head = `——— ${r.path}（${r.lines} 行${r.truncated ? "，已截断" : ""}）———`;
@@ -225,6 +306,7 @@ export function expandReferences(text: string, opts: ExpandOptions): ExpandResul
     text: `${text}\n\n以下是 @ 引用的文件内容：\n${blocks.join("\n\n")}`,
     refs,
     errors,
+    images,
   };
 }
 
@@ -274,7 +356,7 @@ export async function expandMessageReferences(
   opts: ExpandOptions,
 ): Promise<ExpandResult> {
   const refs0 = parseReferences(text);
-  if (refs0.length === 0) return { text, refs: [], errors: [] };
+  if (refs0.length === 0) return { text, refs: [], errors: [], images: [] };
 
   const absOf = (p: string): string => (isAbsolute(p) ? p : join(opts.cwd, p));
   const exists = opts.exists ?? defaultExists;
@@ -288,6 +370,7 @@ export async function expandMessageReferences(
 
   const collected: CollectedRef[] = [];
   const errors: string[] = [];
+  const images: { path: string; dataUrl: string }[] = [];
   const seenFile = new Set<string>();
   const seenMcp = new Set<string>();
   let totalBytes = 0;
@@ -372,6 +455,48 @@ export async function expandMessageReferences(
       errors.push(`${r.token} 不存在，按原文保留`);
       continue;
     }
+
+    // issue #98：图片走视觉附件通道，不进文本预算、不进引用块。
+    if (isImagePath(abs)) {
+      const img = (opts.readImage ?? defaultReadImage)(abs);
+      if (!img) {
+        errors.push(`${r.token} 图片读取失败（过大或无法读取）；模型可用 read_file 读取以获得具体原因`);
+        continue;
+      }
+      images.push({ path, dataUrl: img.dataUrl });
+      collected.push({ kind: "file", path, lines: 0, truncated: false, body: "" });
+      continue;
+    }
+
+    // issue #98：PDF 整份文本层提取（pages 按页渲染走 read_file；@ 引用只做整份提取）。
+    if (isPdfPath(abs)) {
+      const remaining = maxBytes - totalBytes;
+      if (remaining <= 0) {
+        errors.push(`${r.token} 会让引用总量超出 ${maxBytes} 字节预算，已跳过`);
+        continue;
+      }
+      const pdf = (opts.readPdfText ?? defaultReadPdfText)(abs);
+      if (pdf === null) {
+        errors.push(`${r.token} PDF 读取失败`);
+        continue;
+      }
+      if (!pdf.ok) {
+        errors.push(`${r.token} ${pdf.reason}`);
+        continue;
+      }
+      let content = pdf.text;
+      let truncatedByBytes = false;
+      if (Buffer.byteLength(content, "utf8") > remaining) {
+        const buf = Buffer.from(content, "utf8").subarray(0, remaining);
+        content = new TextDecoder("utf-8", { fatal: false }).decode(buf, { stream: true });
+        truncatedByBytes = true;
+      }
+      totalBytes += Buffer.byteLength(content, "utf8");
+      const clipped = applyBudget(content);
+      collected.push({ kind: "file", path, lines: clipped.lines, truncated: clipped.truncated || truncatedByBytes, body: clipped.body });
+      continue;
+    }
+
     let size = 0;
     try {
       size = statSize(absOf(path));
@@ -407,7 +532,8 @@ export async function expandMessageReferences(
     });
   }
 
-  if (collected.length === 0) return { text, refs: collected.map(({ path, lines, truncated }) => ({ path, lines, truncated })), errors };
+  if (collected.length === 0)
+    return { text, refs: collected.map(({ path, lines, truncated }) => ({ path, lines, truncated })), errors, images };
 
   const files = collected.filter((c) => c.kind === "file");
   const resources = collected.filter((c) => c.kind === "mcp");
@@ -432,5 +558,6 @@ export async function expandMessageReferences(
     text: `${text}\n\n${sections.join("\n\n")}`,
     refs: collected.map(({ path, lines, truncated }) => ({ path, lines, truncated })),
     errors,
+    images,
   };
 }

@@ -39,6 +39,8 @@ export async function prepareUserLine(s: ExpandSession, line: string, attachment
     },
   });
   const resolved = resolveLine(expanded.text, attachments);
+  // issue #98：@ 引用的图片并入发送图片队列（与剪贴板贴图同一 image_url 通道）。
+  const allImages = [...resolved.images, ...expanded.images.map((i) => i.dataUrl)];
   let committed = false;
   const commit = (): void => {
     if (committed) return;
@@ -54,10 +56,10 @@ export async function prepareUserLine(s: ExpandSession, line: string, attachment
       ui.line(c.dim(`· 已引用 ${expanded.refs.length} 个文件（+${lines} 行）`));
     }
     for (const e of expanded.errors) ui.line(c.dim(`· ${e}`));
-    if (resolved.images.length > 0) {
+    if (allImages.length > 0) {
       // PRD §5.8：用户对「发出去了什么」有知情权（图片可能含敏感信息）
-      ui.line(c.dim(`· 已发送图片 ×${resolved.images.length}`));
+      ui.line(c.dim(`· 已发送图片 ×${allImages.length}`));
     }
   };
-  return { ...resolved, commit };
+  return { text: resolved.text, images: allImages, commit };
 }

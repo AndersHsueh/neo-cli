@@ -161,7 +161,7 @@ describe("C3b 展开", () => {
 
   test("没有引用时原样返回", () => {
     const r = expandReferences("普通消息", deps);
-    expect(r).toEqual({ text: "普通消息", refs: [], errors: [] });
+    expect(r).toEqual({ text: "普通消息", refs: [], errors: [], images: [] });
   });
 });
 

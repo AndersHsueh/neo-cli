@@ -152,6 +152,8 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
     }
 
     // issue #67：-p 同样展开 @ 文件与 MCP 资源（失败只警告不阻断）。
+    /** issue #98：@ 引用展开出的图片 data URL（agent.send 的 images 输入）。 */
+    let atImages: string[] = [];
     {
       const expanded = await expandMessageReferences(prompt, {
         cwd: cfg.cwd,
@@ -167,6 +169,8 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
         console.error(c.dim(`· 已引用 ${nFiles} 个（+${lines} 行）`));
       }
       prompt = expanded.text;
+      // issue #98：@ 引用的图片并入本轮 image_url parts（与剪贴板贴图同通道）。
+      atImages = expanded.images.map((i) => i.dataUrl);
     }
 
     // #37 init：oneShotDrive 确定后、首次 agent.send() 前恰好一次。
@@ -230,7 +234,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
     try {
       if (!oneShotDrive) {
         streamBeginTurn();
-        stats = await agent.send(prompt);
+        stats = await agent.send({ text: prompt, images: atImages });
       } else {
         // 本地 while 循环消费 DriveManager 的 action（不排交互队列）。
         const dm = new DriveManager({
@@ -272,7 +276,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
         let final: DriveRunResult;
         for (;;) {
           streamBeginTurn();
-          stats = await agent.send(prompt);
+          stats = await agent.send({ text: prompt, images: atImages });
           round += 1;
           // #64：hook 阻断 / 用户中断时不得继续花模型
           // （不跑检查命令、不问 judge、不再排下一轮）。终态按「未达成」收口，
