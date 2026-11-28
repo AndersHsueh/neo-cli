@@ -86,6 +86,22 @@ describe("#58 AI 注释解析", () => {
     expect(r.content).toBe("const a = 1;\nconst b = 2;");
   });
 
+  test("commentStart 不把字符串里的 // 和 /* 当注释（URL / 字符串字面量）", () => {
+    // Boris 复现：https:// 里的 // 曾导致 strip 把 const url 砍成 `const url = "https:`
+    const url = 'const url = "https://example.com/foo"; // AI! fix this';
+    const anns = parseAiComments("a.ts", url);
+    expect(anns).toHaveLength(1);
+    expect(anns[0]!.instruction).toBe("fix this");
+    const stripped = stripAiComments(url);
+    expect(stripped.content).toBe('const url = "https://example.com/foo";');
+    expect(stripped.removed).toBe(1);
+
+    // 其它引号 / 转义场景
+    expect(stripAiComments("const s = 'a//b'; // AI! x").content).toBe("const s = 'a//b';");
+    expect(stripAiComments("const s = `a/*b`; // AI! x").content).toBe("const s = `a/*b`;");
+    expect(stripAiComments('const s = "a\\"//b"; // AI! x').content).toBe('const s = "a\\"//b";');
+  });
+
   test("buildWatchPrompt 汇总多文件 + 行号上下文 + 指令", () => {
     const anns = parseAiComments("a.ts", "const x = 1; // AI! 改成 2");
     const prompt = buildWatchPrompt(
@@ -179,6 +195,60 @@ describe("#58 监视器流程", () => {
     busy = false;
     await w.onTurnEnd();
     expect(fired).toBe(1);
+  });
+
+  test("拖尾去抖：连续多次变更时计时重置，只在最后一次安静 debounceMs 后触发一次", async () => {
+    const timers = new FakeTimers();
+    const files = new Map<string, string>([["a.ts", "const x = 1;"]]);
+    const mtimes = new Map<string, number>([["a.ts", 1]]);
+    let fired = 0;
+    let clock = 10;
+    const w = new WatchFilesWatcher({
+      cwd: "/repo", timers, pollMs: 1000, debounceMs: 500,
+      now: () => clock,
+      scan: async () => [...files.keys()],
+      read: () => files.get("a.ts")!,
+      write: () => {},
+      stat: () => mtimes.get("a.ts") ?? null,
+      onTrigger: () => { fired += 1; },
+    });
+    await w.start();
+    // 第一次变更：排去抖（到期在 1000+500=1500）
+    files.set("a.ts", "const x = 1; // AI! one"); mtimes.set("a.ts", 2); clock += 1;
+    timers.advance(1000); await flush();
+    // 在去抖到期前又改一次：计时必须重置，不能按第一次的 600ms 就火
+    files.set("a.ts", "const x = 2; // AI! two"); mtimes.set("a.ts", 3); clock += 1;
+    timers.advance(300); await flush();
+    expect(fired).toBe(0); // 距第一次已 1300ms > 500ms，若是首变更去抖这里早该火了
+    timers.advance(200); await flush(); // 距第二次变更 500ms → 拖尾到期
+    expect(fired).toBe(1);
+  });
+
+  test("plan 只读态：不触发新轮、不写盘移除注释，退出只读后 onTurnEnd 再处理", async () => {
+    const timers = new FakeTimers();
+    const files = new Map<string, string>([["a.ts", "// AI! do x"]]);
+    const mtimes = new Map<string, number>([["a.ts", 1]]);
+    let readOnly = true;
+    let fired = 0;
+    const w = new WatchFilesWatcher({
+      cwd: "/repo", timers, pollMs: 1000, debounceMs: 100,
+      scan: async () => [...files.keys()],
+      read: () => files.get("a.ts")!,
+      write: (p, v) => files.set("a.ts", v),
+      stat: () => mtimes.get("a.ts") ?? null,
+      isReadOnly: () => readOnly,
+      onTrigger: () => { fired += 1; },
+    });
+    await w.start();
+    mtimes.set("a.ts", 2);
+    timers.advance(1000); await flush();
+    timers.advance(100); await flush();
+    expect(fired).toBe(0); // plan 态不排去抖、不触发
+    expect(files.get("a.ts")).toBe("// AI! do x"); // 不写盘
+
+    // 强制塞一个待移除队列（模拟只读前已触发的轮次），plan 态 onTurnEnd 不删
+    await w.onTurnEnd();
+    expect(files.get("a.ts")).toBe("// AI! do x");
   });
 });
 

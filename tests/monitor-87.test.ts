@@ -191,12 +191,19 @@ afterEach(() => {
 /* ================================================================== */
 
 describe("A87 命令解析与列表文案", () => {
-  test("A1 斜杠命令名是 /monitor，不是 /watch；登记进 COMMANDS 与 knownSlashCommand", () => {
-    expect(COMMANDS.some((c) => c.name === "monitor")).toBe(true);
-    expect(COMMANDS.some((c) => c.name === "watch")).toBe(false);
+  test("A1 /monitor 与 /watch 是两个独立命令：/monitor 仍是事件监视，/watch 是 #58 的 AI 注释触发，不是别名", () => {
+    const monitor = COMMANDS.find((c) => c.name === "monitor");
+    const watch = COMMANDS.find((c) => c.name === "watch");
+    expect(monitor).toBeDefined();
+    // #58：/watch 独立登记，描述指向 AI 注释触发，不再断言「没有 /watch」。
+    expect(watch).toBeDefined();
+    expect(watch!.description).toContain("AI 注释");
+    expect(watch!.description).not.toContain("--for");
     expect(knownSlashCommand("/monitor")).toBe("monitor");
     expect(knownSlashCommand("/monitor --for 10m tail -f log")).toBe("monitor");
-    expect(knownSlashCommand("/watch")).toBeNull();
+    // /watch 解析成自己的命令名，不会被 /monitor 的解析器吞掉。
+    expect(knownSlashCommand("/watch")).toBe("watch");
+    expect(knownSlashCommand("/watch start")).toBe("watch");
   });
 
   test("A2 /monitor 无参 = 列表；stop 要 id 或 all；关键字是 stop 不是 kill", () => {

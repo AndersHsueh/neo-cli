@@ -26,7 +26,7 @@ export interface WatchFilesDeps {
   cwd: string;
   /** 轮询间隔，默认 1000ms。 */
   pollMs?: number;
-  /** 保存去抖：最后一次变更后安静多久才触发，默认 600ms。 */
+  /** 拖尾去抖：每次检测到变更都重新计时，最后变更后安静这么久才触发，默认 600ms。 */
   debounceMs?: number;
   now?: () => number;
   timers?: WatchTimers;
@@ -40,6 +40,8 @@ export interface WatchFilesDeps {
   onNotice?: (line: string) => void;
   /** 主循环忙时暂缓触发，等 onTurnEnd 再试。 */
   isBusy?: () => boolean;
+  /** plan 只读态：不触发新轮、不写盘移除注释（#58 复审 #4）。 */
+  isReadOnly?: () => boolean;
 }
 
 const BINARY_SKIP = /\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|tar|woff2?|ttf|eot|mp[34]|wav|mov|mp4|bin|exe|so|dylib|o|a)$/i;
@@ -200,8 +202,15 @@ export class WatchFilesWatcher {
     }
   }
 
+  /**
+   * 拖尾去抖：每次检测到变更都撤销旧计时器重新计时，
+   * 只有「最后一次变更后安静 debounceMs」才真正触发。
+   * 注意 plan 只读态下不排计时器，避免退出只读后又冒出一轮。
+   */
   private scheduleFlush(): void {
-    if (!this.running || this.debounceTimer !== null) return;
+    if (!this.running) return;
+    if (this.deps.isReadOnly?.() === true) return;
+    this.clearDebounce();
     this.debounceTimer = this.timers.set(() => {
       this.debounceTimer = null;
       this.tryFlush();
@@ -211,6 +220,8 @@ export class WatchFilesWatcher {
   /** 去抖到期 / 回合结束：把所有带注释的文件汇总成一轮。 */
   private tryFlush(): void {
     if (!this.running) return;
+    // plan 只读态：不触发新轮、也不移除注释（写盘）。
+    if (this.deps.isReadOnly?.() === true) return;
     if (this.deps.isBusy?.() === true) return;
     const annotated = [...this.files.entries()].filter(([, f]) => f.annotations.length > 0);
     if (annotated.length === 0) return;
@@ -235,6 +246,8 @@ export class WatchFilesWatcher {
 
   private async flushStrip(): Promise<void> {
     if (this.stripQueue.size === 0) return;
+    // plan 只读态：保留队列，不写盘移除注释（退出只读后由 onTurnEnd 再处理）。
+    if (this.deps.isReadOnly?.() === true) return;
     const queue = [...this.stripQueue];
     this.stripQueue.clear();
     for (const rel of queue) {

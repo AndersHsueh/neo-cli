@@ -285,6 +285,8 @@ export function createRepl(s: AppSession): ReplState {
   const watcher = new WatchFilesWatcher({
     cwd: cfg.cwd,
     isBusy: () => repl.turnActive,
+    // plan 只读态：不触发新轮、不写盘移除注释（#58 复审 #4）。
+    isReadOnly: () => agent.effectiveMode === "plan",
     onNotice: (line) => ui.line(c.dim(line)),
     onTrigger: (prompt) => {
       // 与监视事件同口径：插到排队用户消息前，作为自动轮跑一轮。

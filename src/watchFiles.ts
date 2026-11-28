@@ -44,22 +44,35 @@ const COMMENT_ENDERS = ["-->", "*/", "//"] as const;
 /**
  * 找出一行里最早出现的注释起始位置；没有注释返回 -1。
  *
- * `*` 只在行首（可有缩进）时算块注释续行，避免把乘法 `a * b` 当注释。
+ * 关键：跳过字符串字面量内部的注释符。URL（`https://…`）里的 `//`、
+ * `"a/*b"` 里的 `/*` 都不是注释 —— 否则 strip 会把 `https://` 砍成 `https:`。
+ * 支持单引号 / 双引号 / 反引号与 `\` 转义。
+ * `# / -- / ; / % / *` 只在行首（可有缩进）算注释，避免 `int x = 1;` 的分号、
+ * `a * b` 的星号被误认；`*` 在行首算块注释续行。
  */
 export function commentStart(line: string): number {
-  let best = -1;
-  for (const token of COMMENT_STARTERS) {
-    const i = line.indexOf(token);
-    if (i >= 0 && (best === -1 || i < best)) best = i;
+  const firstNonSpace = line.search(/\S/);
+  let quote: "'" | '"' | "`" | null = null;
+  let escaped = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i] ?? "";
+    if (quote !== null) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === "`") { quote = ch; continue; }
+    for (const token of COMMENT_STARTERS) {
+      if (line.startsWith(token, i)) return i;
+    }
+    if (i === firstNonSpace) {
+      for (const token of LINE_START_STARTERS) {
+        if (line.startsWith(token, i)) return i;
+      }
+    }
   }
-  // # / -- / ; / % / * 只在整行（忽略缩进）以它开头时算注释，
-  // 否则 `const x = 1;` 的分号、`a * b` 的星号都会被误认成注释。
-  const leading = line.trimStart();
-  const indent = line.length - leading.length;
-  for (const token of LINE_START_STARTERS) {
-    if (leading.startsWith(token) && (best === -1 || indent < best)) best = indent;
-  }
-  return best;
+  return -1;
 }
 
 /**
