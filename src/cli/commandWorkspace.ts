@@ -19,6 +19,7 @@ import {
   summarizePatch,
 } from "../review.ts";
 import { handleWorktreeCommand, settleBindingAfterCd } from "./sessionWorktree.ts";
+import { handlePluginCommand } from "./commandPlugin.ts";
 import {
   applyRestored,
   listSessions,
@@ -68,6 +69,9 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
     onMailboxRekey, onNameChange,
   } = ctx;
   switch (cmd) {
+    // issue #38：插件包安装管理（实现在 commandPlugin.ts，本文件已接近行数上限）。
+    case "plugin":
+      return handlePluginCommand(arg, ctx);
     case "skills": {
       if (cfg.safeMode) {
         ui.blank();

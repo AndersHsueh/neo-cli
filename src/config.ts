@@ -32,6 +32,7 @@ import {
 } from "./mailbox/types.ts";
 import { findSettingsPath, packageRoot } from "./config/settingsPath.ts";
 import { resolveOutputStyleConfig } from "./outputStyle/resolve.ts";
+import { mergePluginsIntoConfig } from "./pluginMerge.ts";
 
 import {
   API_TYPE_PREFERENCE,
@@ -726,6 +727,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
   };
 
   if (overrides.cwd && !isAbsolute(overrides.cwd)) cfg.cwd = resolve(here, overrides.cwd);
+  mergePluginsIntoConfig(cfg, parseMcpServers); // #38：overrides 之后合并，尊重 safeMode。
   bindStartupProviderModel(cfg, raw["default_provider"], overrides, applyTier, switchProvider);
   return cfg;
 }

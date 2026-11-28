@@ -489,6 +489,11 @@ export interface Config {
   /** 额外技能目录（v0.4.1 B3）：按顺序只读扫描，用于外部技能包/团队共享目录。 */
   skillsExtraPaths?: string[];
   /**
+   * 插件安装根目录（issue #38）。默认 ~/.neo/plugins；可注入以便测试不写用户真实目录。
+   * 从 settings.json 的 `plugins_store` 读取。
+   */
+  pluginsStore?: string;
+  /**
    * 用户级自定义子代理库路径（issue #36）。默认 ~/.neo/agents。
    * 必须可注入：测试不得扫描用户真实的 ~/.neo/agents/。
    */
