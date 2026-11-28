@@ -24,6 +24,17 @@ import type { SessionMeta } from "../session.ts";
 import type { TodoItem } from "../tools/todo.ts";
 import type { SelectDeps } from "../ui/select.ts";
 import type { Console } from "../ui/console.ts";
+import type { ChannelKind } from "../channels/types.ts";
+
+/** 会话通道控制（issue #109）；不传 = 本入口无通道（测试裸 ctx / -p）。 */
+export interface ChannelControl {
+  status: () => string[];
+  pair: (kind: ChannelKind) => { code: string; expiresAt: number };
+  enable: (kind: ChannelKind) => void;
+  disable: (kind: ChannelKind) => boolean;
+  setAllow: (kind: ChannelKind, senderId: string, allow: boolean) => boolean;
+  setAutoRelay: (on: boolean) => void;
+}
 
 export interface CommandContext {
   agent: Agent;
@@ -40,6 +51,8 @@ export interface CommandContext {
   shutdown: () => void | Promise<void>;
   selectDeps: SelectDeps;
   mailbox: Mailbox | null;
+  /** 会话通道控制（issue #109）；不传 = 本入口无通道。 */
+  channels?: ChannelControl;
   checkpoints: CheckpointStore | null;
   injectMailbox?: (env: Envelope) => void;
   onMailboxRekey?: () => void;

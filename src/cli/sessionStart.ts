@@ -54,6 +54,9 @@ import { makeListPeersTool, makeSendMessageTool } from "../tools/mailbox.ts";
 import { lspServers } from "../lsp/index.ts";
 import { formatResumeWarning } from "../turnDiagnostics.ts";
 import { bootstrap } from "./bootstrap.ts";
+import { loadChannelsConfig, saveChannelsConfig } from "../channels/config.ts";
+import { ChannelRuntime } from "../channels/runtime.ts";
+import { makeChannelReplyTool } from "../channels/tool.ts";
 
 /**
  * 后台 wiki 维护 worker 的生产实现（issue #53）：fast 档子代理 + 白名单 + 写锁。
@@ -709,7 +712,26 @@ export async function startSession(s: BootstrapSession) {
     });
   }
 
+  // issue #109：会话通道运行时。回调走 s.channelHooks，createRepl 稍后把队列接线填进去；
+  // 这样 runtime 不依赖 repl，也能在 -p / ACP 等无队列入口里安全构造（只是不 start）。
+  const channelRuntime = new ChannelRuntime({
+    config: loadChannelsConfig(),
+    save: (cfg) => {
+      try { saveChannelsConfig(cfg); } catch (e) {
+        ui.warn(`通道配置写入失败：${(e as Error).message}`);
+      }
+    },
+    onInject: (m) => s.channelHooks.inject?.(m),
+    onNotice: (line) => s.channelHooks.notice?.(line),
+  });
+  // 只在交互 TTY 会话注册回写工具：通道的首期口径是「推进当前本机会话」，-p / ACP 不提供。
+  // 判据用配置里的 enabled（适配器要等 createRepl 接好队列后才 start）。
+  if (interactiveTTY && channelRuntime.cfg.enabled.length > 0) {
+    registerTool(makeChannelReplyTool(channelRuntime));
+  }
+
   const cleanupEphemeralResources = function cleanupEphemeralResources(): void {
+    channelRuntime.stop();
     cleanupEphemeral({
       loop: s.loopScheduler ?? null,
       drive: s.drive ?? null,
@@ -733,6 +755,7 @@ export async function startSession(s: BootstrapSession) {
     mcpManager,
     memoryFile,
     alwaysOnText,
+    channelRuntime,
     cleanupEphemeralResources,
   });
 }

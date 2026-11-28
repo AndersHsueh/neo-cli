@@ -39,6 +39,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "env", description: "环境快照（/env refresh 重采并写 wiki 页）" },
   { name: "peers", description: "跨会话状态" },
   { name: "inbox", description: "查看/放行 held 消息" },
+  { name: "channel", description: "会话通道：/channel · pair telegram · start|stop telegram · allow|deny telegram <id> · relay on|off" },
   { name: "rename", description: "设置本会话名字" },
   { name: "goal", description: "设置/查看目标锚（防跑偏）" },
   { name: "loop", description: "定时/自节奏循环提示（/loop 2m <提示> · self · stop）" },

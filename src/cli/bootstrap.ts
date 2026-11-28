@@ -73,6 +73,7 @@ export async function bootstrap() {
     backgroundTasks: null,
     activeTurnFrom: null,
     agent: null,
+    channelHooks: {},
   };
   const args = parseArgs(process.argv.slice(2));
   if (args.badArgs) return 2;

@@ -11,6 +11,13 @@ import type { LoopScheduler } from "../loop.ts";
 import type { WikiMaintainer } from "../memory/wikiMaintainer.ts";
 import type { CwdSwitchDeps } from "./cdWorkdir.ts";
 import type { StatusLineController } from "../tui/statusLine.ts";
+import type { ChannelMessage } from "../channels/types.ts";
+
+/** createRepl 填充、通道运行时回调读取的晚绑定钩子（会话创建时运行时先于队列存在）。 */
+export interface ChannelHooks {
+  inject?: (m: ChannelMessage) => void;
+  notice?: (line: string) => void;
+}
 
 export type SharedMut = {
   composerRef: Composer | null;
@@ -48,4 +55,6 @@ export type SharedMut = {
   statusLine?: StatusLineController | null;
   /** #57：本会话第一次进对话时的主根（-C / --worktree 解析后）。 */
   statusLineProjectDir?: string;
+  /** issue #109：会话通道的晚绑定回调（createRepl 填，runtime 读）。 */
+  channelHooks: ChannelHooks;
 };

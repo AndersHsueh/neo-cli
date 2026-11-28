@@ -20,6 +20,8 @@ import type { ToolCtx } from "../tools/types.ts";
 import { backgroundShells } from "../tools/backgroundShell.ts";
 import { sessionMonitors } from "../monitors.ts";
 import { insertBeforeQueuedUser, MONITOR_QUEUE_ORIGIN } from "../monitor.ts";
+import { formatChannelFrame, formatChannelPreview } from "../channels/format.ts";
+import type { ChannelTarget } from "../channels/types.ts";
 import { runDriveCheck } from "../driveCheck.ts";
 import * as mailboxState from "../mailbox/state.ts";
 import { formatIncomingFrame, formatNotice, formatNoticePreview, formatPreview } from "../mailbox/inbound.ts";
@@ -30,11 +32,13 @@ import { makeDriveJudge } from "../driveJudge.ts";
 import { outcomeOf, type LastTurnMeta } from "../turnDiagnostics.ts";
 import type { AppSession } from "./sessionStart.ts";
 
-export type QueueOrigin = "user" | "mailbox" | "notice" | "monitor";
+export type QueueOrigin = "user" | "mailbox" | "notice" | "monitor" | "channel";
 export interface QueueItem extends QueuedLine {
   origin: QueueOrigin;
   /** mailbox/notice 的来源 session（状态机 turn.from）。 */
   from?: string;
+  /** issue #109：通道消息的回写目标；轮末 auto-relay 用。 */
+  channelTarget?: ChannelTarget;
   /** 由 `/loop` 注入的拍（issue #25）：需要像用户输入一样在 scrollback 回显一行。 */
   loop?: boolean;
   /**
@@ -251,6 +255,31 @@ export function createRepl(s: AppSession): ReplState {
       else ui.line(line);
     },
   });
+  // issue #109：会话通道接线。晚绑定回调写进 s.channelHooks（runtime 在 startSession
+  // 已构造好，只是等这里接上队列才 start）—— 消息与跨会话消息同走 repl.queue → drain。
+  s.channelHooks ??= {};
+  s.channelHooks.inject = (m) => {
+    const target: ChannelTarget = {
+      channel: m.channel, chatId: m.chatId, senderId: m.senderId,
+      messageId: m.messageId, senderLabel: m.senderLabel,
+    };
+    ui.line(c.dim(formatChannelPreview(m)));
+    repl.queue.push({
+      text: formatChannelFrame(m), attachments: [], origin: "channel",
+      from: `${m.channel}:${m.senderId}`, channelTarget: target,
+    });
+    s.composerRef?.setQueueCount(repl.queue.length);
+    repl.runDrainSafely();
+  };
+  s.channelHooks.notice = (line) => ui.line(c.dim(line));
+  const channelRuntime = s.channelRuntime;
+  if (channelRuntime) {
+    channelRuntime.start();
+    if (channelRuntime.activeKinds().length > 0) {
+      ui.info(`会话通道已启用：${channelRuntime.activeKinds().join(", ")}（/channel 查看 · /channel stop <名称> 停用）`);
+    }
+  }
+
   // #66：只有交互 REPL 接上运行中转向（-p / ACP 不经 createRepl，不接线）。
   repl.steer = new SteerController({
     queue: () => repl.queue,
@@ -352,6 +381,7 @@ export function createRepl(s: AppSession): ReplState {
           const line = q.text;
           if (!line) continue;
           const origin = q.origin;
+          const channelTarget = q.channelTarget;
 
           if (origin === "user") {
             // issue #25：循环注入的拍不是用户亲手敲的，必须回显一行，否则用户不知道自动发了什么。
@@ -376,6 +406,14 @@ export function createRepl(s: AppSession): ReplState {
                 shutdown: repl.shutdown,
                 selectDeps: repl.selectDeps,
                 mailbox,
+                channels: channelRuntime ? {
+                  status: () => channelRuntime.statusLines(),
+                  pair: (kind) => channelRuntime.pair(kind),
+                  enable: (kind) => channelRuntime.enable(kind),
+                  disable: (kind) => channelRuntime.disable(kind),
+                  setAllow: (kind, id, allow) => channelRuntime.setAllow(kind, id, allow),
+                  setAutoRelay: (on) => channelRuntime.setAutoRelay(on),
+                } : undefined,
                 checkpoints,
                 injectMailbox: (env) => {
                   ui.line(c.dim(formatPreview(env)));
@@ -595,6 +633,8 @@ export function createRepl(s: AppSession): ReplState {
             agent.userTurn = userBoundary;
           }
           repl.steer.beginTurn();
+          channelRuntime?.beginTurn();
+          let channelReplyText = "";
           try {
             // ESC 回滚语义（PRD §4.11 裁决 A）：人类输入的 turn 保留回滚；
             // 由 mailbox / 状态通知触发的自动 turn 只停不删（否则会连任务消息与已完成结果一起抹掉）。
@@ -604,6 +644,9 @@ export function createRepl(s: AppSession): ReplState {
               { rollbackOnAbort: origin === "user" },
             );
             outcome = outcomeOf(turnStats);
+            // issue #109：取本轮最后一段助手正文，供通道轮末自动回写。
+            const lastAssistant = [...agent.messages].reverse().find((m) => m.role === "assistant");
+            channelReplyText = lastAssistant ? (contentText(lastAssistant.content) ?? "") : "";
             if (turnStats.hadError || turnStats.emptyResponse) {
               ui.error(`本轮未完成：${turnStats.errorMessage ?? "模型未产出正文"}`);
               ui.line(c.dim("  诊断日志：~/.neo/logs/turns/（可用 NEO_LOG_DIR 覆盖）"));
@@ -700,6 +743,10 @@ export function createRepl(s: AppSession): ReplState {
               } catch {
                 // 状态机失败不阻塞交互
               }
+            }
+            // issue #109：通道触发的一轮，轮末把正文回写原聊天（auto_relay 且未被 channel_reply 显式回写）。
+            if (channelRuntime && channelTarget && channelReplyText && outcome === "ok") {
+              void channelRuntime.relay(channelReplyText, channelTarget).catch(() => {});
             }
           }
           persist(agent.messages, sess.meta);

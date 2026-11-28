@@ -155,6 +155,7 @@ ${c.bold("交互命令")}
   /env [refresh]   环境快照（平台/shell/资源/工具链）；refresh 重采并写 wiki 页
   /peers [name]    跨会话状态：列出存活会话 / 查单个
   /inbox           查看 held 消息；/inbox release <id> 放行一条
+  /channel         会话通道（#109）：list · pair telegram · start|stop telegram · allow|deny telegram <id> · relay on|off（密钥只存 ~/.neo/channels.json）
   /rename <name>   设置本会话名字（跨会话寻址；撞名自动加后缀）
   /skills          列出可用技能    /skills <名>  查看技能详情
   /agents          列出自定义命名子代理    /agents <名>  查看路径/工具/模型（不倾倒全文）

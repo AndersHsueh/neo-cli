@@ -132,6 +132,7 @@ export const TOOL_NAMES_EXCLUDED_FOR_SUBAGENT: readonly string[] = [
   "remember",
   "send_message",
   "list_peers",
+  "channel_reply",
   "ask_user",
   "todo_write",
   // 规划态控制工具：子代理不在规划态，调用只会报错。

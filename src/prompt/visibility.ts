@@ -60,6 +60,7 @@ export const TOOL_VISIBILITY_PRIORITY: readonly string[] = [
   "ask_user",
   "send_message",
   "list_peers",
+  "channel_reply",
 ];
 
 /**

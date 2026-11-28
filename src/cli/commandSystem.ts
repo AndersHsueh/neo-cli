@@ -280,6 +280,63 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       return true;
     }
 
+    // issue #109：会话通道（聊天桥）——启用 / 停用 / 配对 / 白名单。
+    case "channel": {
+      const ctl = ctx.channels;
+      if (!ctl) {
+        ui.warn("会话通道不可用（本入口未装配通道：-p / 非交互模式）");
+        return true;
+      }
+      const [subRaw, ...subRest] = arg.split(/\s+/).filter(Boolean);
+      const sub = (subRaw ?? "").toLowerCase();
+      const kindRaw = (subRest[0] ?? "telegram").toLowerCase();
+      const kind = kindRaw === "telegram" ? "telegram" : null;
+      if (sub === "" || sub === "list" || sub === "status") {
+        for (const line of ctl.status()) ui.line(line);
+        return true;
+      }
+      if (sub === "pair") {
+        if (!kind) { ui.warn("未知通道；当前支持：telegram"); return true; }
+        const r = ctl.pair(kind);
+        ui.blank();
+        ui.success(`通道 ${kind} 配对码：${r.code}`);
+        ui.line(c.dim(`在 ${kind} 里把这条配对码发给 bot（${Math.round((r.expiresAt - Date.now()) / 1000)}s 内有效，一次性）。`));
+        ui.warn("配对码等于授权：只在你本人控制的聊天里发送，不要转发。配对成功后该发送者进入白名单。");
+        ui.blank();
+        return true;
+      }
+      if (sub === "start" || sub === "enable") {
+        if (!kind) { ui.warn("未知通道；当前支持：telegram"); return true; }
+        ctl.enable(kind);
+        ui.success(`已启用通道 ${kind}（未授权发送者仍需配对）`);
+        return true;
+      }
+      if (sub === "stop" || sub === "disable") {
+        if (!kind) { ui.warn("未知通道；当前支持：telegram"); return true; }
+        ui.success(ctl.disable(kind) ? `已停用通道 ${kind}，入口已切断` : `通道 ${kind} 本就未启用`);
+        return true;
+      }
+      if (sub === "allow" || sub === "deny") {
+        const senderId = (subRest[1] ?? "").trim();
+        if (!kind || !senderId) {
+          ui.warn(`用法：/channel ${sub} <kind> <sender-id>；例如 /channel allow telegram 12345678`);
+          return true;
+        }
+        const allow = sub === "allow";
+        ui.success(ctl.setAllow(kind, senderId, allow) ? `已${allow ? "加入" : "移出"}白名单：${senderId}` : `${senderId} 状态未变化`);
+        return true;
+      }
+      if (sub === "relay") {
+        const v = (subRest[0] ?? "").toLowerCase();
+        if (v !== "on" && v !== "off") { ui.warn("用法：/channel relay on|off（一轮结束后是否自动把正文回写原聊天）"); return true; }
+        ctl.setAutoRelay(v === "on");
+        ui.success(`自动回写已${v === "on" ? "开启" : "关闭"}`);
+        return true;
+      }
+      ui.warn("用法：/channel [list] · /channel pair telegram · /channel start|stop telegram · /channel allow|deny telegram <sender-id> · /channel relay on|off");
+      return true;
+    }
+
     case "peers": {
       if (!mailbox) {
         ui.warn("跨会话信箱未启用（-p / 非交互模式不参与协作）");
