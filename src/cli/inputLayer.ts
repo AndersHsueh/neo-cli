@@ -23,7 +23,7 @@ import { banner, c } from "../ui/theme.ts";
 import { applyMatch, completeLine, formatCandidateHint, triggerAt } from "../input/completion.ts";
 import { completeCdLine } from "./cdWorkdir.ts";
 import { COMMANDS } from "../input/commands.ts";
-import { mcpPromptMenuEntries } from "../mcp/catalog.ts";
+import { mcpPromptMenuEntries, mcpSkillMenuEntries } from "../mcp/catalog.ts";
 import { appendContinuation, continuationPrompt, emptyContinuation, finishContinuation, isActiveContinuation, newlineKindsFromBytes, stripContinuationMarker, type Continuation } from "../input/multiline.ts";
 import { todosSummary } from "../tools/todo.ts";
 import { mainToolNames, toolNames } from "../tools/index.ts";
@@ -169,7 +169,10 @@ export async function runInteractive(s: AppSession): Promise<number> {
         return s.statusLine?.visibleRows(width) ?? [];
       },
       commands: COMMANDS,
-      extraCommands: () => mcpPromptMenuEntries(s.mcpManager.connectedPrompts()),
+      extraCommands: () => [
+        ...mcpPromptMenuEntries(s.mcpManager.connectedPrompts()),
+        ...mcpSkillMenuEntries(s.mcpManager.connectedSkills()),
+      ],
       files: () => repl.fileIndex.list(),
       cwd: () => cfg.cwd,
       mcpServers: () => s.mcpManager.connectedServerNames(),
@@ -513,6 +516,7 @@ export async function runInteractive(s: AppSession): Promise<number> {
         commands: [
           ...COMMANDS,
           ...(cfg.safeMode ? [] : mcpPromptMenuEntries(s.mcpManager.connectedPrompts())),
+          ...(cfg.safeMode ? [] : mcpSkillMenuEntries(s.mcpManager.connectedSkills())),
         ],
         cursor,
         mcp: {

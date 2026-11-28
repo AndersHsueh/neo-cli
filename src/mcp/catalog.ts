@@ -48,23 +48,106 @@ export interface McpPromptGetResult {
   messages?: McpPromptMessage[];
 }
 
+/** SEP-2640 技能扩展标识（capabilities.extensions 下的键）。 */
+export const MCP_SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
+
+/** 一个 MCP 技能条目（SEP-2640 skills/list 的 entry）。 */
+export interface McpSkillInfo {
+  /** SKILL.md 的资源 URI（技能身份的一部分，另一半是 server）。 */
+  uri: string;
+  /** 技能名 = frontmatter.name = uri 最后一段（去 /SKILL.md）。 */
+  name: string;
+  /** 菜单/索引用的描述，来自 frontmatter.description。 */
+  description: string;
+  /** 原文 frontmatter（含 name / description 及自定义字段）。 */
+  frontmatter?: Record<string, unknown>;
+  /** 附属文件资源 URI（不含 SKILL.md）。resources="dynamic" 时为空数组。 */
+  files?: string[];
+  /** 服务端声明 resources="dynamic"（内容动态生成，无法逐一列举）。 */
+  dynamic?: boolean;
+  server?: string;
+}
+
 export interface ServerCapFlags {
   tools: boolean;
   resources: boolean;
   prompts: boolean;
+  /** SEP-2640：capabilities.extensions["io.modelcontextprotocol/skills"] 出现即视为声明。 */
+  skills: boolean;
 }
 
 /** 服务端 capabilities 里出现对应键（即使是空对象）即视为已声明。 */
 export function serverCapFlags(caps: unknown): ServerCapFlags {
   if (!caps || typeof caps !== "object") {
-    return { tools: false, resources: false, prompts: false };
+    return { tools: false, resources: false, prompts: false, skills: false };
   }
   const o = caps as Record<string, unknown>;
+  const ext = o["extensions"];
+  const skills =
+    ext != null &&
+    typeof ext === "object" &&
+    (ext as Record<string, unknown>)[MCP_SKILLS_EXTENSION] != null;
   return {
     tools: o["tools"] != null,
     resources: o["resources"] != null,
     prompts: o["prompts"] != null,
+    skills,
   };
+}
+
+/**
+ * 从技能 URI 取名字：`skill://acme/billing/refunds/SKILL.md` → `refunds`。
+ *
+ * 仅作 frontmatter.name 缺失时的兜底：SKILL.md / 目录 URI 可精确取到末段；
+ * 任意附属文件 URI 无法判断嵌套路径在哪一层结束，只能返回文件名（best-effort）。
+ */
+export function skillNameFromUri(uri: string): string {
+  const path = uri.replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//, "").replace(/\/+$/, "");
+  const segs = path.split("/").filter(Boolean);
+  if (segs.length === 0) return "";
+  const last = segs[segs.length - 1]!;
+  if (last.toUpperCase() === "SKILL.MD") return segs[segs.length - 2] ?? "";
+  return last;
+}
+
+/** 规范化单条 skills/list（或 skills/get）的 entry。脏数据直接丢弃。 */
+export function normalizeSkillEntry(raw: unknown): McpSkillInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const uri = typeof o["uri"] === "string" && o["uri"] ? o["uri"] : "";
+  if (!uri) return null;
+  const fmRaw = o["frontmatter"];
+  const fm: Record<string, unknown> =
+    fmRaw && typeof fmRaw === "object" ? (fmRaw as Record<string, unknown>) : {};
+  const name = typeof fm["name"] === "string" && fm["name"] ? fm["name"] : skillNameFromUri(uri);
+  if (!name) return null;
+  const description = typeof fm["description"] === "string" ? fm["description"] : "";
+
+  const dynamic = o["resources"] === "dynamic";
+  const files: string[] = [];
+  if (Array.isArray(o["resources"])) {
+    for (const r of o["resources"]) {
+      if (!r || typeof r !== "object") continue;
+      const fileUri = (r as Record<string, unknown>)["uri"];
+      if (typeof fileUri === "string" && fileUri && fileUri !== uri) files.push(fileUri);
+    }
+  }
+  const rec: McpSkillInfo = { uri, name, description, frontmatter: fm, files, dynamic };
+  return rec;
+}
+
+/** 把 skills/list 的 skills 数组收敛成合法条目。 */
+export function normalizeSkills(raw: unknown): McpSkillInfo[] {
+  if (!Array.isArray(raw)) return [];
+  const out: McpSkillInfo[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const rec = normalizeSkillEntry(item);
+    if (!rec || seen.has(rec.uri)) continue;
+    seen.add(rec.uri);
+    out.push(rec);
+  }
+  return out;
 }
 
 /** MCP Apps UI 资源：不要进 `@` 建议。 */
@@ -192,6 +275,19 @@ export function mcpPromptMenuEntries(
     return {
       name: `${p.server}:${p.name}`,
       description: extra ? `MCP · ${p.server} · ${extra}` : `MCP · ${p.server}`,
+    };
+  });
+}
+
+/** `/` 菜单的 MCP 技能条目：`<server>:<skill>`。同名技能不静默丢弃，用 name 去重仅在完全同源时。 */
+export function mcpSkillMenuEntries(
+  skills: Array<Pick<McpSkillInfo, "name" | "description" | "uri"> & { server: string }>,
+): Array<{ name: string; description: string }> {
+  return skills.map((s) => {
+    const extra = s.description;
+    return {
+      name: `${s.server}:${s.name}`,
+      description: extra ? `MCP 技能 · ${s.server} · ${extra}` : `MCP 技能 · ${s.server}`,
     };
   });
 }

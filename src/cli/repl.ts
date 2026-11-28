@@ -425,6 +425,9 @@ export function createRepl(s: AppSession): ReplState {
                 mcp: () => mcpManager.statuses(),
                 mcpPrompts: () => mcpManager.connectedPrompts(),
                 mcpGetPrompt: (server, name, args) => mcpManager.getPrompt(server, name, args),
+                mcpSkills: () => mcpManager.connectedSkills(),
+                mcpGetSkill: (server, uri) => mcpManager.getSkill(server, uri),
+                mcpReadResource: (server, uri) => mcpManager.readResource(server, uri),
                 mcpRefresh: () => mcpManager.refreshLists(),
                 // issue #25：定时/自节奏循环（仅交互会话；-p 不传 → 命令提示不可用）
                 loop: {

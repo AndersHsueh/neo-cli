@@ -6,6 +6,7 @@
  */
 import { formatMcpPromptResult, type McpPromptInfo } from "../mcp/catalog.ts";
 import type { CommandContext } from "./commandContext.ts";
+import { matchingMcpSkills } from "./mcpSkillCommand.ts";
 
 export type McpPromptEntry = McpPromptInfo & { server: string };
 
@@ -65,6 +66,11 @@ export async function tryDispatchMcpPrompt(line: string, ctx: CommandContext): P
       const promptPart = name.slice(colon + 1);
       const server = prompts.find((p) => norm(p.server) === norm(serverPart))?.server;
       if (server && promptPart) {
+        // issue #106：同一 server 可同时发布 prompts 与 skills。名字命中技能时让给技能分发，
+        // 不能先在这里误报「没有提示词」把技能吞掉。
+        if (matchingMcpSkills(name, ctx.cfg.safeMode ? [] : (ctx.mcpSkills?.() ?? [])).length > 0) {
+          return false;
+        }
         ctx.ui.warn(`MCP server "${server}" 没有提示词 ${promptPart}。`);
         return true;
       }

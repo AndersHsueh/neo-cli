@@ -12,7 +12,7 @@ import type { DriveSpec } from "../drive.ts";
 import type { LoopSpec } from "../loop.ts";
 import type { ProjectRule, RuleMatch } from "../rules/index.ts";
 import type { MemoryBridge } from "../memory/bridge.ts";
-import type { McpPromptGetResult, McpPromptInfo, McpServerState } from "../mcp/client.ts";
+import type { McpPromptGetResult, McpPromptInfo, McpServerState, McpSkillInfo, McpResourceReadResult } from "../mcp/client.ts";
 import type { PromptSelection } from "../prompt/select.ts";
 import type { ToolVisibility } from "../prompt/visibility.ts";
 import type { Envelope } from "../mailbox/types.ts";
@@ -144,6 +144,12 @@ export interface CommandContext {
   ) => Promise<McpPromptGetResult>;
   /** issue #67：`/mcp` 手动查看时再 list 一次（HTTP 通知为 P3）。 */
   mcpRefresh?: () => Promise<void>;
+  /** issue #106：已连接 MCP 技能清单（SEP-2640），`/` 菜单与分发用。 */
+  mcpSkills?: () => Array<McpSkillInfo & { server: string }>;
+  /** issue #106：skills/get 刷新单个技能条目；失败抛错，分发层降级。 */
+  mcpGetSkill?: (server: string, uri: string) => Promise<McpSkillInfo | null>;
+  /** issue #106：resources/read 读技能正文（SKILL.md）。失败抛错。 */
+  mcpReadResource?: (server: string, uri: string) => Promise<McpResourceReadResult>;
   /**
    * issue #69：交互 `/cd` 换根所需的可选接线。缺一项 = 该侧状态本入口没有
    * （`-p` / 测试裸 ctx），不是「跳过刷新」的借口。

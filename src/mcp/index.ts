@@ -12,12 +12,20 @@ export {
   type McpPromptInfo,
   type McpResourceInfo,
   type McpResourceReadResult,
+  type McpSkillInfo,
 } from "./client.ts";
 export {
   isMcpAppResource,
   mcpPromptMenuEntries,
   formatMcpPromptResult,
   type McpPromptArgument,
+} from "./catalog.ts";
+export {
+  MCP_SKILLS_EXTENSION,
+  mcpSkillMenuEntries,
+  normalizeSkillEntry,
+  normalizeSkills,
+  skillNameFromUri,
 } from "./catalog.ts";
 export { StdioRpc, RpcError } from "./jsonrpc.ts";
 export {

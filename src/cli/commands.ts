@@ -19,6 +19,7 @@ import {
 } from "../skills.ts";
 import { commandHandler, registerCommand } from "./command-registry.ts";
 import { mcpPromptShadowNotice, tryDispatchMcpPrompt } from "./mcpPromptCommand.ts";
+import { mcpSkillShadowNotice, tryDispatchMcpSkill } from "./mcpSkillCommand.ts";
 
 import type { CommandContext } from "./commandContext.ts";
 export type { CommandContext } from "./commandContext.ts";
@@ -77,6 +78,8 @@ export async function dispatchCommand(line: string, ctx: CommandContext): Promis
     }
     const mcpNotice = mcpPromptShadowNotice(name, ctx.cfg.safeMode ? [] : (ctx.mcpPrompts?.() ?? []));
     if (mcpNotice) ctx.ui.info(mcpNotice);
+    const skillNotice = mcpSkillShadowNotice(name, ctx.cfg.safeMode ? [] : (ctx.mcpSkills?.() ?? []));
+    if (skillNotice) ctx.ui.info(skillNotice);
     await handler(line, ctx);
     return;
   }
@@ -84,6 +87,7 @@ export async function dispatchCommand(line: string, ctx: CommandContext): Promis
   // 未命中内置命令 → 尝试当作技能名（技能是动态发现的，不登记进补全表）
   if (!isValidSkillName(name)) {
     if (await tryDispatchMcpPrompt(line, ctx)) return;
+    if (await tryDispatchMcpSkill(line, ctx)) return;
     ctx.ui.warn(`未知命令 /${name}。用 /help 查看全部命令。`);
     return;
   }
@@ -91,6 +95,7 @@ export async function dispatchCommand(line: string, ctx: CommandContext): Promis
   const loaded = tryLoadSkillForSlash(ctx.cfg, name);
   if (!loaded.ok) {
     if (await tryDispatchMcpPrompt(line, ctx)) return;
+    if (await tryDispatchMcpSkill(line, ctx)) return;
     const avail = loaded.available.length > 0 ? `\n可用技能：${loaded.available.join(", ")}` : "";
     ctx.ui.warn(`未知命令 /${name}：无此技能。${loaded.message}${avail}`);
     ctx.ui.info("用 /help 查看内置命令，/skills 列出全部技能。");
@@ -99,6 +104,8 @@ export async function dispatchCommand(line: string, ctx: CommandContext): Promis
 
   const mcpNotice = mcpPromptShadowNotice(name, ctx.cfg.safeMode ? [] : (ctx.mcpPrompts?.() ?? []));
   if (mcpNotice) ctx.ui.info(mcpNotice);
+  const skillNotice = mcpSkillShadowNotice(name, ctx.cfg.safeMode ? [] : (ctx.mcpSkills?.() ?? []));
+  if (skillNotice) ctx.ui.info(skillNotice);
 
   if (!ctx.enqueueUserTurn) {
     // 单次模式（-p）等没有主循环队列的入口：明确告知，不静默吞掉

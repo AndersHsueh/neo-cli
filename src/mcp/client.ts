@@ -24,11 +24,14 @@ import {
   normalizePrompts,
   normalizeResourceRead,
   normalizeResources,
+  normalizeSkillEntry,
+  normalizeSkills,
   serverCapFlags,
   type McpPromptGetResult,
   type McpPromptInfo,
   type McpResourceInfo,
   type McpResourceReadResult,
+  type McpSkillInfo,
   type ServerCapFlags,
 } from "./catalog.ts";
 
@@ -41,7 +44,7 @@ export interface McpToolInfo {
 }
 
 export type McpServerStatus = "connected" | "error" | "disabled" | "pending";
-export type { McpPromptGetResult, McpPromptInfo, McpResourceInfo, McpResourceReadResult } from "./catalog.ts";
+export type { McpPromptGetResult, McpPromptInfo, McpResourceInfo, McpResourceReadResult, McpSkillInfo } from "./catalog.ts";
 
 /** 一个已注册 MCP 工具的对外描述：本地注册名 ↔ 远端原名。 */
 export interface McpToolEntry {
@@ -77,6 +80,8 @@ export interface McpServerState {
   resources?: McpResourceInfo[];
   /** 已列出的提示词。 */
   prompts?: McpPromptInfo[];
+  /** issue #106：已列出的 MCP 技能（SEP-2640）。 */
+  skills?: McpSkillInfo[];
   /** 非致命告警（分页截断等），/mcp 可展示。 */
   warnings?: string[];
 }
@@ -99,6 +104,7 @@ interface Live {
   capabilities: ServerCapFlags;
   resources: McpResourceInfo[];
   prompts: McpPromptInfo[];
+  skills: McpSkillInfo[];
   warnings: string[];
 }
 
@@ -119,6 +125,7 @@ type Handshake =
       capabilities: ServerCapFlags;
       resources: McpResourceInfo[];
       prompts: McpPromptInfo[];
+      skills: McpSkillInfo[];
       warnings: string[];
     }
   | { ok: false; cfg: McpServerConfig; error: string; connectMs: number };
@@ -248,6 +255,7 @@ export class McpManager {
       const warnings: string[] = [];
       let resources: McpResourceInfo[] = [];
       let prompts: McpPromptInfo[] = [];
+      let skills: McpSkillInfo[] = [];
       if (capabilities.resources) {
         const listed = await this.listCatalog(rpc, cfg.name, "resources", timeoutMs);
         resources = listed.items as McpResourceInfo[];
@@ -266,6 +274,17 @@ export class McpManager {
           this.opts.onStderr?.(cfg.name, w);
         }
       }
+      // issue #106：只在服务端声明 io.modelcontextprotocol/skills 扩展时才调 skills/list。
+      // 失败是**非致命**的：该 server 的工具/资源/提示词照常可用，技能只是不出现在菜单里。
+      if (capabilities.skills) {
+        const listed = await this.listSkills(rpc, cfg.name, timeoutMs);
+        skills = listed.items;
+        if (listed.truncated) {
+          const w = "skills/list 超过页数上限，已截断";
+          warnings.push(w);
+          this.opts.onStderr?.(cfg.name, w);
+        }
+      }
       return {
         ok: true,
         cfg,
@@ -276,6 +295,7 @@ export class McpManager {
         capabilities,
         resources,
         prompts,
+        skills,
         warnings,
       };
     } catch (e) {
@@ -362,6 +382,7 @@ export class McpManager {
         capabilities: h.capabilities,
         resources: h.resources,
         prompts: h.prompts,
+        skills: h.skills,
         warnings: h.warnings,
       });
       const pending = this.pendingNotices.get(h.cfg.name);
@@ -384,6 +405,7 @@ export class McpManager {
         capabilities: h.capabilities,
         resources: h.resources,
         prompts: h.prompts,
+        skills: h.skills,
         ...(h.warnings.length > 0 ? { warnings: h.warnings } : {}),
       });
     }
@@ -467,6 +489,27 @@ export class McpManager {
     return result;
   }
 
+  /** issue #106：已连接 MCP 技能清单（含 server 名），供 `/` 菜单与分发用。 */
+  connectedSkills(): Array<McpSkillInfo & { server: string }> {
+    const out: Array<McpSkillInfo & { server: string }> = [];
+    for (const [server, live] of this.live) {
+      if (!live.rpc.alive) continue;
+      for (const s of live.skills) out.push({ ...s, server });
+    }
+    return out;
+  }
+
+  /** issue #106：skills/get 刷新单个技能条目（失败抛错，由分发层转警告）。 */
+  async getSkill(server: string, uri: string): Promise<McpSkillInfo | null> {
+    const live = this.live.get(server);
+    if (!live || !live.rpc.alive) {
+      throw new Error(`MCP server "${server}" 未连接或连接已断开，请用 /mcp 查看状态`);
+    }
+    const raw = await live.rpc.request("skills/get", { uri });
+    const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+    return normalizeSkillEntry(obj["skill"] ?? obj["entry"] ?? obj);
+  }
+
   /**
    * 手动再 list 一次（`/mcp` 查看时调用）。HTTP 收不到通知，靠这条补齐。
    * 刷新失败保留上次成功清单。
@@ -476,7 +519,18 @@ export class McpManager {
     for (const name of names) {
       await this.refreshCatalog(name, "resources");
       await this.refreshCatalog(name, "prompts");
+      await this.refreshSkills(name);
     }
+  }
+
+  private async refreshSkills(server: string): Promise<void> {
+    const live = this.live.get(server);
+    if (this.closed || !live || !live.rpc.alive || !live.capabilities.skills) return;
+    const listed = await this.listSkills(live.rpc, server, this.opts.requestTimeoutMs ?? 20_000);
+    if (!listed.ok) return; // 刷新失败保留上次成功清单
+    live.skills = listed.items;
+    const st = this.states.get(server);
+    if (st) st.skills = live.skills;
   }
 
   /** 关闭所有连接并注销工具。幂等。 */
@@ -516,6 +570,31 @@ export class McpManager {
       return;
     }
     void this.refreshCatalog(server, kind);
+  }
+
+  /** issue #106：skills/list 分页；方法不存在/失败一律降级为空清单，不影响握手。 */
+  private async listSkills(
+    rpc: McpRpc,
+    server: string,
+    timeoutMs: number,
+  ): Promise<{ items: McpSkillInfo[]; ok: boolean; truncated: boolean }> {
+    try {
+      const listed = await withTimeout(
+        listAllPages({
+          request: (params) => rpc.request("skills/list", params),
+          key: "skills",
+          normalize: normalizeSkills,
+        }),
+        timeoutMs,
+        `skills/list 超时（${timeoutMs}ms）`,
+      );
+      return { items: listed.items, ok: true, truncated: listed.truncated };
+    } catch (e) {
+      if (!isMethodMissing(e)) {
+        this.opts.onStderr?.(server, `skills/list 失败：${(e as Error).message}`);
+      }
+      return { items: [], ok: false, truncated: false };
+    }
   }
 
   private async listCatalog(

@@ -4,6 +4,7 @@ import { c } from "../ui/theme.ts";
 import { knownSlashCommand } from "../input/commands.ts";
 import { expandMessageReferences } from "../input/references.ts";
 import { resolveMcpPromptLine } from "./mcpPromptCommand.ts";
+import { resolveMcpSkillLine } from "./mcpSkillCommand.ts";
 import { handleOutputStyleCommand } from "../outputStyle/command.ts";
 import type { CommandContext } from "./commandContext.ts";
 import { chatStream, contentText } from "../llm.ts";
@@ -112,6 +113,9 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
         mcpPrompts: () => s.mcpManager.connectedPrompts(),
         mcpGetPrompt: (server: string, name: string, args?: Record<string, string>) =>
           s.mcpManager.getPrompt(server, name, args),
+        mcpSkills: () => s.mcpManager.connectedSkills(),
+        mcpGetSkill: (server: string, uri: string) => s.mcpManager.getSkill(server, uri),
+        mcpReadResource: (server: string, uri: string) => s.mcpManager.readResource(server, uri),
       } as CommandContext;
       const resolved = await resolveMcpPromptLine(prompt.trim(), oneshotCtx);
       if (resolved.handled) {
@@ -121,6 +125,16 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
           return 2;
         }
         prompt = resolved.text;
+      } else {
+        const skillResolved = await resolveMcpSkillLine(prompt.trim(), oneshotCtx);
+        if (skillResolved.handled) {
+          if (!skillResolved.ok) {
+            console.error(c.err(`✖ ${skillResolved.error}`));
+            s.cleanupEphemeralResources();
+            return 2;
+          }
+          prompt = skillResolved.text;
+        }
       }
     }
     // issue #51：`-p --drive` 无人值守长跑。参数在进入单次模式前就解析好，
