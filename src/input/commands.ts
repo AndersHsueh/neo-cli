@@ -43,6 +43,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "rename", description: "设置本会话名字" },
   { name: "goal", description: "设置/查看目标锚（防跑偏）" },
   { name: "loop", description: "定时/自节奏循环提示（/loop 2m <提示> · self · stop）" },
+  { name: "automation", description: "持久化本地定时任务：/automation add --every 2h|cron -- <提示> · pause/resume/rm · runs · daemon" },
   { name: "tasks", description: "后台子代理任务列表 / 取消（/tasks cancel [id]）" },
   { name: "ps", description: "后台长驻 shell：列表 / 停止（/ps kill [id|all]）" },
   { name: "monitor", description: "事件驱动监视：/monitor [--for <时长>] <命令> · 列表 · stop <id|all>" },

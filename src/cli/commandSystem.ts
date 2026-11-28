@@ -14,6 +14,7 @@ import type { RewindMode } from "../rewind.ts";
 import type { DriveSpec } from "../drive.ts";
 import { decidePermission } from "../agent/policy.ts";
 import { formatInterval, parseLoopCommand } from "../loop.ts";
+import { handleAutomation } from "../automation/handle.ts";
 import { parseMonitorCommand } from "../monitor.ts";
 import { formatShellJobs } from "../tools/backgroundShell.ts";
 import { ensureScopeLayout } from "../memory/layout.ts";
@@ -464,6 +465,12 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       }
       // status
       for (const line of loop.status()) ui.line(line);
+      return true;
+    }
+
+    // 持久化本地定时任务（issue #103）：会话关闭后仍按 cron / 间隔执行。
+    case "automation": {
+      await handleAutomation(arg, ui, cfg);
       return true;
     }
 

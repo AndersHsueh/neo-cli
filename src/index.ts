@@ -12,6 +12,14 @@ import { runOneshotOrPiped } from "./cli/oneshot.ts";
 import { runInteractive } from "./cli/inputLayer.ts";
 
 async function main(): Promise<number> {
+  // issue #103：常驻进程入口在 bootstrap 之前短路 —— daemon 不需要 settings.json，
+  // 也不该被首用向导 / 参数校验挡住。
+  if (process.argv.slice(2).includes("automation-daemon")) {
+    const { runDaemon } = await import("./automation/daemonMain.ts");
+    await runDaemon({ log: (line) => console.log(line) });
+    // 常驻：绝不返回到组合根的 process.exit，否则 daemon 刚起就被杀。
+    await new Promise<never>(() => {});
+  }
   const boot = await bootstrap();
   if (typeof boot === "number") return boot;
   const s = await startSession(boot);
