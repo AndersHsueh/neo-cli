@@ -6,6 +6,12 @@ import { dirname, join, resolve } from "node:path";
 
 import type { PermissionMode } from "../agent.ts";
 import { renderPlan } from "../agent.ts";
+import {
+  DEBUG_MARKER,
+  debugCancelNotice,
+  renderDebug,
+  type DebugSnapshot,
+} from "../agent/debug-mode.ts";
 import { contentText } from "../llm.ts";
 import { initProjectLevel as initProjectLevelImpl } from "../memory/init.ts";
 import { readProfile, sessionLiveness, renameSession } from "../mailbox/identity.ts";
@@ -431,6 +437,85 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         ui.info("这是只读闸门：禁止一切写操作，没有「确认后放开」这一步。");
         ui.info("要「先澄清 → 出方案 → 用户确认 → 开始实施」，用 /plan。");
       }
+      return true;
+    }
+
+    case "debug": {
+      // 交互式 Debug 工作流（issue #99）。与 /plan 的区别：不借只读闸门 ——
+      // 阶段 1 本来就要写可逆埋点、跑复现命令；约束靠阶段提示 + 用户驱动迁移。
+      const sub = (rest[0] ?? "").toLowerCase();
+      const snap = agent.debug;
+
+      if (sub === "" || sub === "start") {
+        if (agent.debugging) {
+          ui.info("已在 Debug 模式。");
+          ui.line(c.dim(renderDebug(snap!)));
+        } else {
+          const base = agent.mode;
+          const entered = agent.enterDebug(arg, base);
+          ui.success(`已进入 Debug 模式（权限模式 ${base} 不变，本模式不借用只读闸门）。`);
+          if (arg) ui.info(`排查目标：${arg}`);
+          ui.line(c.dim(renderDebug(entered)));
+        }
+        return true;
+      }
+
+      if (sub === "reproduce" || sub === "repro") {
+        if (!agent.debugging) {
+          ui.warn("当前不在 Debug 模式。用 /debug 进入。");
+          return true;
+        }
+        const next = agent.reproduceDebug();
+        ui.success(`已记录复现（第 ${next?.reproductions} 次），进入「证据与定点修复」阶段。`);
+        ui.info("把你观察到的运行时输出 / 埋点日志贴给模型，它会据此定位根因并做最小修复。");
+        return true;
+      }
+
+      if (sub === "clean" || sub === "cleanup") {
+        if (!agent.debugging) {
+          ui.warn("当前不在 Debug 模式。用 /debug 进入。");
+          return true;
+        }
+        if (snap?.phase === "hypothesize") {
+          ui.warn("还没取证就先别清理：请先复现并输入 /debug reproduce，让模型用证据定位根因。");
+          return true;
+        }
+        agent.cleanDebug();
+        ui.success(`进入「清理与验证」阶段：删除所有带 ${DEBUG_MARKER} 的临时埋点，保留正式修复。`);
+        ui.info("让模型清理后再验证一遍，完成后输入 /debug done。");
+        return true;
+      }
+
+      if (sub === "done" || sub === "finish") {
+        if (!agent.debugging) {
+          ui.warn("当前不在 Debug 模式。");
+          return true;
+        }
+        agent.exitDebug();
+        ui.success("已退出 Debug 模式。");
+        ui.info(`若本次写过带 ${DEBUG_MARKER} 的埋点，请用 /checkpoints 或 grep 确认清理情况。`);
+        return true;
+      }
+
+      if (sub === "cancel" || sub === "stop" || sub === "exit") {
+        if (!agent.debugging) {
+          ui.warn("当前不在 Debug 模式。");
+          return true;
+        }
+        const before = agent.exitDebug();
+        ui.warn("Debug 模式已取消。");
+        for (const line of debugCancelNotice(before as DebugSnapshot)) ui.line(line);
+        return true;
+      }
+
+      // /debug 带其它参数：当作「进入 Debug 模式 + 这条问题」一起发出去。
+      if (!agent.debugging) {
+        const base = agent.mode;
+        const entered = agent.enterDebug(arg, base);
+        ui.success(`已进入 Debug 模式（权限模式 ${base} 不变）。`);
+        ui.line(c.dim(renderDebug(entered)));
+      }
+      await agent.send(arg);
       return true;
     }
 

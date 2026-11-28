@@ -7,6 +7,7 @@ import { fileFreshnessFor } from "../tools/fileFreshness.ts";
 import { appendTurnLog } from "../turnDiagnostics.ts";
 import { decidePermission } from "./policy.ts";
 import { planModeMessage } from "./plan-mode.ts";
+import { debugModeMessage } from "./debug-mode.ts";
 import { budgetMessage as buildBudgetMessage, readGoalSafe } from "./steer.ts";
 import type {
   AgentEvent,
@@ -124,9 +125,14 @@ export function budgetMessage(this: Agent, attempt: number, max: number): Messag
   // 不写进系统提示 —— 系统提示是会话级的，进出规划态反复改写会与
   // noteModelChange 的正则改写互相踩。
   const plan = this.planSession?.snapshot();
-  if (!plan) return base;
-  const text = typeof base.content === "string" ? base.content : "";
-  return { role: "system", content: `${text}\n\n${planModeMessage(plan)}` };
+  const debug = this.debugSession?.snapshot();
+  if (!plan && !debug) return base;
+  let text = typeof base.content === "string" ? base.content : "";
+  if (plan) text = `${text}\n\n${planModeMessage(plan)}`;
+  // Debug 态与规划态理论上互斥（都不该同时进），但即使同时存在也只是两段约束并列 ——
+  // 绝不因为其中一段缺失而把另一段丢掉。
+  if (debug) text = `${text}\n\n${debugModeMessage(debug)}`;
+  return { role: "system", content: text };
 }
 
 /**

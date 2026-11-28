@@ -42,6 +42,11 @@ export interface StatusSnapshot {
    */
   planning?: boolean;
   /**
+   * Debug 模式（issue #99）：true 时 mode 段显示 `debugging · 排障中`。
+   * 与 planning 互斥；都不在时按普通 mode 显示。
+   */
+  debugging?: boolean;
+  /**
    * 当前输出风格专名（issue #73）。Default / 缺省 / 空串不显示。
    * 位置在 mode 之后、branch 之前；muted；无 `style:` 前缀。
    */
@@ -176,6 +181,9 @@ function build(s: StatusSnapshot): Built[] {
   if (s.planning === true) {
     // 规划态优先于权限模式：生效模式恒为 plan，但用户要看的是「在出方案」。
     add("mode", "planning · 规划中", "warn", 80);
+  } else if (s.debugging === true) {
+    // Debug 模式（issue #99）：不借只读闸门，但要让用户一眼看出「在排障」。
+    add("mode", "debugging · 排障中", "warn", 80);
   } else if (s.mode !== undefined && s.mode !== "") add("mode", s.mode, "text", 80);
   const styleName = (s.outputStyle ?? "").trim();
   if (styleName !== "" && styleName !== "Default") {

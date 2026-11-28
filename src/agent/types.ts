@@ -60,7 +60,9 @@ export interface AgentEvent {
     | "tier_switch"
     | "aborted"
     /** 规划态变化（issue #14）：data = PlanSnapshot。 */
-    | "plan";
+    | "plan"
+    /** Debug 模式变化（issue #99）：data = DebugSnapshot。 */
+    | "debug";
   data?: unknown;
 }
 

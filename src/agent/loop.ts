@@ -39,6 +39,12 @@ import {
   type PlanDraft,
   type PlanSnapshot,
 } from "./plan-mode.ts";
+import {
+  DebugSession,
+  debugEntryMessage,
+  type DebugSnapshot,
+  type DebugBaseMode,
+} from "./debug-mode.ts";
 import type {
   AgentIO,
   AgentOptions,
@@ -142,6 +148,12 @@ export class Agent {
    * 与 `mode` 分开存：`mode` 是只读闸门，这里是「先设计再动手」的会话态。
    */
   planSession: PlanSession | null = null;
+  /**
+   * 交互式 Debug 工作流（issue #99）。null = 不在 Debug 模式。
+   * 与规划态不同：Debug 态**不借用只读闸门**，写/执行工具全程可用 ——
+   * 阶段 1 本来就要写可逆埋点、跑复现命令。约束靠阶段提示 + 用户驱动迁移。
+   */
+  debugSession: DebugSession | null = null;
   /**
    * 是否有请求在途（issue #20 收尾）。
    *
@@ -273,6 +285,54 @@ export class Agent {
   emitPlan(): PlanSnapshot {
     const snap = this.planSession!.snapshot();
     this.opt.onEvent?.({ type: "plan", data: snap });
+    return snap;
+  }
+
+  /* ---------------- 交互式 Debug 工作流（issue #99） ---------------- */
+
+  /** 是否处于 Debug 模式。 */
+  get debugging(): boolean {
+    return this.debugSession?.active === true;
+  }
+
+  /** Debug 快照；不在 Debug 模式返回 null。 */
+  get debug(): DebugSnapshot | null {
+    return this.debugSession?.snapshot() ?? null;
+  }
+
+  /** 进入 Debug 模式。重复进入只保留原状态，不改权限模式（Debug 不借只读闸门）。 */
+  enterDebug(problem: string, base: DebugBaseMode = this.mode): DebugSnapshot {
+    if (this.debugSession?.active) return this.debugSession.snapshot();
+    this.debugSession = new DebugSession(problem, base);
+    this.messages.push({ role: "system", content: debugEntryMessage(this.debugSession.snapshot()) });
+    this.opt.onEvent?.({ type: "debug", data: this.debugSession.snapshot() });
+    return this.debugSession.snapshot();
+  }
+
+  /** 用户带着复现结果回来（hypothesize/cleanup → diagnose）。 */
+  reproduceDebug(): DebugSnapshot | null {
+    if (!this.debugSession?.active) return null;
+    this.debugSession.reproduce();
+    this.opt.onEvent?.({ type: "debug", data: this.debugSession.snapshot() });
+    return this.debugSession.snapshot();
+  }
+
+  /** 用户确认修复后进入清理阶段。 */
+  cleanDebug(): DebugSnapshot | null {
+    if (!this.debugSession?.active) return null;
+    this.debugSession.cleanup();
+    this.opt.onEvent?.({ type: "debug", data: this.debugSession.snapshot() });
+    return this.debugSession.snapshot();
+  }
+
+  /** 退出 Debug 模式。返回退出前的快照（供宿主展示埋点处置说明）。 */
+  exitDebug(): DebugSnapshot | null {
+    const s = this.debugSession;
+    if (!s?.active) return null;
+    const snap = s.snapshot();
+    s.finish();
+    this.debugSession = null;
+    this.opt.onEvent?.({ type: "debug", data: { ...snap, phase: "done" } });
     return snap;
   }
 

@@ -3926,7 +3926,34 @@ async function scenarioS49(tmpRoot: string): Promise<void> {
 }
 
 
+/** #99 S50：/debug 进入 → reproduce 推进阶段 → cancel 说明埋点处置；状态行显示 debugging。 */
+async function scenarioS50(tmpRoot: string): Promise<void> {
+  const dirs = await makeDirs(tmpRoot, "s50-debug-mode");
+  const fake = await startFake("narration");
+  const run = await startNeo({ fake, dirs, name: "s50", args: BASE_ARGS, cols: DEFAULT_COLS, rows: DEFAULT_ROWS });
+  try {
+    await waitPrompt(run);
+    await run.type("/debug 偶发重复写入");
+    await waitFor(() => run.screen.text().includes("已进入 Debug 模式"), { label: "进入 Debug 模式", run, timeoutMs: 8000 });
+    await waitFor(() => (statusLineOf(run.screen) ?? "").includes("debugging"), { label: "状态行显示 debugging", run, timeoutMs: 8000 });
+    await run.type("/debug reproduce");
+    await waitFor(() => run.screen.text().includes("证据与定点修复"), { label: "推进到取证阶段", run, timeoutMs: 8000 });
+    await run.type("/debug cancel");
+    await waitFor(() => run.screen.text().includes("没有被自动删除"), { label: "取消说明埋点处置", run, timeoutMs: 8000 });
+    check(!(statusLineOf(run.screen) ?? "").includes("debugging"), "取消后状态行应去掉 debugging", run.screen);
+    maybeDumpScreen(run.screen);
+    await run.type("/exit");
+    await run.waitExit();
+  } catch (e) {
+    throw attachScreen(e, run.screen, run.stderr);
+  } finally {
+    await run.close();
+    await fake.stop();
+  }
+}
+
 const SCENARIOS: Scenario[] = [
+  {id:"s50", title:"#99 /debug 进入/阶段推进/取消：状态行 debugging、埋点处置说明",fn:scenarioS50,focus:["已进入 Debug 模式","debugging","证据与定点修复","没有被自动删除"]},
   {id:"s49", title:"#57 自定义状态行出现在内置状态行上方",fn:scenarioS49,focus:["CUSTOM-SL-57"]},
   {id:"s42", title:"#63 交互 TTY：--add-dir 多余位置参数报用法错误 2",fn:scenarioS42,focus:["每个目录各写一次 --add-dir"]},
   {id:"s42b", title:"#63 交互 TTY：-p 同样报多余位置参数错；单个 --add-dir 的 -p 照常",fn:scenarioS42b,focus:["每个目录各写一次 --add-dir"]},

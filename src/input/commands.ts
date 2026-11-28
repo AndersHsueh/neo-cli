@@ -56,6 +56,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "ingest", description: "编译 raw → wiki" },
   { name: "mode", description: "权限模式（plan = 只读闸门，禁止一切写操作）" },
   { name: "plan", description: "交互规划工作流：先澄清确认方案再改码（不是 /mode plan）" },
+  { name: "debug", description: "Debug 模式：多个根因假设 → 可逆埋点 → 复现取证 → 定点修 → 清理埋点（/debug [目标] · reproduce · clean · done · cancel）" },
   { name: "review", description: "对照 git 改动做只读审查（/review [基线]；默认审未提交改动，不改文件）" },
   { name: "worktree", description: "托管 worktree：create|enter <name> 进入（对话保留）· exit 退回 · list 列出 · remove <name> [--force] 清理" },
   { name: "init", description: "生成 AGENTS.md" },
