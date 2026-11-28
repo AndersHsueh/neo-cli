@@ -138,3 +138,77 @@ describe("runtime：白名单裁决与回写", () => {
     expect(lines).toContain("~/.neo/channels.json");
   });
 });
+
+describe("Boris 评审三项修复", () => {
+  function fakeAdapter(sent: Array<{ chatId: string; text: string }>) {
+    return {
+      kind: "telegram" as const,
+      start: () => {},
+      stop: () => {},
+      send: async (chatId: string, text: string) => { sent.push({ chatId, text }); },
+    };
+  }
+  function build(sent: Array<{ chatId: string; text: string }>) {
+    const enabledChanges: number[] = [];
+    let cfgv = cfg();
+    cfgv.telegram = { token: "t" };
+    const rt = new ChannelRuntime({
+      config: cfgv,
+      save: () => {},
+      onInject: () => {},
+      onNotice: () => {},
+      onEnabledChange: () => enabledChanges.push(1),
+      fetchFn: (async () => { throw new Error("no network"); }) as unknown as typeof fetch,
+    });
+    const adapters = (rt as unknown as { adapters: Map<string, unknown> }).adapters;
+    adapters.set("telegram", fakeAdapter(sent));
+    const raw = (rt as unknown as { handleRaw: (m: ChannelMessage) => void }).handleRaw.bind(rt);
+    return { rt, raw, enabledChanges };
+  }
+
+  test("修复2：任意 chat_id 被拒，只有白名单发送者发过消息的聊天可回写", async () => {
+    const sent: Array<{ chatId: string; text: string }> = [];
+    const h = build(sent);
+    h.rt.setAllow("telegram", "42", true);
+    h.raw(msg({ senderId: "42", chatId: "chat-ok" }));
+
+    // 任意外部 chat_id：拒绝
+    const evil = await h.rt.reply("leak", { chatId: "chat-arbitrary" });
+    expect(evil.ok).toBe(false);
+    expect(sent.length).toBe(0);
+
+    // 白名单聊天：放行
+    const good = await h.rt.reply("hello", { chatId: "chat-ok" });
+    expect(good.ok).toBe(true);
+    expect(sent).toEqual([{ chatId: "chat-ok", text: "hello" }]);
+  });
+
+  test("修复2：发送者被移出白名单后，其聊天不能再回写", async () => {
+    const sent: Array<{ chatId: string; text: string }> = [];
+    const h = build(sent);
+    h.rt.setAllow("telegram", "42", true);
+    h.raw(msg({ senderId: "42", chatId: "chat-ok" }));
+    h.rt.setAllow("telegram", "42", false); // deny
+    const r = await h.rt.reply("hello", { chatId: "chat-ok" });
+    expect(r.ok).toBe(false);
+    expect(sent.length).toBe(0);
+  });
+
+  test("修复1：enable() 触发 onEnabledChange（中途启用也能注册工具/刷新提示）", () => {
+    const enabledChanges: number[] = [];
+    let cfgv = cfg();
+    cfgv.telegram = { token: "t" };
+    const rt = new ChannelRuntime({
+      config: cfgv,
+      save: () => {},
+      onInject: () => {},
+      onNotice: () => {},
+      onEnabledChange: () => enabledChanges.push(1),
+      fetchFn: (async () => { throw new Error("no network"); }) as unknown as typeof fetch,
+    });
+    expect(enabledChanges.length).toBe(0);
+    rt.enable("telegram");
+    expect(enabledChanges.length).toBe(1);
+    expect(rt.isEnabled("telegram")).toBe(true);
+  });
+});

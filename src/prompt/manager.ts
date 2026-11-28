@@ -94,6 +94,8 @@ function requestSpecs(
 
 export interface PromptManagerOptions {
   mailbox?: boolean;
+  /** issue #109：是否启用会话通道（channel_reply 上下文进系统提示）。 */
+  channels?: boolean;
   askUser?: boolean;
   /**
    * 是否在系统提示里暴露 monitor（issue #100）。
@@ -165,12 +167,22 @@ function presentSelection(raw: PromptSelection, narrowed: boolean, cost: number,
 
 export class PromptManager {
   private sessionName: string | null;
+  /** issue #109：可在会话中途由 /channel start|stop 切换，切换后 invalidate + 刷新。 */
+  private channels: boolean;
   private memory: ProjectMemory | null = null;
   private last: PromptSelection | null = null;
   private cache: PromptCache | null = null;
 
   constructor(private readonly opts: PromptManagerOptions = {}) {
     this.sessionName = opts.sessionName ?? null;
+    this.channels = opts.channels === true;
+  }
+
+  /** issue #109：通道启用状态变化后更新，并让下一次 render 重算（缓存指纹含此值）。 */
+  setChannels(enabled: boolean): void {
+    if (this.channels === enabled) return;
+    this.channels = enabled;
+    this.cache = null;
   }
 
   setSessionName(name: string | null | undefined): void {
@@ -310,6 +322,7 @@ export class PromptManager {
       cfg.lsp?.enabled === true,
       cfg.repoMap?.enabled === true,
       this.opts.mailbox,
+      this.channels,
       this.opts.askUser,
       this.opts.monitor !== false,
       nonInteractive,
@@ -322,6 +335,7 @@ export class PromptManager {
     const sel = cfg.systemPrompt ?? DEFAULT_SELECTION_CONFIG;
     const dynamic = buildSystemPrompt(cfg, {
       mailbox: this.opts.mailbox,
+      channels: this.channels,
       askUser: this.opts.askUser,
       monitor: this.opts.monitor,
       nonInteractive,

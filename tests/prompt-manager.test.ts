@@ -607,3 +607,31 @@ describe("选档诊断回调", () => {
     rmSync(cfg.cwd, { recursive: true, force: true });
   });
 });
+
+/** issue #109 / Boris 评审项 3：channels 必须真正传进 buildSystemPrompt，且中途可切换。 */
+describe("通道上下文进系统提示（issue #109）", () => {
+  test("opts.channels=true 时提示词包含 channel_reply 说明", () => {
+    const cfg = makeCfg();
+    const text = new PromptManager({ channels: true, mailbox: false, askUser: false }).render(cfg).text;
+    expect(text).toContain("channel_reply");
+    rmSync(cfg.cwd, { recursive: true, force: true });
+  });
+
+  test("opts.channels 缺省时提示词不含通道说明", () => {
+    const cfg = makeCfg();
+    const text = new PromptManager({ mailbox: false, askUser: false }).render(cfg).text;
+    expect(text).not.toContain("channel_reply");
+    rmSync(cfg.cwd, { recursive: true, force: true });
+  });
+
+  test("setChannels 中途切换后下一次 render 生效（缓存失效）", () => {
+    const cfg = makeCfg();
+    const m = new PromptManager({ mailbox: false, askUser: false });
+    expect(m.render(cfg).text).not.toContain("channel_reply");
+    m.setChannels(true);
+    expect(m.render(cfg).text).toContain("channel_reply");
+    m.setChannels(false);
+    expect(m.render(cfg).text).not.toContain("channel_reply");
+    rmSync(cfg.cwd, { recursive: true, force: true });
+  });
+});

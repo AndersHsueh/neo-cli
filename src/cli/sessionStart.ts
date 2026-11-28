@@ -714,6 +714,9 @@ export async function startSession(s: BootstrapSession) {
 
   // issue #109：会话通道运行时。回调走 s.channelHooks，createRepl 稍后把队列接线填进去；
   // 这样 runtime 不依赖 repl，也能在 -p / ACP 等无队列入口里安全构造（只是不 start）。
+  // Boris 评审项 1+3：工具注册与系统提示上下文都跟随「实际启用状态」动态同步 ——
+  // 启动启用（createRepl 里 start）与会话中途 /channel start|stop 都走同一个 onEnabledChange。
+  let unregisterChannelReply: (() => void) | null = null;
   const channelRuntime = new ChannelRuntime({
     config: loadChannelsConfig(),
     save: (cfg) => {
@@ -723,12 +726,23 @@ export async function startSession(s: BootstrapSession) {
     },
     onInject: (m) => s.channelHooks.inject?.(m),
     onNotice: (line) => s.channelHooks.notice?.(line),
+    onEnabledChange: () => {
+      // -p / ACP 入口不提供通道（首期口径）：不注册工具、不改提示词。
+      if (!interactiveTTY) return;
+      const active = channelRuntime.activeKinds().length > 0;
+      // 先改工具注册表，再刷新提示词 —— 「可用工具」行由 mainToolNames() 现取注册表，
+      // 顺序反了会让本次刷新漏掉 channel_reply（Boris 评审项 1+3）。
+      if (active && !unregisterChannelReply) {
+        unregisterChannelReply = registerTool(makeChannelReplyTool(channelRuntime));
+      } else if (!active && unregisterChannelReply) {
+        unregisterChannelReply();
+        unregisterChannelReply = null;
+      }
+      // 系统提示词：让 channel_reply 上下文随启用状态进/出；setChannels 同时令缓存失效。
+      promptManager.setChannels(active);
+      agent.refreshSystemPrompt();
+    },
   });
-  // 只在交互 TTY 会话注册回写工具：通道的首期口径是「推进当前本机会话」，-p / ACP 不提供。
-  // 判据用配置里的 enabled（适配器要等 createRepl 接好队列后才 start）。
-  if (interactiveTTY && channelRuntime.cfg.enabled.length > 0) {
-    registerTool(makeChannelReplyTool(channelRuntime));
-  }
 
   const cleanupEphemeralResources = function cleanupEphemeralResources(): void {
     channelRuntime.stop();

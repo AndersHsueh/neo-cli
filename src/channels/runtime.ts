@@ -18,6 +18,11 @@ export interface ChannelRuntimeDeps {
   onInject: (m: ChannelMessage) => void;
   /** 人类可见的一行提示（不是指令）。 */
   onNotice: (line: string) => void;
+  /**
+   * 通道启用状态变化（含 /channel start 中途启用）时回调。
+   * 组合根据此注册/注销 channel_reply 并刷新系统提示词。
+   */
+  onEnabledChange?: () => void;
   fetchFn?: typeof fetch;
 }
 
@@ -27,6 +32,11 @@ export class ChannelRuntime {
   private readonly adapters = new Map<ChannelKind, ChannelAdapter>();
   /** 最近一次入站目标：channel_reply 不带参数时回写这里。 */
   private lastTarget: ChannelTarget | null = null;
+  /**
+   * 已放行聊天的回写地址簿（Boris 评审项 2）：只收录「白名单发送者实际发过消息」的 chat。
+   * channel_reply 只能往这里面的 chat 回写，绝不按模型给的任意 chat_id 外发。
+   */
+  private readonly allowedChats = new Map<string, ChannelTarget>();
   private enabled: ChannelKind[] = [];
   /** 本轮是否已用 channel_reply 明确回写过：是则跳过轮末自动回写，避免双发。 */
   private repliedThisTurn = false;
@@ -41,6 +51,7 @@ export class ChannelRuntime {
   /** 启动配置里 enabled 的通道；单个失败只告警，不阻塞会话。 */
   start(kinds?: ChannelKind[]): void {
     const want = kinds ?? this.config.enabled;
+    let added = false;
     for (const kind of want) {
       if (this.adapters.has(kind)) continue;
       if (kind === "telegram") {
@@ -59,11 +70,14 @@ export class ChannelRuntime {
           fetchFn: this.deps.fetchFn,
         });
         this.adapters.set(kind, adapter);
+        added = true;
         void adapter.start(() => {}, (line) => this.deps.onNotice(line));
         this.deps.onNotice(`[telegram] 通道已启用；未授权发送者需要配对码（/channel pair telegram）`);
       }
     }
     this.enabled = [...this.adapters.keys()];
+    // 任何新启用的通道都要让组合根重注册 channel_reply 并刷新系统提示（含中途 /channel start）。
+    if (added) this.deps.onEnabledChange?.();
   }
 
   /** 运行期启用/停用；停用时立刻切断入口（stop 幂等）。 */
@@ -72,6 +86,7 @@ export class ChannelRuntime {
       this.config.enabled = [...this.config.enabled, kind];
       this.deps.save(this.config);
     }
+    // start() 内部在新适配器落地时统一触发 onEnabledChange（含中途 /channel start）。
     this.start([kind]);
   }
 
@@ -86,6 +101,7 @@ export class ChannelRuntime {
     adapter.stop();
     this.adapters.delete(kind);
     this.enabled = [...this.adapters.keys()];
+    this.deps.onEnabledChange?.();
     return true;
   }
 
@@ -108,13 +124,15 @@ export class ChannelRuntime {
       void this.replyTo(m.chatId, PAIR_HINT);
       return;
     }
-    this.lastTarget = {
+    const target: ChannelTarget = {
       channel: m.channel,
       chatId: m.chatId,
       senderId: m.senderId,
       messageId: m.messageId,
       senderLabel: m.senderLabel,
     };
+    this.lastTarget = target;
+    this.allowedChats.set(this.chatKey(m.channel, m.chatId), target);
     this.repliedThisTurn = false;
     this.deps.onInject(m);
   }
@@ -136,23 +154,37 @@ export class ChannelRuntime {
     }
   }
 
+  private chatKey(channel: ChannelKind, chatId: string): string {
+    return `${channel}:${chatId}`;
+  }
+
   /**
-   * model 主动回写：带 target 时用之，否则用最近入站目标。
-   * 返回结构给 makeChannelReplyTool 转成模型可见文本。
+   * model 主动回写（Boris 评审项 2）：目标必须是「白名单发送者实际发过消息」的 chat。
+   * 显式传来的任意 chat_id 若不在地址簿、或其发送者已被移出白名单，一律拒绝 ——
+   * 这是防外泄的硬闸门，模型不能借 channel_reply 向外部任意聊天发消息。
    */
   async reply(text: string, target?: Partial<ChannelTarget>): Promise<{ ok: true } | { ok: false; error: string }> {
     const body = text.trim();
     if (!body) return { ok: false, error: "text 不能为空" };
-    const dest: ChannelTarget | null = target?.chatId
-      ? {
-          channel: target.channel ?? "telegram",
-          chatId: target.chatId,
-          senderId: target.senderId ?? "",
-          messageId: target.messageId ?? "",
-          senderLabel: target.senderLabel ?? "",
-        }
-      : this.lastTarget;
-    if (!dest) return { ok: false, error: "没有可回写的目标：本会话还没有收到通道消息，请显式传 chat_id" };
+
+    // 未显式给 chat_id → 用最近入站目标；给了 → 只认地址簿里的那一条，绝不凭空构造目标。
+    const key = target?.chatId
+      ? this.chatKey(target.channel ?? "telegram", target.chatId)
+      : this.lastTarget
+        ? this.chatKey(this.lastTarget.channel, this.lastTarget.chatId)
+        : "";
+    const dest = key ? this.allowedChats.get(key) : undefined;
+    if (!dest) {
+      return {
+        ok: false,
+        error: "目标聊天未授权：channel_reply 只能回写到白名单发送者发过消息的聊天；任意 chat_id 已被拒绝。",
+      };
+    }
+    // 双重校验：发送者此刻必须仍在白名单（可能被 /channel deny 移除）。
+    if (!isAllowed(this.config, dest.channel, dest.senderId)) {
+      this.allowedChats.delete(key);
+      return { ok: false, error: "目标发送者已被移出白名单，回写已拒绝。" };
+    }
     const adapter = this.adapters.get(dest.channel);
     if (!adapter) return { ok: false, error: `通道 ${dest.channel} 未启用` };
     try {
@@ -169,6 +201,9 @@ export class ChannelRuntime {
     if (this.config.auto_relay === false || this.repliedThisTurn) return;
     const body = replyText.trim();
     if (!body) return;
+    // 与 reply 同源的白名单闸门：发送者中途被 /channel deny 后不再自动回写。
+    if (!isAllowed(this.config, target.channel, target.senderId)) return;
+    if (!this.allowedChats.has(this.chatKey(target.channel, target.chatId))) return;
     await this.replyTo(target.chatId, body);
   }
 

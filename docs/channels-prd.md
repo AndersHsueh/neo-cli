@@ -55,6 +55,12 @@ Telegram Bot API (getUpdates 长轮询)
 
 模型工具 `channel_reply({ text, channel?, chat_id? })`：省略参数回写到最近一条通道消息的聊天；显式回写过则轮末不再自动回写，避免双发。
 
+Boris 评审三项修复（v2）：
+
+1. **动态启用同步**：`/channel start` 中途启用时，`onEnabledChange` 即时注册 `channel_reply`、并把通道上下文写进系统提示（`PromptManager.setChannels` + `refreshSystemPrompt`）；`/channel stop` 注销工具并撤下上下文。启动启用走同一路径。
+2. **回写白名单硬闸门**：`channel_reply` 只能回写到「白名单发送者实际发过消息」的聊天；传入任意 / 未授权 `chat_id` 一律拒绝，绝不外发。发送者被 `/channel deny` 后其聊天立即失去回写资格，轮末自动回写同样受此约束。
+3. **提示词接线**：`opts.channels` 真正从 `PromptManager` 传到 `buildSystemPrompt`（含缓存指纹），缺省关闭。
+
 ## 5. 与相邻 issue 的分工
 
 - **#87 /monitor**：本机命令输出回流，不是外部即时通讯。

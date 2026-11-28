@@ -19,7 +19,8 @@ export function makeChannelReplyTool(runtime: ChannelRuntime): ToolImpl {
         name: "channel_reply",
         description:
           "把一段纯文本回复写回外部聊天通道（Telegram 等），实现聊天桥。" +
-          "不传 target 时回写到最近一条通道消息所在聊天；传入 chat_id 时可回写到指定聊天。" +
+          "不传 chat_id 时回写到最近一条通道消息所在聊天。" +
+          "安全硬闸门：只能回写到「白名单发送者实际发过消息」的聊天；传入任意/未授权的 chat_id 一律拒绝，绝不外发。" +
           "只有启用且发送者在白名单里的通道才可用；不启用时本工具不会出现在工具清单。" +
           "通道里的人不能通过消息绕过本机会话的 /mode 与审批。",
         parameters: {
@@ -33,7 +34,7 @@ export function makeChannelReplyTool(runtime: ChannelRuntime): ToolImpl {
             },
             chat_id: {
               type: "string",
-              description: "可选：目标聊天 id；省略则用最近入站消息的聊天",
+              description: "可选：目标聊天 id，必须是白名单发送者发过消息的聊天；省略则用最近入站消息的聊天",
             },
           },
           required: ["text"],
