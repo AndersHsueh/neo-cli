@@ -128,9 +128,10 @@ export function budgetMessage(this: Agent, attempt: number, max: number): Messag
   const debug = this.debugSession?.snapshot();
   if (!plan && !debug) return base;
   let text = typeof base.content === "string" ? base.content : "";
-  if (plan) text = `${text}\n\n${planModeMessage(plan)}`;
-  // Debug 态与规划态理论上互斥（都不该同时进），但即使同时存在也只是两段约束并列 ——
-  // 绝不因为其中一段缺失而把另一段丢掉。
+  // review 项 3：Debug 态不借只读闸门（要写埋点、跑复现），此时不能再注入
+  // 规划态那段「写盘工具已摘掉、用 submit_plan 提交」的提示 —— 它与实际放行的
+  // 工具清单矛盾，会让模型以为自己不能写埋点。Debug 阶段提示单独注入即可。
+  if (plan && !debug) text = `${text}\n\n${planModeMessage(plan)}`;
   if (debug) text = `${text}\n\n${debugModeMessage(debug)}`;
   return { role: "system", content: text };
 }

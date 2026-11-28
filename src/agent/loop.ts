@@ -155,6 +155,12 @@ export class Agent {
    */
   debugSession: DebugSession | null = null;
   /**
+   * 进入 Debug 时钉进历史的临时消息（issue #99 review）。
+   * 退出时必须按引用摘掉 —— 否则「已进入 Debug」的指令会永久留在 messages 里，
+   * 下一段对话还会被它约束。与 scoped/nested 临时消息同一生命周期口径。
+   */
+  debugEntryMsg: Message | null = null;
+  /**
    * 是否有请求在途（issue #20 收尾）。
    *
    * 在途时禁止改写 messages[0]：messages 是**活引用**，工具循环的每次迭代
@@ -225,6 +231,15 @@ export class Agent {
 
   /** 当前生效的权限模式：规划态恒为 "plan"（借用只读闸门）。 */
   get effectiveMode(): PermissionMode {
+    // Debug 态要写可逆埋点、跑复现命令，不能借 plan 的只读闸门
+    // （review 项 3：plan 态下已有埋点不应被挡住）。
+    if (this.debugging) {
+      // 用当前 this.mode 而非进入时的 base 快照：调试中用 /mode 切换也能跟上。
+      // 显式 /mode plan（this.mode==="plan"）退到 auto-edit：允许写仓库内埋点，
+      // shell / run_js 仍走确认，不把只读用户的命令执行也一并放开。
+      // 交互规划态的 this.mode 本就是可写 base（enterPlan 不改它），无需这一步。
+      return this.mode === "plan" ? "auto-edit" : this.mode;
+    }
     return effectivePermissionMode(this.mode, this.planning);
   }
 
@@ -304,7 +319,10 @@ export class Agent {
   enterDebug(problem: string, base: DebugBaseMode = this.mode): DebugSnapshot {
     if (this.debugSession?.active) return this.debugSession.snapshot();
     this.debugSession = new DebugSession(problem, base);
-    this.messages.push({ role: "system", content: debugEntryMessage(this.debugSession.snapshot()) });
+    // 按引用记下来，退出时精确删除（review：不能永久留在 messages 里）。
+    const entry: Message = { role: "system", content: debugEntryMessage(this.debugSession.snapshot()) };
+    this.messages.push(entry);
+    this.debugEntryMsg = entry;
     this.opt.onEvent?.({ type: "debug", data: this.debugSession.snapshot() });
     return this.debugSession.snapshot();
   }
@@ -332,6 +350,11 @@ export class Agent {
     const snap = s.snapshot();
     s.finish();
     this.debugSession = null;
+    // 退出时按引用摘掉进入消息（review 项 1）：不留「已进入 Debug」的指令污染后续对话。
+    if (this.debugEntryMsg) {
+      this.dropTransientMessage(this.debugEntryMsg);
+      this.debugEntryMsg = null;
+    }
     this.opt.onEvent?.({ type: "debug", data: { ...snap, phase: "done" } });
     return snap;
   }
@@ -514,8 +537,10 @@ export class Agent {
     // 规划态（issue #14）：只给只读工具 + 提交/退出方案两个控制工具。
     // 写盘/执行类工具从清单里摘掉，模型不会「先试着调一下再被拒」。
     // issue #68：规划态同样不暴露 MCP 与 tool_search（白名单里本来就没有它们）。
+    // review 项 3：Debug 态不借只读闸门（要写埋点、跑复现），即使同时处于规划态
+    // 也不能把写工具摘掉，否则 reopen 的埋点根本调不出来。走非规划分支拿全量工具。
     let specs: ToolSpec[];
-    if (this.planning) {
+    if (this.planning && !this.debugging) {
       specs = exclude(narrow(gate(filterPlanTools(all))));
     } else {
       // 非规划态不把规划控制工具交给模型：平时调不通，留在清单里只会诱使误调。

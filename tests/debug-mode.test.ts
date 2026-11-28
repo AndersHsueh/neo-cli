@@ -259,6 +259,17 @@ describe("c. /debug 命令路径", () => {
     expect(agent.debug?.problem).toBe("模态框偶发不关闭");
   });
 
+  // review 项 2：start 是子命令，不能被当成目标字面量
+  test("/debug start <目标>：start 是子命令，目标不含 start", async () => {
+    const agent = makeAgent("ask");
+    const cap = captureConsole();
+    await dispatchCommand("/debug start 模态框偶发不关闭", makeCmdCtx(agent, cap.ui));
+    expect(agent.debugging).toBe(true);
+    expect(agent.debug?.problem).toBe("模态框偶发不关闭");
+    expect(agent.debug?.problem).not.toContain("start");
+    expect(cap.out()).not.toContain("排查目标：start");
+  });
+
   test("/debug reproduce 进入取证阶段；/debug clean 进入清理阶段", async () => {
     const agent = makeAgent("ask");
     const cap = captureConsole();
@@ -301,6 +312,58 @@ describe("c. /debug 命令路径", () => {
     expect(agent.debugging).toBe(false);
     expect(cap.out()).toContain("当前不在 Debug 模式");
   });
+
+  // review 项 3：plan 态下埋点不被只读闸门挡住
+  test("/debug 在交互规划态中：写盘/执行工具仍可用（借道 debug，不借只读闸门）", async () => {
+    const agent = makeAgent("auto-all");
+    agent.enterPlan("auto-all");
+    expect(agent.planning).toBe(true);
+    expect(decidePermission(agent.effectiveMode, "write_file")).toEqual({ allow: false, reason: "plan" });
+    const planNames = agent.toolSpecsFor().map((s) => s.function.name);
+    expect(planNames).not.toContain("write_file");
+
+    const cap = captureConsole();
+    await dispatchCommand("/debug 排查竞态", makeCmdCtx(agent, cap.ui));
+    expect(agent.debugging).toBe(true);
+    // 权限层：debug 态退到可写 base
+    expect(decidePermission(agent.effectiveMode, "write_file")).toEqual({ allow: true });
+    // 工具清单层：写工具重新可见，模型才写得出埋点
+    const debugNames = agent.toolSpecsFor().map((s) => s.function.name);
+    expect(debugNames).toContain("write_file");
+    expect(debugNames).toContain("edit_file");
+    // 注入提示不再说「写盘工具已摘掉」
+    const injected = String(budgetMessage.call(agent, 1, 10).content);
+    expect(injected).toContain("当前处于 Debug 模式");
+    expect(injected).not.toContain("写盘/执行类工具已从你的工具清单里摘掉");
+  });
+
+  test("/debug done 之前若处于 plan：退出后回到只读闸门（debug 不破坏 plan 态）", async () => {
+    const agent = makeAgent("auto-all");
+    agent.enterPlan("auto-all");
+    const cap = captureConsole();
+    await dispatchCommand("/debug 排查竞态", makeCmdCtx(agent, cap.ui));
+    await dispatchCommand("/debug done", makeCmdCtx(agent, cap.ui));
+    expect(agent.debugging).toBe(false);
+    expect(agent.planning).toBe(true);
+    expect(decidePermission(agent.effectiveMode, "write_file")).toEqual({ allow: false, reason: "plan" });
+  });
+
+  test("/mode plan 只读闸门下进 /debug：埋点可写，退出后恢复只读", async () => {
+    const agent = makeAgent("ask");
+    const cap = captureConsole();
+    await dispatchCommand("/mode plan", makeCmdCtx(agent, cap.ui));
+    expect(agent.mode).toBe("plan");
+    expect(decidePermission(agent.effectiveMode, "write_file")).toEqual({ allow: false, reason: "plan" });
+
+    await dispatchCommand("/debug 排查超时", makeCmdCtx(agent, cap.ui));
+    expect(agent.debugging).toBe(true);
+    expect(decidePermission(agent.effectiveMode, "write_file")).toEqual({ allow: true });
+    expect(agent.toolSpecsFor().map((s) => s.function.name)).toContain("write_file");
+
+    await dispatchCommand("/debug done", makeCmdCtx(agent, cap.ui));
+    expect(agent.mode).toBe("plan");
+    expect(decidePermission(agent.effectiveMode, "write_file")).toEqual({ allow: false, reason: "plan" });
+  });
 });
 
 /* ------------------------------------------------------------------ */
@@ -331,6 +394,25 @@ describe("d. 每轮请求前注入阶段提示", () => {
     const during = String(budgetMessage.call(agent, 1, 10).content);
     expect(during).toContain("阶段 2：用运行时证据定点修复");
     expect(during).not.toContain("阶段 1：假设与埋点");
+  });
+
+  // review 项 1：进入消息是临时的，退出必须按引用摘掉，不能永久留在 messages
+  test("进入时钉入的 debugEntryMessage 在退出时被删除（不污染后续对话）", () => {
+    const agent = makeAgent("auto-edit");
+    const countBefore = agent.messages.length;
+    agent.enterDebug("偶发超时");
+    expect(agent.messages.length).toBe(countBefore + 1);
+    const entry = agent.debugEntryMsg!;
+    expect(entry).not.toBeNull();
+    expect(String(entry.content)).toContain("已进入 Debug 模式");
+    expect(agent.messages).toContain(entry);
+
+    agent.exitDebug();
+    expect(agent.messages.length).toBe(countBefore);
+    expect(agent.messages).not.toContain(entry);
+    expect(agent.debugEntryMsg).toBeNull();
+    // 历史里也搜不到这条指令了
+    expect(agent.messages.some((m) => String(m.content).includes("已进入 Debug 模式"))).toBe(false);
   });
 });
 

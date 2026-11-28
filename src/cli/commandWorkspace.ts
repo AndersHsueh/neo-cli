@@ -452,9 +452,12 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
           ui.line(c.dim(renderDebug(snap!)));
         } else {
           const base = agent.mode;
-          const entered = agent.enterDebug(arg, base);
+          // review 项 2：start 是子命令，不是目标的一部分。
+          // rest[0] 已被识别为 start，目标取其余词；裸 /debug（sub="")时 arg 即整句。
+          const problem = sub === "start" ? rest.slice(1).join(" ").trim() : arg;
+          const entered = agent.enterDebug(problem, base);
           ui.success(`已进入 Debug 模式（权限模式 ${base} 不变，本模式不借用只读闸门）。`);
-          if (arg) ui.info(`排查目标：${arg}`);
+          if (problem) ui.info(`排查目标：${problem}`);
           ui.line(c.dim(renderDebug(entered)));
         }
         return true;
