@@ -716,7 +716,6 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     env: resolveEnvConfig(raw["env"]),
     systemPrompt: resolveSystemPromptConfig(raw["system_prompt"]),
     paste: resolvePasteConfig(raw["paste"] as Raw | undefined),
-    automations: bool(raw["automations"], true),
     repoMap: resolveRepoMapConfig(raw["repo_map"]),
     lsp: resolveLspConfig(raw["lsp"]).config,
     lspWarnings: resolveLspConfig(raw["lsp"]).warnings,

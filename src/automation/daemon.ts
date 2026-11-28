@@ -3,11 +3,15 @@
  *
  * 调度器用注入的 now / execute / timers，单测不真等时钟、不真起进程。
  * 真实执行由 daemonMain.ts 注入（spawn `neo -p`，不传 -y，走既有审批）。
+ *
+ * 评审项 3：每拍检查总开关，关掉后 daemon 不触发任务并自行停止。
+ * 评审项 4：到期推进与结果落盘全部走 mutateState（同一把跨进程锁）。
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { finishRun, loadState, recordRun, saveState } from "./store.ts";
+import { automationsEnabled } from "./config.ts";
+import { finishRun, mutateState, recordRun } from "./store.ts";
 import { nextRunAfter } from "./schedule.ts";
 import { MAX_OUTPUT_CHARS, type Automation, type AutomationRun } from "./types.ts";
 
@@ -23,6 +27,8 @@ export interface DaemonDeps {
   execute: (a: Automation) => Promise<RunOutcome>;
   /** 检查间隔；默认 1000ms。 */
   pollMs?: number;
+  /** 总开关；默认每拍读 settings.json（关掉即时生效）。 */
+  enabled?: () => boolean;
   timers?: { set: (fn: () => void, ms: number) => unknown; clear: (t: unknown) => void };
   log?: (line: string) => void;
 }
@@ -65,6 +71,7 @@ export class AutomationDaemon {
   private readonly timers: NonNullable<DaemonDeps["timers"]>;
   private readonly log: (line: string) => void;
   private readonly pollMs: number;
+  private readonly enabled: () => boolean;
   private timer: unknown = null;
   private readonly inflight = new Set<string>();
 
@@ -72,6 +79,7 @@ export class AutomationDaemon {
     this.now = deps.now ?? (() => Date.now());
     this.pollMs = deps.pollMs ?? 1_000;
     this.log = deps.log ?? (() => {});
+    this.enabled = deps.enabled ?? (() => automationsEnabled());
     this.timers =
       deps.timers ??
       {
@@ -111,21 +119,23 @@ export class AutomationDaemon {
    * 返回本拍发起的任务数。同一任务在执行中不会重复触发。
    */
   async tick(at = this.now()): Promise<number> {
-    const state = loadState(this.deps.dir);
-    let fired = 0;
-    for (const a of state.automations) {
-      if (!a.enabled || a.nextRunAt > at || this.inflight.has(a.id)) continue;
-      fired += 1;
-      void this.run(a, at);
+    if (!this.enabled()) {
+      this.log("本地定时任务已被配置关闭，daemon 停止工作。");
+      this.stop();
+      return 0;
     }
-    // 推进所有到期任务的下次时间（即使正在执行），避免重启后补跑一串。
-    for (const a of state.automations) {
-      if (a.enabled && a.nextRunAt <= at) {
+    // 到期判定 + 推进下次时间在同一把锁里完成；执行放在锁外，不阻塞 CLI 的增删改。
+    const due = mutateState(this.deps.dir, (state) => {
+      const picked: Automation[] = [];
+      for (const a of state.automations) {
+        if (!a.enabled || a.nextRunAt > at || this.inflight.has(a.id)) continue;
+        picked.push(a);
         a.nextRunAt = nextRunAfter(a.schedule, a.nextRunAt, at) ?? a.nextRunAt + 86_400_000;
       }
-    }
-    saveState(this.deps.dir, state);
-    return fired;
+      return picked;
+    });
+    for (const a of due) void this.run(a, at);
+    return due.length;
   }
 
   private async run(a: Automation, at: number): Promise<void> {

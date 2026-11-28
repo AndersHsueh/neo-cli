@@ -1,13 +1,15 @@
 /**
  * issue #103：/automation 命令的实现（与命令系统解耦，便于单测）。
  *
- * 只依赖 Config 与 Console 的最小面；不读真实 settings.json（cfg 已由调用方装载）。
+ * 评审项 3：总开关从 settings.json 直接读（daemon 同样读），关掉后命令与 daemon 都不工作。
+ * 评审项 2：拉起 daemon 前先查 PID；已在跑就不再 spawn，避免孤儿进程。
  */
 import { resolve } from "node:path";
 import type { Config } from "../config.ts";
 import type { Console } from "../ui/console.ts";
 import { c } from "../ui/theme.ts";
 
+import { automationsEnabled, SETTINGS_PATH_ENV } from "./config.ts";
 import {
   AUTOMATION_USAGE,
   firstRunAt,
@@ -25,18 +27,33 @@ import {
   setEnabled,
 } from "./store.ts";
 
-/** 后台拉起常驻进程：detached + unref，交互会话退出后继续存活。 */
-export function launchDaemon(dir: string): { ok: true; pid: number } | { ok: false; error: string } {
+export type LaunchResult =
+  | { ok: true; pid: number; started: boolean }
+  | { ok: false; error: string };
+
+/**
+ * 后台拉起常驻进程：detached + unref，交互会话退出后继续存活。
+ * 幂等：PID 文件里的进程还活着就直接复用，绝不重复 spawn（评审项 2）。
+ */
+export function launchDaemon(dir: string, settingsPath?: string | null): LaunchResult {
+  const existing = readPid(dir);
+  if (existing && isPidAlive(existing.pid)) {
+    return { ok: true, pid: existing.pid, started: false };
+  }
   const entry = resolve(import.meta.dir, "..", "index.ts");
   const child = Bun.spawn([process.execPath, "run", entry, "automation-daemon"], {
     cwd: resolve(import.meta.dir, "..", ".."),
-    env: { ...process.env, NEO_AUTOMATIONS_DIR: dir },
+    env: {
+      ...process.env,
+      NEO_AUTOMATIONS_DIR: dir,
+      ...(settingsPath ? { [SETTINGS_PATH_ENV]: settingsPath } : {}),
+    },
     stdout: "ignore",
     stderr: "ignore",
     detached: true,
   });
   child.unref();
-  return { ok: true, pid: child.pid };
+  return { ok: true, pid: child.pid, started: true };
 }
 
 export function stopDaemon(dir: string): boolean {
@@ -58,9 +75,19 @@ export function daemonStatusLine(dir: string): string {
     : `常驻进程：已停止（残留 pid ${pid.pid}）`;
 }
 
+function daemonLine(r: LaunchResult): string {
+  if (!r.ok) return c.warn(`  常驻进程未拉起：${r.error}`);
+  return c.dim(
+    r.started
+      ? `  常驻进程已拉起（pid ${r.pid}）；会话关闭后仍会执行。`
+      : `  常驻进程已在运行（pid ${r.pid}），复用现有进程。`,
+  );
+}
+
 export async function handleAutomation(arg: string, ui: Console, cfg: Config): Promise<void> {
-  if (cfg.automations === false) {
-    ui.warn("本地定时任务已在配置中关闭（settings.json 的 \"automations\": false）。");
+  // 与 daemon 同一个判定源：settings.json 顶层 "automations": false。
+  if (!automationsEnabled()) {
+    ui.warn("本地定时任务已在配置中关闭（settings.json 的 \"automations\": false）；daemon 也不会工作。");
     return;
   }
   const dir = defaultAutomationsDir();
@@ -103,12 +130,7 @@ export async function handleAutomation(arg: string, ui: Console, cfg: Config): P
       nextRunAt: next,
     });
     ui.success(`已创建任务 ${automation.id}（${automation.name}），下次触发 ${new Date(next).toLocaleString()}`);
-    const launched = launchDaemon(dir);
-    ui.line(
-      launched.ok
-        ? c.dim(`  常驻进程已拉起（pid ${launched.pid}）；会话关闭后仍会执行。`)
-        : c.warn(`  常驻进程未拉起：${launched.error}`),
-    );
+    ui.line(daemonLine(launchDaemon(dir, cfg.settingsPath)));
     return;
   }
   if (parsed.kind === "set") {
@@ -134,9 +156,13 @@ export async function handleAutomation(arg: string, ui: Console, cfg: Config): P
     return;
   }
   if (parsed.action === "start") {
-    const launched = launchDaemon(dir);
+    const launched = launchDaemon(dir, cfg.settingsPath);
     ui[launched.ok ? "success" : "warn"](
-      launched.ok ? `常驻进程已启动（pid ${launched.pid}）` : `启动失败：${launched.error}`,
+      launched.ok
+        ? launched.started
+          ? `常驻进程已启动（pid ${launched.pid}）`
+          : `常驻进程已在运行（pid ${launched.pid}），未重复拉起`
+        : `启动失败：${launched.error}`,
     );
     return;
   }

@@ -13,7 +13,7 @@
  * 全程沙箱目录 + 注入 execute/now/timers，不连真实进程、不碰真实 ~/.neo。
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -22,11 +22,17 @@ import { describeSchedule, nextRunAfter, parseCron, parseSchedule } from "../src
 import {
   addAutomation,
   loadState,
+  mutateState,
+  recordRun,
   removeAutomation,
   saveState,
   setEnabled,
   statePath,
+  StateCorruptError,
 } from "../src/automation/store.ts";
+import { automationsEnabled } from "../src/automation/config.ts";
+import { isDaemonInvocation } from "../src/automation/invocation.ts";
+import { launchDaemon } from "../src/automation/handle.ts";
 import {
   formatAutomationList,
   formatAutomationRuns,
@@ -264,5 +270,59 @@ describe("G 正交", () => {
     expect(parseInterval("2m")).toBe(120_000);
     expect(parseInterval("1h")).toBe(3_600_000);
     expect(parseInterval("bad")).toBeNull();
+  });
+});
+
+/* ---------------- H Boris 评审五项 ---------------- */
+describe("H 评审五项", () => {
+  test("H1 只认子命令位置：-p automation-daemon 不是 daemon 调用", () => {
+    expect(isDaemonInvocation(["automation-daemon"])).toBe(true);
+    expect(isDaemonInvocation(["-p", "automation-daemon"])).toBe(false);
+    expect(isDaemonInvocation(["-p", "say automation-daemon now"])).toBe(false);
+    expect(isDaemonInvocation(["--print", "automation-daemon"])).toBe(false);
+    expect(isDaemonInvocation([])).toBe(false);
+  });
+  test("H2 daemon 幂等：已在跑时不重复 spawn", () => {
+    writePid(dir, process.pid, 1);
+    const r = launchDaemon(dir);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.started).toBe(false);
+      expect(r.pid).toBe(process.pid);
+    }
+  });
+  test("H3 总开关：settings.json automations:false 时命令与 daemon 都关", async () => {
+    const settings = join(dir, "settings.json");
+    writeFileSync(settings, JSON.stringify({ automations: false }), "utf8");
+    expect(automationsEnabled({ settingsPath: settings })).toBe(false);
+    writeFileSync(settings, JSON.stringify({ automations: true }), "utf8");
+    expect(automationsEnabled({ settingsPath: settings })).toBe(true);
+    expect(automationsEnabled({ settingsPath: join(dir, "missing.json") })).toBe(true);
+    // daemon tick 尊重注入的开关；关掉后不触发、不停留在可触发态。
+    addAutomation(dir, { name: "x", schedule: { kind: "interval", intervalMs: 60_000 }, prompt: "p", cwd: dir, now: 0, nextRunAt: 1 });
+    let executed = 0;
+    const d = new AutomationDaemon({ dir, now: () => 100, enabled: () => false, execute: async () => { executed += 1; return { exitCode: 0, output: "" }; } });
+    expect(await d.tick(100)).toBe(0);
+    expect(executed).toBe(0);
+  });
+  test("H4 损坏文件时拒绝写入，不把任务写丢", () => {
+    addAutomation(dir, { name: "keep", schedule: { kind: "interval", intervalMs: 60_000 }, prompt: "p", cwd: dir, now: 0, nextRunAt: 1 });
+    writeFileSync(statePath(dir), "not json", "utf8");
+    expect(() => recordRun(dir, { id: "r", automationId: "x", startedAt: 0, finishedAt: 0, status: "ok", exitCode: 0, output: "", error: "" })).toThrow(StateCorruptError);
+    expect(() => mutateState(dir, (s) => { s.automations = []; })).toThrow(StateCorruptError);
+    // 磁盘内容仍是坏的原样，没有被空 state 覆盖。
+    expect(readFileSync(statePath(dir), "utf8")).toBe("not json");
+  });
+  test("H5 tick 推进与 run 记录并发不丢任务", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      addAutomation(dir, { name: `t${i}`, schedule: { kind: "interval", intervalMs: 60_000 }, prompt: "p", cwd: dir, now: 0, nextRunAt: 1 });
+    }
+    const d = new AutomationDaemon({ dir, now: () => 100, execute: async () => ({ exitCode: 0, output: "" }) });
+    expect(await d.tick(100)).toBe(5);
+    await Bun.sleep(30);
+    const st = loadState(dir);
+    expect(st.automations).toHaveLength(5);
+    expect(st.runs).toHaveLength(5);
+    expect(st.runs.every((r) => r.status === "ok")).toBe(true);
   });
 });

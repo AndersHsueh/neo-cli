@@ -180,6 +180,7 @@ ${c.bold("交互命令")}
   /drive           目标驱动自动续跑：/drive [检查命令] [--judge "<标准>"] -- <提示> · stop
   /checkpoints [n] 列出最近的写文件检查点（默认 10）
   /todos           查看本会话结构化待办（模型用 todo_write 维护）
+  /automation       持久化本地定时任务（会话关闭后仍执行）：/automation add <名称> --every 2h|cron "0 9 * * 1-5" [--cwd <目录>] -- <提示> · pause/resume/rm <id> · runs [id] · daemon start|stop|status
   /loop [re]       定时/自节奏循环提示：/loop 2m <提示> · /loop self <提示> · /loop stop
   /tasks           后台子代理任务（列表 / cancel [id|all]）
   /ps              后台长驻 shell（列表 / kill [id|all]）；模型用 shell background:true 启动

@@ -592,11 +592,6 @@ export interface Config {
   env?: EnvConfig;
   /** 系统提示词三档选择（issue #20）。settings.json 顶层 `system_prompt` 段；缺省按 DEFAULT_SELECTION_CONFIG。 */
   systemPrompt: PromptSelectionConfig;
-  /**
-   * 本地定时任务（issue #103）。settings.json 顶层 `automations: false` 可全局关闭；
-   * 缺省 true。只是总开关，不负责起停 daemon 进程。
-   */
-  automations: boolean;
   /** 仓库地图（issue #15）：符号级地图注入系统提示词；`repo_map` 段可关/调预算。 */
   repoMap: RepoMapConfig;
   /** 语言服务器（issue #23）：编辑后诊断 + 只读符号导航；未配置 = 零开销。 */

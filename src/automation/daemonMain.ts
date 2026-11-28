@@ -10,6 +10,7 @@
 import { mkdirSync, unlinkSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { automationsEnabled } from "./config.ts";
 import { AutomationDaemon, isPidAlive, readPid, writePid } from "./daemon.ts";
 import { defaultAutomationsDir } from "./store.ts";
 import type { Automation } from "./types.ts";
@@ -43,18 +44,26 @@ export function buildArgs(prompt: string): string[] {
   return [process.execPath, "run", neoEntryPath(), "-p", prompt];
 }
 
-/** 启动常驻进程；幂等：已在跑则直接返回。 */
+/**
+ * 启动常驻进程；幂等。返回 true = 本进程已成为常驻 daemon（调用方应永久驻留），
+ * false = 开关关闭或已有实例（调用方应正常退出，不要 hung）。
+ */
 export async function runDaemon(opts: {
   dir?: string;
   spawn?: SpawnFn;
   log?: (line: string) => void;
-} = {}): Promise<void> {
+} = {}): Promise<boolean> {
+  // 评审项 3：daemon 自己读总开关。即使被手动拉起，配置关掉后也不工作。
+  if (!automationsEnabled()) {
+    opts.log?.("本地定时任务已被配置关闭（settings.json automations: false），daemon 不启动。");
+    return false;
+  }
   const dir = opts.dir ?? defaultAutomationsDir();
   mkdirSync(dir, { recursive: true });
   const pid = readPid(dir);
-  if (pid && isPidAlive(pid.pid)) {
+  if (pid && isPidAlive(pid.pid) && pid.pid !== process.pid) {
     opts.log?.(`daemon 已在运行（pid ${pid.pid}）`);
-    return;
+    return false;
   }
   writePid(dir, process.pid, Date.now());
   const cleanup = () => {
@@ -88,4 +97,5 @@ export async function runDaemon(opts: {
   });
   opts.log?.(`daemon 已启动（pid ${process.pid}，目录 ${dir}）`);
   daemon.start();
+  return true;
 }
