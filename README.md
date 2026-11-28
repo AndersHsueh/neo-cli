@@ -24,6 +24,15 @@ bun run src/index.ts -p "修到测试全绿" --drive "bun test" --max 5 --max-mi
 退出码优先级为 `abort = 130 > hadError = 1 > drive`：`done + verified → 0`、`done + model → 3`，`exhausted` / `idle-stop` / `timeout` → `1`，SIGINT `130`，用法错误 `2`。结束时 stderr 打一行
 `[drive] status=done source=verified rounds=2 elapsed=184s`，摘要格式不变。详见 `docs/oneshot-drive-prd[done].md`。
 
+## GitHub Actions 集成（issue #72）
+
+在 issue / PR 评论里 `@neo + 指令` 即可让 neo 在 Actions runner 里读上下文、改代码、开 PR 或评审。
+本仓库自带 composite Action（`action.yml`）与三个 workflow 模板（`templates/github/`）。
+安装：把模板复制进目标仓库 `.github/workflows/`，或跑 `bun run scripts/github-install.ts <目标仓库>`；
+再在仓库 Secrets 配 `NEO_API_KEY` / `NEO_BASE_URL` / `NEO_MODEL`（可选 `NEO_GITHUB_TOKEN` 等）。
+Action 用 secrets 在 CI 运行时生成临时 `settings.json`（0600，已 gitignore），避免 neo 因缺配置 exit 2。
+详见 `docs/github-action-prd.md`。
+
 ## 平台支持
 
 | 平台 | shell | 状态 |

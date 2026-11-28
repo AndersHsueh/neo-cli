@@ -1,0 +1,49 @@
+# 复制本文件到目标仓库的 .github/workflows/neo-dispatch.yml。
+# 作用：手动（workflow_dispatch）或定时（schedule）跑一段预设 prompt。
+name: neo (dispatch)
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: "给 neo 的任务"
+        required: true
+        type: string
+      issue_number:
+        description: "可选：关联的 issue / PR 编号"
+        required: false
+        type: string
+      mode:
+        description: "任务模式"
+        required: false
+        default: auto
+        type: choice
+        options: [auto, implement, review, comment]
+  # schedule:
+  #   - cron: '0 3 * * 1'   # 每周一 03:00 UTC；schedule 需要在 inputs 里给 prompt
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  neo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: AndersHsueh/neo-cli@main
+        with:
+          neo-api-key: ${{ secrets.NEO_API_KEY }}
+          neo-base-url: ${{ secrets.NEO_BASE_URL }}
+          neo-model: ${{ secrets.NEO_MODEL }}
+          neo-provider: ${{ secrets.NEO_PROVIDER || 'github' }}
+          neo-tier: ${{ secrets.NEO_TIER || 'default' }}
+          neo-classifier-model: ${{ secrets.NEO_CLASSIFIER_MODEL }}
+          github-token: ${{ secrets.NEO_GITHUB_TOKEN || github.token }}
+          mode: ${{ inputs.mode }}
+          prompt: ${{ inputs.prompt }}
+          issue-number: ${{ inputs.issue_number }}

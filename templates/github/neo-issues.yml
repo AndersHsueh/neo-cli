@@ -1,0 +1,36 @@
+# 复制本文件到目标仓库的 .github/workflows/neo-issues.yml。
+# 作用：issue / PR 正文里写 @neo 即触发（新建或编辑时）。
+name: neo (issue body)
+
+on:
+  issues:
+    types: [opened, edited]
+  pull_request:
+    types: [opened, edited, synchronize]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  neo:
+    if: >-
+      (contains(github.event.issue.body, '@neo') || contains(github.event.pull_request.body, '@neo')) &&
+      github.event.sender.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: AndersHsueh/neo-cli@main
+        with:
+          neo-api-key: ${{ secrets.NEO_API_KEY }}
+          neo-base-url: ${{ secrets.NEO_BASE_URL }}
+          neo-model: ${{ secrets.NEO_MODEL }}
+          neo-provider: ${{ secrets.NEO_PROVIDER || 'github' }}
+          neo-tier: ${{ secrets.NEO_TIER || 'default' }}
+          neo-classifier-model: ${{ secrets.NEO_CLASSIFIER_MODEL }}
+          github-token: ${{ secrets.NEO_GITHUB_TOKEN || github.token }}
+          mode: auto

@@ -1,0 +1,119 @@
+name: "neo GitHub Action"
+description: "在 issue / PR 评论里 @neo，让它读上下文、改代码、开 PR 或评审。基于 neo 的 -p 一次性模式。"
+author: "AndersHsueh"
+
+branding:
+  icon: "code"
+  color: "green"
+
+inputs:
+  github-token:
+    description: "用于 gh CLI 的 token。issue_comment 事件需要 contents/pull-requests/issues 写权限；跨 fork 评论请传 PAT。"
+    required: false
+    default: ${{ github.token }}
+  neo-api-key:
+    description: "OpenAI 兼容网关的 API key（secret）。"
+    required: true
+  neo-base-url:
+    description: "OpenAI 兼容网关的 base URL，例如 https://gateway.example.com/v1。"
+    required: true
+  neo-model:
+    description: "主模型 id（如 glm-5.3-flash）。"
+    required: true
+  neo-provider:
+    description: "provider 名，缺省 github。"
+    required: false
+    default: "github"
+  neo-tier:
+    description: "默认模型档位：default / balanced / fast / deep_reasoning。"
+    required: false
+    default: "default"
+  neo-classifier-model:
+    description: "分类器用的快模型 id，缺省与 neo-model 相同。"
+    required: false
+    default: ""
+  mode:
+    description: "强制任务模式：auto / implement / review / comment。auto 时按事件与指令判定（PR 评论默认 review）。"
+    required: false
+    default: "auto"
+  trigger-word:
+    description: "触发词，默认 @neo。"
+    required: false
+    default: "@neo"
+  prompt:
+    description: "仅 workflow_dispatch 使用：直接给 neo 的任务提示词。"
+    required: false
+    default: ""
+  issue-number:
+    description: "仅 workflow_dispatch 使用：要操作的 issue / PR 编号。"
+    required: false
+    default: ""
+  workdir:
+    description: "neo 的工作目录，缺省为 GITHUB_WORKSPACE。"
+    required: false
+    default: "."
+
+outputs:
+  ran:
+    description: "本次是否真的跑了 neo（false = 未触发，如评论里没有 @neo）。"
+    value: ${{ steps.neo.outputs.ran }}
+  status:
+    description: "neo 终态：completed / model_done / failed / aborted 等。"
+    value: ${{ steps.neo.outputs.status }}
+  exit_code:
+    description: "neo 进程退出码。"
+    value: ${{ steps.neo.outputs.exit_code }}
+  summary:
+    description: "neo 的 NEO_DONE 摘要，或错误信息。"
+    value: ${{ steps.neo.outputs.summary }}
+
+runs:
+  using: "composite"
+  steps:
+    # 1) 工具链：runner 默认没有 bun，也没有本 action 的源码 checkout。
+    #    composite action 的代码在 github.action_path；但被操作仓库在 GITHUB_WORKSPACE。
+    - name: 安装 bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: latest
+
+    # `uses:` 下载的 action 不含 node_modules；neo 的源码依赖 ajv / sdk / vendor
+    #  compat 包，必须先在 action 自己的目录里装好，否则 src/index.ts 起不来。
+    - name: 安装 neo 依赖
+      shell: bash
+      env:
+        NEO_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        cd "$NEO_ACTION_PATH"
+        bun install --frozen-lockfile
+
+    - name: 运行 neo
+      id: neo
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        NEO_API_KEY: ${{ inputs.neo-api-key }}
+        NEO_BASE_URL: ${{ inputs.neo-base-url }}
+        NEO_MODEL: ${{ inputs.neo-model }}
+        NEO_PROVIDER: ${{ inputs.neo-provider }}
+        NEO_TIER: ${{ inputs.neo-tier }}
+        NEO_CLASSIFIER_MODEL: ${{ inputs.neo-classifier-model }}
+        NEO_ACTION_PATH: ${{ github.action_path }}
+        INPUT_MODE: ${{ inputs.mode == 'auto' && '' || inputs.mode }}
+        INPUT_TRIGGER_WORD: ${{ inputs.trigger-word }}
+        INPUT_PROMPT: ${{ inputs.prompt }}
+        INPUT_ISSUE_NUMBER: ${{ inputs.issue-number }}
+        NEO_ACTION_WORKDIR: ${{ inputs.workdir }}
+      run: |
+        set -euo pipefail
+        WORKDIR="${NEO_ACTION_WORKDIR:-.}"
+        if [ "$WORKDIR" != "." ]; then
+          cd "$WORKDIR"
+        fi
+        # workflow_dispatch 的输入走环境变量传给 payload 解析（GITHUB_EVENT_PATH 里的
+        # inputs 字段对 dispatch 事件已够用；这里补一个兜底）。
+        export INPUT_PROMPT="${INPUT_PROMPT:-}"
+        bun run "$NEO_ACTION_PATH/scripts/github-action.ts"
