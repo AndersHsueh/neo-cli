@@ -25,7 +25,9 @@ import {
   type PluginDeps,
 } from "../src/plugins.ts";
 import { mergePluginsIntoConfig } from "../src/pluginMerge.ts";
-import { parseMcpServers } from "../src/config.ts";
+import { loadConfig, parseMcpServers } from "../src/config.ts";
+import { packageRoot } from "../src/config/settingsPath.ts";
+import { readFileSync } from "node:fs";
 import { emptyHooksConfig } from "../src/hooks/types.ts";
 import type { Config } from "../src/config/types.ts";
 
@@ -86,6 +88,11 @@ describe("清单解析", () => {
     expect(parseManifest("not json").ok).toBe(false);
   });
 
+  test("hooks 为数组时合法（报错文案与校验口径一致）", () => {
+    const r = parseManifest(JSON.stringify({ name: "x", version: "1", hooks: [{ command: "echo" }] }));
+    expect(r.ok).toBe(true);
+  });
+
   test("插件名规则", () => {
     expect(isValidPluginName("abc-123")).toBe(true);
     expect(isValidPluginName("-abc")).toBe(false);
@@ -99,6 +106,41 @@ describe("清单解析", () => {
     expect(m.ok).toBe(true);
     if (m.ok) expect(() => resolveSkillDirs(root, m.manifest)).toThrow();
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("plugins_store 配置接入（评审必改3）", () => {
+  function writeFullSettings(dir: string, extra: Record<string, unknown>): void {
+    const example = JSON.parse(readFileSync(join(packageRoot(), "settings.example.json"), "utf8")) as Record<string, unknown>;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ ...example, ...extra }));
+  }
+
+  test("settings.json 的 plugins_store 生效", () => {
+    const dir = sandbox();
+    const custom = sandbox();
+    writeFullSettings(dir, { plugins_store: custom });
+    const cfg = loadConfig({}, { settingsDir: dir });
+    expect(cfg.pluginsStore).toBe(custom);
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(custom, { recursive: true, force: true });
+  });
+
+  test("overrides 注入的 pluginsStore 优先于 settings", () => {
+    const dir = sandbox();
+    writeFullSettings(dir, { plugins_store: "/from/settings" });
+    const cfg = loadConfig({ pluginsStore: "/from/override" }, { settingsDir: dir });
+    expect(cfg.pluginsStore).toBe("/from/override");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("未配置时回落到默认 ~/.neo/plugins", () => {
+    const dir = sandbox();
+    writeFullSettings(dir, {});
+    const cfg = loadConfig({}, { settingsDir: dir });
+    expect(cfg.pluginsStore).toContain(".neo");
+    expect(cfg.pluginsStore).toContain("plugins");
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 
@@ -157,6 +199,26 @@ describe("安装状态与生命周期", () => {
     expect(readState(store).plugins).toEqual({});
     rmSync(store, { recursive: true, force: true });
   });
+
+  test("update：pull 成功但清单非法 → 返回失败且不改版本/时间", () => {
+    const store = sandbox();
+    writeManifest(join(store, "p"), { name: "p", version: "1.0.0" });
+    writeState(store, {
+      version: 1,
+      plugins: {
+        p: { name: "p", source: "local", version: "1.0.0", enabled: true, installedAt: "old", dir: join(store, "p") },
+      },
+    });
+    // 把清单改坏后再 update（fake git 的 pull 直接 ok）
+    writeFileSync(join(store, "p", "neo-plugin.json"), "{bad json");
+    const deps: PluginDeps = { git: () => ({ ok: true }), now: () => "new" };
+    const result = updatePlugin(store, "p", deps);
+    expect(result.ok).toBe(false);
+    const state = readState(store).plugins["p"]!;
+    expect(state.version).toBe("1.0.0");
+    expect(state.updatedAt).toBeUndefined();
+    rmSync(store, { recursive: true, force: true });
+  });
 });
 
 describe("资产收集与合并", () => {
@@ -197,6 +259,23 @@ describe("资产收集与合并", () => {
 
     rmSync(store, { recursive: true, force: true });
     rmSync(source, { recursive: true, force: true });
+  });
+
+  test("collect：state.dir 越出 store 的条目被跳过", () => {
+    const store = sandbox();
+    const outside = sandbox();
+    writeManifest(outside, GOOD_MANIFEST);
+    writeState(store, {
+      version: 1,
+      plugins: {
+        evil: { name: "evil", source: "local", version: "1", enabled: true, installedAt: "", dir: outside },
+      },
+    });
+    const assets = collectEnabledPluginAssets({ store });
+    expect(assets.sources).toEqual([]);
+    expect(assets.hooksRaw.length).toBe(0);
+    rmSync(store, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
   });
 
   test("本地 MCP 同名 server 优先于插件", () => {

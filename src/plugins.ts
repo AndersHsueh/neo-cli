@@ -115,6 +115,12 @@ export function pluginDir(store: string, name: string): string {
   return join(store, name);
 }
 
+/** 目录是否落在 store 之内（防篡改 state.dir 指向外部路径）。 */
+function insideStore(store: string, dir: string): boolean {
+  const r = relative(resolve(store), resolve(dir));
+  return r !== "" && r !== ".." && !r.startsWith(`..${sep}`) && !isAbsolute(r);
+}
+
 /* ------------------------------------------------------------------ */
 /* 清单解析与校验                                                      */
 /* ------------------------------------------------------------------ */
@@ -157,7 +163,7 @@ export function parseManifest(text: string): ManifestResult {
   }
 
   if (raw["hooks"] !== undefined && !isRecord(raw["hooks"]) && !Array.isArray(raw["hooks"])) {
-    return { ok: false, error: "hooks 必须是对象。" };
+    return { ok: false, error: "hooks 必须是对象或数组。" };
   }
   if (
     raw["mcpServers"] !== undefined &&
@@ -278,6 +284,8 @@ export function collectEnabledPluginAssets(opts: PluginScanOptions): PluginAsset
     const entry = state.plugins[name]!;
     if (!entry.enabled) continue;
     const dir = entry.dir;
+    // 与 removePlugin 同口径：state 可能被篡改，dir 必须仍在 store 内才读取。
+    if (!insideStore(opts.store, dir)) continue;
     if (!existsSync(dir)) continue;
     const parsed = readManifest(dir);
     if (!parsed.ok) continue;
@@ -427,8 +435,13 @@ export function updatePlugin(
   if (!existsSync(entry.dir)) return { ok: false, error: `插件目录不存在：${entry.dir}` };
   const pulled = git(["pull", "--ff-only"], entry.dir);
   if (!pulled.ok) return { ok: false, error: `更新失败（原安装未改动）：${pulled.error ?? ""}` };
+  // pull 成功但新清单非法：不谎报 ok，也不把非法版本写进状态。
   const parsed = readManifest(entry.dir);
-  if (parsed.ok) entry.version = parsed.manifest.version;
+  if (!parsed.ok) return { ok: false, error: `更新后清单非法，状态未更新：${parsed.error}` };
+  if (parsed.manifest.name !== name) {
+    return { ok: false, error: `更新后清单名字变为 "${parsed.manifest.name}"，与登记的 "${name}" 不符，状态未更新。` };
+  }
+  entry.version = parsed.manifest.version;
   entry.updatedAt = now();
   writeState(store, state);
   return { ok: true, plugin: entry };
@@ -440,9 +453,7 @@ export function removePlugin(store: string, name: string): ToggleResult {
   if (!entry) return { ok: false, error: `插件 "${name}" 未安装。` };
   const dir = entry.dir;
   // 只删 state.dir 指向的目录，且必须在 store 之内 —— 防止被篡改的 state 删到别处。
-  const root = resolve(store);
-  const r = relative(root, resolve(dir));
-  if (r === "" || r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r)) {
+  if (!insideStore(store, dir)) {
     return { ok: false, error: "插件目录不在 store 内，拒绝删除。" };
   }
   try {

@@ -105,8 +105,8 @@ ${c.bold("交互命令")}
   /tools           工具列表        /mode        权限模式
   /mcp             MCP 外部工具 server 状态（stdio/http、连接数/工具数/错误；配置见 settings.json 的 mcpServers）
   /hooks           生命周期 hooks 列表与配置告警（配置见 settings.json 的 hooks；不是权限系统）
- /plugin          插件包管理（install/list/info/enable/disable/update/remove；打包技能/hooks/MCP）
                    含 SubagentStart / SubagentStop：子代理真正派出后与结束时在父会话触发
+  /plugin          插件包管理（install/list/info/enable/disable/update/remove；打包技能/hooks/MCP）
   /doctor          配置体检（别名 /checkup）：汇总 settings、MCP、hooks、技能与规则问题，默认不改文件
   /checkup         别名：/doctor
   /plan [子命令]   交互规划工作流：先澄清 → 出方案 → 用户确认 → 开始实施

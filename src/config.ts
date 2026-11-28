@@ -727,7 +727,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
   };
 
   if (overrides.cwd && !isAbsolute(overrides.cwd)) cfg.cwd = resolve(here, overrides.cwd);
-  mergePluginsIntoConfig(cfg, parseMcpServers); // #38：overrides 之后合并，尊重 safeMode。
+  mergePluginsIntoConfig(cfg, parseMcpServers, raw["plugins_store"]); // #38：overrides 优先；尊重 safeMode。
   bindStartupProviderModel(cfg, raw["default_provider"], overrides, applyTier, switchProvider);
   return cfg;
 }

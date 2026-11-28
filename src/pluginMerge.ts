@@ -22,7 +22,15 @@ export type ParseMcpServers = (raw: unknown) => { servers: McpServerConfig[]; wa
 export function mergePluginsIntoConfig(
   cfg: Config,
   parseMcpServers: ParseMcpServers,
+  settingsPluginsStore?: unknown,
 ): Config {
+  // 优先级：overrides 注入 > settings.json 的 plugins_store > 默认 ~/.neo/plugins。
+  // 在此设置而非 config.ts 对象字面量里，避免那个文件越过 1000 行守卫。
+  if (cfg.pluginsStore === undefined) {
+    cfg.pluginsStore = typeof settingsPluginsStore === "string" && settingsPluginsStore.trim() !== ""
+      ? settingsPluginsStore.trim()
+      : defaultPluginsStore();
+  }
   const assets = collectEnabledPluginAssets({
     store: cfg.pluginsStore ?? defaultPluginsStore(),
     safeMode: cfg.safeMode,
