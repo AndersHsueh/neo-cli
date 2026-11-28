@@ -48,6 +48,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "tasks", description: "后台子代理任务列表 / 取消（/tasks cancel [id]）" },
   { name: "ps", description: "后台长驻 shell：列表 / 停止（/ps kill [id|all]）" },
   { name: "monitor", description: "事件驱动监视：/monitor [--for <时长>] <命令> · 列表 · stop <id|all>" },
+  { name: "watch", description: "编辑器 AI 注释触发：/watch [start|stop|status]（AI! 改码 · AI? 提问）" },
   { name: "todos", description: "查看本会话结构化待办" },
   { name: "plugin", description: "插件包管理：install/list/info/enable/disable/update/remove（打包技能/hooks/MCP，从 git 安装分发）" },
   { name: "skills", description: "技能列表与详情" },

@@ -60,4 +60,6 @@ export type SharedMut = {
   channelHooks: ChannelHooks;
   /** issue #97：语音输入控制器；仅交互 TTY 构造，-p / ACP 为 undefined。 */
   voiceController?: VoiceController | null;
+  /** #58：编辑器 AI 注释文件监视器（仅交互会话创建）。 */
+  watchFiles?: import("../watchFilesWatcher.ts").WatchFilesWatcher;
 };

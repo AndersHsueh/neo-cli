@@ -43,6 +43,9 @@ ${c.bold("选项")}
       --no-fallback     本次禁用备用链（与 --fallback 互斥）
                         同模型重试耗尽后才切换；会话内保持目标，不自动回切、不改写 settings
                         仅主 Agent 请求生效；提高可恢复性，但不保证任务成功
+      --watch-files     启动时开启编辑器 AI 注释监视：在任意编辑器里写 AI! / AI? 注释并保存，
+                        neo 自动触发一轮（AI! 改码 / AI? 提问，AI 仅标记），回合后移除注释。
+                        忽略 .gitignore 与 node_modules；/watch stop 关闭后无残留监听。
       --safe-mode       以干净配置启动，用于排查自定义项故障（不加载 AGENTS.md / 路径规则 /
                         技能 / 自定义子代理 / hooks / MCP / LSP / 仓库地图 / 记忆 wiki / status line）。登录、provider /
                         模型、内置工具与 /mode 仍可用。只影响本次进程，不改 settings.json。
@@ -198,6 +201,7 @@ ${c.bold("交互命令")}
   /ps              后台长驻 shell（列表 / kill [id|all]）；模型用 shell background:true 启动
   /monitor         事件驱动监视：/monitor [--for <时长>] <命令> 启动 · /monitor 列表 · /monitor stop <id|all>
   /voice [on|off|start|stop|cancel|status]  语音听写（仅交互 TTY，默认关；转写后端可配，不绑账号）
+  /watch [start|stop|status]  编辑器 AI 注释触发（AI! 改码 / AI? 提问；也可启动用 --watch-files）
   /output-style [name] 查看/切输出风格（只改本会话；Default 不加 style 段）
   /tier [name]     查看/切档位      /auto [name] 切换分类器（off/rule/llm）
   /fast /balanced /deep            档位快捷方式（等价 /tier）

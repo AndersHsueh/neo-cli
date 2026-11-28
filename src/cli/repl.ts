@@ -22,6 +22,7 @@ import { sessionMonitors } from "../monitors.ts";
 import { insertBeforeQueuedUser, MONITOR_QUEUE_ORIGIN } from "../monitor.ts";
 import { formatChannelFrame, formatChannelPreview } from "../channels/format.ts";
 import type { ChannelTarget } from "../channels/types.ts";
+import { WatchFilesWatcher } from "../watchFilesWatcher.ts";
 import { runDriveCheck } from "../driveCheck.ts";
 import * as mailboxState from "../mailbox/state.ts";
 import { formatIncomingFrame, formatNotice, formatNoticePreview, formatPreview } from "../mailbox/inbound.ts";
@@ -280,6 +281,24 @@ export function createRepl(s: AppSession): ReplState {
     }
   }
 
+  // #58：编辑器 AI 注释触发（AI! 改码 / AI? 提问）。仅交互会话接线。
+  const watcher = new WatchFilesWatcher({
+    cwd: cfg.cwd,
+    isBusy: () => repl.turnActive,
+    onNotice: (line) => ui.line(c.dim(line)),
+    onTrigger: (prompt) => {
+      // 与监视事件同口径：插到排队用户消息前，作为自动轮跑一轮。
+      insertBeforeQueuedUser(repl.queue, { text: prompt, attachments: [], origin: "monitor" });
+      s.composerRef?.setQueueCount(repl.queue.length);
+      repl.runDrainSafely();
+    },
+  });
+  s.watchFiles = watcher;
+  if (s.args?.watchFiles) {
+    void watcher.start().then(() => {
+      ui.success("已开启文件监视（--watch-files）：保存含 AI! / AI? 注释的文件即触发一轮。");
+    });
+  }
   // #66：只有交互 REPL 接上运行中转向（-p / ACP 不经 createRepl，不接线）。
   repl.steer = new SteerController({
     queue: () => repl.queue,
@@ -325,6 +344,8 @@ export function createRepl(s: AppSession): ReplState {
     s.statusLine = null;
     // issue #45：退出前把后台任务表的最新状态同步进 session（任务可能在上一次请求之后才完成）。
     syncBackgroundJobs();
+    // #58：关闭文件监视，确保无残留定时器。
+    watcher.stop();
     // issue #40：资源清理统一走 cleanupEphemeral（与 -p / 非交互路径同一份清单）。
     s.cleanupEphemeralResources();
     try {
@@ -517,6 +538,13 @@ export function createRepl(s: AppSession): ReplState {
                   stop: (target) => sessionMonitors.stop(target),
                   listLines: () => sessionMonitors.formatList(),
                 },
+                // #58：编辑器 AI 注释触发。
+                watchFiles: {
+                  start: () => { void watcher.start(); },
+                  stop: () => watcher.stop(),
+                  status: () => watcher.status(),
+                  running: () => watcher.isRunning(),
+                },
                 // issue #53：轮末后台 wiki 维护（/ingest 单飞判定用）。
                 wikiMaintainer: s.wikiMaintainer ?? undefined,
                 // issue #16：后台子代理任务（列表 / 取消）
@@ -697,6 +725,8 @@ export function createRepl(s: AppSession): ReplState {
             if (turnStats?.blocked || turnStats?.compactBlocked || turnStats?.aborted) repl.loopScheduler.stop();
             else repl.loopScheduler.onTurnEnd();
             sessionMonitors.onTurnEnd();
+            // #58：本轮结束后移除已处理的 AI 注释，并看看有没有新注释要触发。
+            void watcher.onTurnEnd().catch(() => {});
             // issue #24：目标驱动续跑 —— 每轮结束跑检查命令，未通过则自动再排一轮。
             // issue #50：把最近一轮的工具输出摘要交给 judge（截断并标注，PRD §2.3）。
             // issue #50：只取**本轮**的工具输出（turnStats.toolCalls 条）；0 工具轮给空，避免混入上一轮尾巴。

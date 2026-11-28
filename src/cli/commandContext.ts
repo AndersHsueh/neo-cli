@@ -102,6 +102,13 @@ export interface CommandContext {
     stop: (target: string) => number;
     listLines: () => string[];
   };
+  /** #58：编辑器 AI 注释触发（AI! 改码 / AI? 提问）。不传 = 当前入口不支持。 */
+  watchFiles?: {
+    start: () => void;
+    stop: () => void;
+    status: () => string;
+    running: () => boolean;
+  };
   /**
    * 轮末后台 wiki 维护（issue #53）。仅交互会话注入；`/ingest` 用它做单飞判定
    * （worker 在跑时拒绝手动派发，避免两路同时写 wiki）。

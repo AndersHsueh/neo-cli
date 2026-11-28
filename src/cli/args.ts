@@ -53,6 +53,8 @@ export interface Args {
   teamWorker: string | null;
   /** issue #92：队友角色（--team-role）。 */
   teamRole: string | null;
+  /** #58：`--watch-files` 启动时开启编辑器 AI 注释监视（AI! 改码 / AI? 提问）。 */
+  watchFiles: boolean;
   rest: string[];
 }
 
@@ -84,6 +86,7 @@ export function parseArgs(argv: string[]): Args {
     addDirError: null,
     teamWorker: null,
     teamRole: null,
+    watchFiles: false,
     rest: [],
   };
   for (let i = 0; i < argv.length; i++) {
@@ -251,6 +254,10 @@ export function parseArgs(argv: string[]): Args {
       // #70：排障用干净配置。无取值；环境变量在 bootstrap 合并。
       case "--safe-mode":
         a.safeMode = true;
+        break;
+      // #58：编辑器 AI 注释触发。启动时建立基线，不触发已存在的注释。
+      case "--watch-files":
+        a.watchFiles = true;
         break;
       default:
         a.rest.push(v);

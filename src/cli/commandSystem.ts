@@ -16,6 +16,7 @@ import { decidePermission } from "../agent/policy.ts";
 import { formatInterval, parseLoopCommand } from "../loop.ts";
 import { handleAutomation } from "../automation/handle.ts";
 import { parseMonitorCommand } from "../monitor.ts";
+import { parseWatchCommand } from "../watchFiles.ts";
 import { formatShellJobs } from "../tools/backgroundShell.ts";
 import { ensureScopeLayout } from "../memory/layout.ts";
 import { renameSession } from "../mailbox/identity.ts";
@@ -41,6 +42,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
   const {
     agent, ui, cfg, meta, mailbox,
     injectMailbox, onNameChange, loop, tasks, shells, monitors, rewind, drive,
+    watchFiles,
   } = ctx;
   const memoryMode = ctx.memoryMode ?? "interactive";
   switch (cmd) {
@@ -677,6 +679,41 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
     }
 
     // 事件驱动监视（issue #87）：用户可独立启/列/停，不要只能靠问模型。
+    // #58：编辑器 AI 注释监视（AI! 改码 / AI? 提问）。
+    case "watch": {
+      if (!watchFiles) {
+        ui.warn("当前会话不支持文件监视（未接线，-p / 非交互模式不可用）。");
+        return true;
+      }
+      const parsed = parseWatchCommand(arg);
+      if (parsed.kind === "error") {
+        ui.warn(parsed.message);
+        return true;
+      }
+      if (parsed.kind === "status") {
+        ui.line(watchFiles.status());
+        return true;
+      }
+      if (parsed.kind === "stop") {
+        watchFiles.stop();
+        ui.success("已停止文件监视，无残留监听。");
+        return true;
+      }
+      // start：plan 只读闸门下不启动（它会写文件移除注释）。
+      const mode = agent.effectiveMode ?? agent.mode;
+      if (mode === "plan") {
+        ui.warn("plan 模式禁止启动文件监视（改码后会移除注释，属于写操作）。");
+        return true;
+      }
+      if (watchFiles.running()) {
+        ui.info("文件监视已在运行。");
+        return true;
+      }
+      watchFiles.start();
+      ui.success("已开启文件监视：保存含 AI! / AI? 注释的文件即触发一轮。");
+      return true;
+    }
+
     case "monitor": {
       if (!monitors) {
         ui.warn("当前会话不支持监视（未接线）。");
