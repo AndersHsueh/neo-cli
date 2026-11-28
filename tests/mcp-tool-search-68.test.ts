@@ -818,8 +818,13 @@ describe("#68 L 已加载集合生命周期", () => {
     });
     await dispatch("tool_search", JSON.stringify({ query: "widget_00" }), toolCtx(agent));
     expect(hasFullSchema(specOf(agent.toolSpecsFor(), "mcp__big__widget_00"), "schema-marker-big-widget_00")).toBe(true);
-    padHistory(agent, 0.35);
-    expect(agent.messages.length).toBeGreaterThan(6);
+    // fixture 稳健性（#98 回归定位，见 #123）：estimateTokens 把工具 schema 计入占用，
+    // read_file spec 增长（描述 + pages 参数）抬高基础占用后，同一 0.35 目标能垫进的消息
+    // 条数变少 —— 原来的「>6」是对 padHistory 条数的刀刃断言，与 spec 尺寸脆弱耦合
+    // （基线垫出 7-8 条，spec 增长后恰好 6 条）。保留场景前提：垫到 ≥0.35 阈值线；
+    // 护栏语义改为「确实垫进了真实历史」（≥5 条），防 padHistory 空转导致测试虚过。
+    padHistory(agent, Math.max(0.35, estimateTokens(agent.messages, agent.toolSpecsFor()) / 8_000 + 0.02));
+    expect(agent.messages.length).toBeGreaterThanOrEqual(5);
     const stats = await agent.send("new question after threshold compact");
     expect(stats.hadError).toBe(false);
     expect(compactCalls).toBeGreaterThan(0);
