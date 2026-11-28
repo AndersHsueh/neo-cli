@@ -2,14 +2,18 @@
 /**
  * GitHub Action 的执行入口（由 action.yml 调用）。
  *
- * 流程：读 webhook payload → 判定是否触发（含 actor 白名单）→ 在 action 目录生成
- *       settings.json（密钥走 env、文件只有占位符）→ 跑 `neo -C <workspace> -p ...
+ * 流程：读 webhook payload → 判定是否触发（含 actor 白名单）→ 在 workspace 之外的
+ *       临时配置目录生成 settings.json → 跑 `neo -C <workspace> -p ...
  *       --output-format stream-json -y` → 解析结果 → 写 GITHUB_OUTPUT。
  *
  * 安全口径（Boris 复审 #72）：
- *  - settings.json 绝不写进 GITHUB_WORKSPACE（-y 下可能被 agent 读进评论）。
- *  - spawn cwd = actionPath，`-C workspace` 给 agent 工作根；loadConfig 用 process.cwd()
- *    找配置 → 命中我们自己的文件（且是第一候选，不被 PR 里的同名文件覆盖）。
+ *  - settings.json（0600）写到 $RUNNER_TEMP/neo-github-action-config，不进 GITHUB_WORKSPACE；
+ *    子进程 env 剥离 NEO_API_KEY / NEO_BASE_URL。
+ *  - neo 的 loadConfig 按 process.cwd() 找 settings.json，没有 CLI 旗标可指定配置目录
+ *    （config.ts 顶在 1000 行守卫，不能改），所以 spawn 的 cwd 必须就是配置目录。
+ *    agent 的工作根由 -C workspace 指定：shell / 文件工具的相对路径都落在目标仓库。
+ *  - 诚实的边界：配置目录是 spawn 的 cwd，agent 用相对路径或绝对路径都可能读到 settings.json；
+ *    本方案防的是「密钥出现在仓库文件 / 子进程 env」，不是把密钥变成绝对不可读。
  *  - 触发词带边界、只 created/opened、actor 白名单。
  *
  * 设计取舍：所有可测逻辑都在 src/github/*.ts 的纯函数里；本脚本只做 I/O 编排。

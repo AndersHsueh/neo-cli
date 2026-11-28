@@ -256,8 +256,15 @@ export function parseGithubEvent(
     const prompt = str(inputs["prompt"]) || str(inputs["instruction"]);
     if (!prompt) return skip("workflow_dispatch 缺少 prompt 输入");
     if (isBot(actorLogin)) return skip(`actor=${actorLogin} 是 bot`);
-    if (!isAllowedActor(actorLogin, association, { allowedAssociations, allowedActors })) {
-      return skip(`actor=${actorLogin} 关系=${association || "未知"} 不在白名单`);
+    // workflow_dispatch 只能由对仓库有 workflow 写权限的人手动触发（GitHub 自身保证），
+    // 且真实 dispatch 的 sender 是 SimpleUser —— 没有 author_association 字段。
+    // 因此这里**不**做 author_association 门禁（否则真实 dispatch 会 ran=false 静默退出）。
+    // 若调用方显式配置了 allowedActors，则额外要求 actor 命中该名单。
+    if (
+      allowedActors.length > 0 &&
+      !allowedActors.some((a) => a.toLowerCase() === actorLogin.toLowerCase())
+    ) {
+      return skip(`actor=${actorLogin} 不在 allowedActors 白名单`);
     }
     const rawMode = str(inputs["mode"]);
     const directiveMode =

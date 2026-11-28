@@ -211,12 +211,13 @@ describe("parseGithubEvent — workflow_dispatch", () => {
     expect(r.skipReason).toContain("prompt");
   });
 
-  test("prompt + 编号 + actor 兜底", () => {
+  test("真实 dispatch：sender 无 author_association 也能跑", () => {
+    // 真实 workflow_dispatch 的 sender 是 SimpleUser，没有 author_association。
     const r = parseGithubEvent(
       "workflow_dispatch",
       {
         repository: baseRepo(),
-        sender: { login: "alice", type: "User", author_association: "OWNER" },
+        sender: { login: "alice", type: "User" },
         inputs: { prompt: "跑测试", issue_number: "33", mode: "review", kind: "pull_request" },
       },
       { actor: "alice" },
@@ -225,6 +226,16 @@ describe("parseGithubEvent — workflow_dispatch", () => {
     expect(r.context?.number).toBe(33);
     expect(r.context?.directiveMode).toBe("review");
     expect(r.context?.isPullRequest).toBe(true);
+  });
+
+  test("dispatch 配了 allowedActors 时仍校验名单", () => {
+    const payload = {
+      repository: baseRepo(),
+      sender: { login: "outsider", type: "User" },
+      inputs: { prompt: "跑测试" },
+    };
+    expect(parseGithubEvent("workflow_dispatch", payload, { actor: "outsider", allowedActors: ["trusted-bot"] }).shouldRun).toBe(false);
+    expect(parseGithubEvent("workflow_dispatch", payload, { actor: "outsider", allowedActors: ["outsider"] }).shouldRun).toBe(true);
   });
 
   test("不支持的事件类型跳过", () => {

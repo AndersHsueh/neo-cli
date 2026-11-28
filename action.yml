@@ -16,7 +16,7 @@ inputs:
     required: false
     default: ""
   neo-api-key:
-    description: "OpenAI 兼容网关的 API key（secret）。只通过 NEO_API_KEY 环境变量传给 neo，永不写入任何文件。"
+    description: "OpenAI 兼容网关的 API key（secret）。写入 workspace 之外的临时 settings.json（0600）；该路径不交给 neo 子进程作为工作目录，且子进程 env 中不含密钥。"
     required: true
   neo-base-url:
     description: "OpenAI 兼容网关的 base URL，例如 https://gateway.example.com/v1。"

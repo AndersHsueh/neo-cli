@@ -27,7 +27,7 @@ settings 搜索顺序，也不改 `~/.neo/settings.json`。
 
 ## 3. 关键设计决策
 
-### 3.1 密钥绝不落盘（Boris 复审 R1）
+### 3.1 密钥不进工作区（Boris 复审 R1）
 `bootstrap.ts:277-280` 规定：非 TTY 且找不到任何 `settings.json` → exit 2，即使 `NEO_API_KEY`
 等环境变量齐全也不行（providers 数组只能来自文件）。所以必须写一份最小配置，但**绝不写进
 `GITHUB_WORKSPACE`**——`-y` 下 neo 可能把读到的文件内容发进评论。
@@ -38,8 +38,12 @@ settings 搜索顺序，也不改 `~/.neo/settings.json`。
 - spawn 时 `cwd=<配置目录>` + `-C <workspace>`：`loadConfig` 用 `process.cwd()` 找配置 →
   命中我们自己的文件（且作为第一候选，不会被 PR 里塞的同名 settings.json 覆盖），
   而 agent 的工作根仍是目标仓库。
-- **从子进程 env 里删除 `NEO_API_KEY` / `NEO_BASE_URL`** —— 密钥只在 workspace 之外的文件里，
-  不在 agent（及其 shell 子进程）可见的环境里；`-y` 下 agent 无从读到密钥。
+- **从子进程 env 里删除 `NEO_API_KEY` / `NEO_BASE_URL`** —— 密钥不在 agent（及其 shell 子进程）
+  可见的环境里，也不在 workspace 的仓库文件里。
+- 诚实的边界：neo 的 `loadConfig` 按 `process.cwd()` 找 settings.json，没有 CLI 旗标可指定配置目录
+  （config.ts 顶在 1000 行守卫，不能改），所以 spawn 的 cwd 必须就是该配置目录。agent 若刻意用
+  绝对路径仍可能读到这个文件。本方案防的是「读仓库文件时顺手带出密钥」与「env / 相对路径泄露」，
+  **不声称**密钥对 agent 绝对不可读。
 - 为什么不用占位符：`classifier/llm.ts:71-73` 与 `config.ts:893/912/970` 直接读
   `providers[].apiKey`，占位符会被当成真 key 发给网关；而 config.ts 顶在 1000 行守卫上不能改。
   「真实 key + workspace 之外的文件 + env 剥离」既不碰核心，也满足密钥不进工作区。
