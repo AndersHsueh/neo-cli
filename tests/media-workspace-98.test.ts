@@ -22,8 +22,10 @@ import {
 import {
   MAX_PAGES_PER_READ,
   MAX_TEXT_PAGES,
+  pageRuns,
   parsePageRanges,
   pdfExtractText,
+  pdfRenderPages,
   popplerMissingHint,
 } from "../src/media/pdf.ts";
 import { readFile } from "../src/tools/readFile.ts";
@@ -105,7 +107,8 @@ describe("media/pdf", () => {
     writeFileSync(p, "%PDF-1.4 /Type /Pages /Count 3");
     const run = (cmd: string, args: string[]) => {
       expect(cmd).toBe("pdftotext");
-      expect(args).toEqual([p, "-"]);
+      // 整份路径现在也显式 -f/-l（1..total），与 pages 路径同一调用形状
+      expect(args).toEqual(["-f", "1", "-l", "3", p, "-"]);
       return { ok: true, stdout: Buffer.from("hello pdf"), stderr: "" };
     };
     const r = pdfExtractText(p, { runner: run });
@@ -128,6 +131,51 @@ describe("media/pdf", () => {
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toBe(popplerMissingHint("pdftotext"));
+  });
+
+  test("pages=\"1,20\" 离散页：逐段调用，不是 1–20 闭区间（Boris 评审锁测）", () => {
+    expect(pageRuns([1, 20])).toEqual([
+      [1, 1],
+      [20, 20],
+    ]);
+    expect(pageRuns([1, 2, 3, 7])).toEqual([
+      [1, 3],
+      [7, 7],
+    ]);
+    const dir = tmpWc();
+    const p = join(dir, "doc.pdf");
+    writeFileSync(p, "%PDF-1.4 /Type /Pages /Count 25");
+    const calls: string[] = [];
+    const r = pdfExtractText(p, {
+      pages: "1,20",
+      runner: (_cmd, args) => {
+        calls.push(args.join(" "));
+        return { ok: true, stdout: Buffer.from("t"), stderr: "" };
+      },
+    });
+    expect(r.ok).toBe(true);
+    expect(calls.some((c) => c.includes("-f 1 -l 1"))).toBe(true);
+    expect(calls.some((c) => c.includes("-f 20 -l 20"))).toBe(true);
+    // 禁止闭区间退化：-f 1 -l 20 会把 2..19 也带进来
+    expect(calls.some((c) => c.includes("-f 1 -l 20"))).toBe(false);
+  });
+
+  test("pdfRenderPages 离散页逐段渲染（锁测：两段独立 pdftoppm 调用）", () => {
+    const dir = tmpWc();
+    const p = join(dir, "doc.pdf");
+    writeFileSync(p, "%PDF-1.4 /Type /Pages /Count 25");
+    const calls: string[] = [];
+    const r = pdfRenderPages(p, "1,20", {
+      runner: (cmd, args) => {
+        if (cmd === "pdftoppm") calls.push(args.join(" "));
+        return { ok: true, stdout: Buffer.alloc(0), stderr: "" };
+      },
+    });
+    // 假 runner 不产文件 → ok:false 是预期；锁的是调用形状
+    expect(r.ok).toBe(false);
+    expect(calls.length).toBe(2);
+    expect(calls[0]).toContain("-f 1 -l 1");
+    expect(calls[1]).toContain("-f 20 -l 20");
   });
 });
 

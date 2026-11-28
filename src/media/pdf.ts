@@ -97,6 +97,28 @@ export function parsePageRanges(spec: string, totalPages: number): number[] | "t
   return [...out].sort((a, b) => a - b);
 }
 
+/**
+ * 把有序页码分组为连续段（Boris 评审：离散页不是闭区间——"1,20" 是两页，
+ * 绝不能展开成 -f 1 -l 20 整段渲染）。pdftotext/pdftoppm 只认 -f/-l，
+ * 离散段逐次调用。
+ */
+export function pageRuns(pages: number[]): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  for (const p of pages) {
+    const last = runs[runs.length - 1];
+    if (last && last[1] + 1 === p) last[1] = p;
+    else runs.push([p, p]);
+  }
+  return runs;
+}
+
+/** 页码清单的人读描述："全部 N 页" / "第 1, 20 页（共 N 页）" / "第 1-5 页（共 N 页）"。 */
+function pagesDesc(pages: number[], total: number): string {
+  if (pages.length === total) return `全部 ${total} 页`;
+  const list = pages.length <= 8 ? pages.join(", ") : `${pages[0]}-${pages[pages.length - 1]}（${pages.length} 页）`;
+  return `第 ${list} 页（共 ${total} 页）`;
+}
+
 /** 可执行依赖说明（issue 验收 2：缺依赖给说明而不是失败成乱码）。 */
 export function popplerMissingHint(tool: "pdftotext" | "pdftoppm"): string {
   return (
@@ -118,7 +140,7 @@ export function pdfExtractText(
   if (total === null) {
     return { ok: false, reason: "无法解析 PDF 页数（文件损坏或加密）。请确认这是有效的 PDF。" };
   }
-  let rangeArgs: string[] = [];
+  let runs: Array<[number, number]> = [];
   let label = `全部 ${total} 页`;
   if (opts.pages !== undefined) {
     const parsed = parsePageRanges(opts.pages, total);
@@ -131,9 +153,8 @@ export function pdfExtractText(
         reason: `单次最多读 ${MAX_PAGES_PER_READ} 页，请拆分 pages 范围（例如先 "1-${MAX_PAGES_PER_READ}"）。`,
       };
     }
-    rangeArgs = ["-f", String(parsed[0]), "-l", String(parsed[parsed.length - 1])];
-    label =
-      parsed.length === total ? `全部 ${total} 页` : `第 ${parsed[0]}-${parsed[parsed.length - 1]} 页（共 ${total} 页）`;
+    runs = pageRuns(parsed);
+    label = pagesDesc(parsed, total);
   } else if (total > MAX_TEXT_PAGES) {
     return {
       ok: false,
@@ -143,12 +164,18 @@ export function pdfExtractText(
     };
   }
 
-  const r = run("pdftotext", [...rangeArgs, path, "-"]);
-  if (!r.ok) {
-    if (isMissingTool(r.stderr)) return { ok: false, reason: popplerMissingHint("pdftotext") };
-    return { ok: false, reason: `pdftotext 失败：${r.stderr.trim() || "退出码非 0"}` };
+  // 离散段逐次调用（"1,20" 是两页，不是 1–20 整段——Boris 评审 #122）。
+  if (runs.length === 0) runs = [[1, total]];
+  const texts: string[] = [];
+  for (const [f, l] of runs) {
+    const r = run("pdftotext", ["-f", String(f), "-l", String(l), path, "-"]);
+    if (!r.ok) {
+      if (isMissingTool(r.stderr)) return { ok: false, reason: popplerMissingHint("pdftotext") };
+      return { ok: false, reason: `pdftotext 失败（${f}-${l} 页）：${r.stderr.trim() || "退出码非 0"}` };
+    }
+    texts.push(r.stdout.toString("utf8").trim());
   }
-  const text = r.stdout.toString("utf8").trim();
+  const text = texts.filter((t) => t !== "").join("\n\n").trim();
   if (text === "") {
     return {
       ok: false,
@@ -201,17 +228,22 @@ export function pdfRenderPages(
   const dir = join(toolTmpDir(), `pdf-${process.pid}-${Date.now()}`);
   try {
     mkdirSync(dir, { recursive: true });
-    const first = parsed[0]!;
-    const last = parsed[parsed.length - 1]!;
-    const r = run("pdftoppm", ["-png", "-r", String(RENDER_DPI), "-f", String(first), "-l", String(last), path, join(dir, "page")]);
-    if (!r.ok) {
-      if (isMissingTool(r.stderr)) return { ok: false, reason: popplerMissingHint("pdftoppm") };
-      return { ok: false, reason: `pdftoppm 失败：${r.stderr.trim() || "退出码非 0"}` };
+    // 离散段逐次渲染（"1,20" 是两页，不是 1–20 整段——Boris 评审 #122）。
+    for (const [f, l] of pageRuns(parsed)) {
+      const r = run("pdftoppm", ["-png", "-r", String(RENDER_DPI), "-f", String(f), "-l", String(l), path, join(dir, "page")]);
+      if (!r.ok) {
+        if (isMissingTool(r.stderr)) return { ok: false, reason: popplerMissingHint("pdftoppm") };
+        return { ok: false, reason: `pdftoppm 失败（${f}-${l} 页）：${r.stderr.trim() || "退出码非 0"}` };
+      }
     }
-    // pdftoppm 输出 page-01.png / page-1.png（位数随总页数），按名字排序即页序
-    const files = readdirSync(dir).filter((f) => f.endsWith(".png")).sort();
+    // pdftoppm 输出 page-<页码>.png：从文件名解析真实页码排序——
+    // 离散段逐次渲染后字典序 ≠ 页序（page-1 与 page-20）。
+    const pageNumOf = (f: string): number => Number(/^page-(\d+)\.png$/.exec(f)![1]);
+    const files = readdirSync(dir)
+      .filter((f) => /^page-(\d+)\.png$/.test(f))
+      .sort((a, b) => pageNumOf(a) - pageNumOf(b));
     if (files.length === 0) {
-      return { ok: false, reason: `pdftoppm 没有产出任何页面图（页范围 ${first}-${last} 超出文档？）` };
+      return { ok: false, reason: `pdftoppm 没有产出任何页面图（页范围 ${parsed[0]}-${parsed[parsed.length - 1]} 超出文档？）` };
     }
     const out: PdfPageRender["pages"] = [];
     for (const f of files) {
@@ -224,9 +256,9 @@ export function pdfRenderPages(
     if (out.length === 0) {
       return { ok: false, reason: "页面渲染成功但图片处理失败（过大且无法降采样）。请缩小页范围重试。" };
     }
-    // 页码按请求范围回填：pdftoppm 从 first 开始编号
+    // 页码从渲染文件名回填（离散段页号不连续）
     out.forEach((p, i) => {
-      p.page = first + i;
+      p.page = pageNumOf(files[i]!);
     });
     const rendered = out.map((p) => `第 ${p.page} 页（${p.bytes} bytes）`).join("、");
     return { ok: true, pages: out, note: `已渲染 ${out.length} 页：${rendered}（dpi ${RENDER_DPI}）。图片已作为视觉附件提供。` };
