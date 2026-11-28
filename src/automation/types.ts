@@ -51,6 +51,27 @@ export function emptyState(): AutomationState {
   return { version: AUTOMATION_STATE_VERSION, automations: [], runs: [] };
 }
 
+/**
+ * 严格形状校验：只判断「这是否是一份合法的 state 文件」，不做修复/过滤。
+ *
+ * 与 normalizeState 的分工：
+ *  - 只读展示（list/runs）用 normalizeState，容忍坏条目、回落空状态；
+ *  - 写入路径（mutateState）必须先过这一关 —— JSON 能 parse 但结构非法时，
+ *    不能把过滤后的空状态写回去，否则一次读入就把用户所有任务抹掉。
+ *
+ * 注意：这里只校验**容器形状**（version + automations 数组 + runs 数组可选）。
+ * 单条 automation 的字段合法性由 normalizeState 兜底过滤，不因此整份拒绝写入。
+ */
+export function isStateShapeValid(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const r = raw as Record<string, unknown>;
+  return (
+    r["version"] === AUTOMATION_STATE_VERSION &&
+    Array.isArray(r["automations"]) &&
+    (r["runs"] === undefined || Array.isArray(r["runs"]))
+  );
+}
+
 /** 稳定性兜底：非法/损坏的文件回落空状态，不让一个坏 JSON 拖垮 daemon。 */
 export function normalizeState(raw: unknown): AutomationState {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyState();

@@ -16,7 +16,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
-import { emptyState, MAX_RUNS, normalizeState, type Automation, type AutomationRun, type AutomationState } from "./types.ts";
+import { emptyState, isStateShapeValid, MAX_RUNS, normalizeState, type Automation, type AutomationRun, type AutomationState } from "./types.ts";
 
 export function defaultAutomationsDir(): string {
   const fromEnv = process.env["NEO_AUTOMATIONS_DIR"];
@@ -120,6 +120,11 @@ export function mutateState<T>(dir: string, fn: (state: AutomationState) => T): 
         parsed = JSON.parse(readFileSync(p, "utf8"));
       } catch {
         throw new StateCorruptError(`automations.json 无法解析，已停止写入以保护现有任务：${p}`);
+      }
+      // JSON 能 parse 但结构非法（如版本不符、automations 不是数组）时，
+      // normalizeState 会回落空状态 —— 绝不能把这份空状态写回去抹掉任务。
+      if (!isStateShapeValid(parsed)) {
+        throw new StateCorruptError(`automations.json 结构非法，已停止写入以保护现有任务：${p}`);
       }
       state = normalizeState(parsed);
     }

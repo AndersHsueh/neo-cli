@@ -313,6 +313,15 @@ describe("H 评审五项", () => {
     // 磁盘内容仍是坏的原样，没有被空 state 覆盖。
     expect(readFileSync(statePath(dir), "utf8")).toBe("not json");
   });
+  test("H4b JSON 可 parse 但结构非法时同样拒绝写入（不抹掉任务）", () => {
+    addAutomation(dir, { name: "keep", schedule: { kind: "interval", intervalMs: 60_000 }, prompt: "p", cwd: dir, now: 0, nextRunAt: 1 });
+    // 版本被改成 999：JSON 合法、但结构不是本版的 state。
+    const original = readFileSync(statePath(dir), "utf8");
+    writeFileSync(statePath(dir), original.replace('"version": 1', '"version": 999'), "utf8");
+    const before = readFileSync(statePath(dir), "utf8");
+    expect(() => mutateState(dir, (s) => { s.automations = []; })).toThrow(StateCorruptError);
+    expect(readFileSync(statePath(dir), "utf8")).toBe(before);
+  });
   test("H5 tick 推进与 run 记录并发不丢任务", async () => {
     for (let i = 0; i < 5; i += 1) {
       addAutomation(dir, { name: `t${i}`, schedule: { kind: "interval", intervalMs: 60_000 }, prompt: "p", cwd: dir, now: 0, nextRunAt: 1 });
