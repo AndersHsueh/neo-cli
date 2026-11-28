@@ -27,15 +27,28 @@ settings 搜索顺序，也不改 `~/.neo/settings.json`。
 
 ## 3. 关键设计决策
 
-### 3.1 为什么必须运行时生成 settings.json
+### 3.1 密钥绝不落盘（Boris 复审 R1）
 `bootstrap.ts:277-280` 规定：非 TTY 且找不到任何 `settings.json` → exit 2，即使 `NEO_API_KEY`
-等环境变量齐全也不行（providers 数组只能来自文件）。所以 Action 用 `neo-api-key` /
-`neo-base-url` / `neo-model` 等 secrets 在 `GITHUB_WORKSPACE` 写一份最小配置（0600），
-并把它加进 `.git/info/exclude`，避免模型 `git add -A` 时误提交密钥。
+等环境变量齐全也不行（providers 数组只能来自文件）。所以必须写一份最小配置，但**绝不写进
+`GITHUB_WORKSPACE`**——`-y` 下 neo 可能把读到的文件内容发进评论。
 
-### 3.2 触发判定
-- `issue_comment` / `pull_request_review_comment`：仅 `created`，正文含触发词，非 bot。
-- `issues` / `pull_request`：仅 `opened|edited|synchronize`，正文含触发词，非 bot。
+做法：
+- settings.json 写到 `$RUNNER_TEMP/neo-github-action-config`（**workspace 之外**，0600），
+  真实 key 写在这个文件里。
+- spawn 时 `cwd=<配置目录>` + `-C <workspace>`：`loadConfig` 用 `process.cwd()` 找配置 →
+  命中我们自己的文件（且作为第一候选，不会被 PR 里塞的同名 settings.json 覆盖），
+  而 agent 的工作根仍是目标仓库。
+- **从子进程 env 里删除 `NEO_API_KEY` / `NEO_BASE_URL`** —— 密钥只在 workspace 之外的文件里，
+  不在 agent（及其 shell 子进程）可见的环境里；`-y` 下 agent 无从读到密钥。
+- 为什么不用占位符：`classifier/llm.ts:71-73` 与 `config.ts:893/912/970` 直接读
+  `providers[].apiKey`，占位符会被当成真 key 发给网关；而 config.ts 顶在 1000 行守卫上不能改。
+  「真实 key + workspace 之外的文件 + env 剥离」既不碰核心，也满足密钥不进工作区。
+
+### 3.2 触发判定（Boris 复审 R2 / R3）
+- `issue_comment` / `pull_request_review_comment`：仅 `created`。
+- `issues` / `pull_request`：仅 `opened`（**去掉 edited / synchronize**，否则正文一旦有 @neo，
+  每次推送 / 编辑都会重跑）。
+- 触发词必须**带边界**：`user@neo.com`、`@neon` 不算；行首、中文紧邻算。
 - `workflow_dispatch`：必须有 `prompt` 输入。
 - 不满足条件 → `ran=false`、exit 0（不是错误，避免无关评论让 CI 飘红）。
 
@@ -48,9 +61,15 @@ runner 上没有历史会话与个人记忆，提示词里写全：仓库、默�
 用户指令、行级 diff、任务步骤、硬约束（不 force push、不推默认 branch、不泄露密钥），
 并要求结束时单独输出 `NEO_DONE:` 摘要行供 Action 收集。
 
-### 3.5 认证
-`gh` 走 `GH_TOKEN`（`github-token` 输入，缺省 `github.token`）。
-跨 fork 评论 / 需要写 PR 的场景建议传 PAT（`secrets.NEO_GITHUB_TOKEN`）。
+### 3.5 认证与 pwn-request 防护（Boris 复审 R4）
+- **actor 白名单（主门禁）**：仅 `author_association ∈ {OWNER, MEMBER, COLLABORATOR}` 放行，
+  `NONE` / `CONTRIBUTOR` / bot 一律拒绝；可用 `allowed-actors` 输入追加可信机器人。
+  workflow 的 job `if` 里再做一次 association 预筛，双层防御。
+- **不 checkout 不可信 PR head**：所有模板只 checkout 默认分支（base），
+  且 `persist-credentials: false`，token 不落进 `.git/config`。
+- **token 最小权限**：评论事件默认拿到的 `github.token` 在 fork PR 上是只读的；
+  需要推分支 / 开 PR 时显式传 PAT（`secrets.NEO_GITHUB_TOKEN`），不是无脑给写权限。
+- `gh` 走 `GH_TOKEN`（`github-token` 输入）。
 
 ## 4. 安装引导
 

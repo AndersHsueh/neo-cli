@@ -1,5 +1,7 @@
 # 复制本文件到目标仓库的 .github/workflows/neo-dispatch.yml。
 # 作用：手动（workflow_dispatch）或定时（schedule）跑一段预设 prompt。
+# 安全口径（Boris 复审 #72）：dispatch 只能由有 workflow 写权限的人手动触发，
+# 本身已是白名单；仍不 checkout 任何 PR head，token 最小权限。
 name: neo (dispatch)
 
 on:
@@ -33,7 +35,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: AndersHsueh/neo-cli@main
         with:

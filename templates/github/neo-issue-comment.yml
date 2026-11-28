@@ -1,5 +1,11 @@
 # 复制本文件到目标仓库的 .github/workflows/neo.yml。
 # 作用：在 issue / PR（含行级）评论里 @neo 触发任务。
+#
+# 安全口径（Boris 复审 #72）：
+#  - 只 checkout 默认分支（base），绝不 checkout PR head —— 防 pwn-request。
+#  - persist-credentials:false —— token 不落进 .git/config。
+#  - 权限最小化；actor 白名单在 job 的 if 与 action 内双重判定。
+#  - 触发词的边界匹配由 action 内的 parseGithubEvent 权威判定（这里 contains 只是便宜的预筛）。
 name: neo
 
 on:
@@ -9,23 +15,26 @@ on:
     types: [created]
 
 permissions:
-  contents: write
+  contents: write # neo 需推分支开 PR；外部 actor 与 fork 已被白名单 / token 只读挡住
   pull-requests: write
   issues: write
 
 jobs:
   neo:
-    # 只处理包含 @neo 的评论，其余事件不占用 runner。
     if: >-
       contains(github.event.comment.body, '@neo') &&
-      github.event.sender.type != 'Bot'
+      github.event.sender.type != 'Bot' &&
+      (github.event.comment.author_association == 'OWNER' ||
+       github.event.comment.author_association == 'MEMBER' ||
+       github.event.comment.author_association == 'COLLABORATOR')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          # PR 行级评论：检出 PR 头分支，让 neo 改的是被评审的代码。
-          ref: ${{ github.event.pull_request.head.ref || (github.event.issue.pull_request && format('refs/pull/{0}/head', github.event.issue.number)) || github.ref }}
+          # 关键：checkout base 默认分支，不 checkout PR head，也不信任评论里的 ref。
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: AndersHsueh/neo-cli@main
         with:
@@ -35,5 +44,8 @@ jobs:
           neo-provider: ${{ secrets.NEO_PROVIDER || 'github' }}
           neo-tier: ${{ secrets.NEO_TIER || 'default' }}
           neo-classifier-model: ${{ secrets.NEO_CLASSIFIER_MODEL }}
+          # 评论事件的 GITHUB_TOKEN 在 fork PR 上是只读的；需要推分支 / 开 PR 时
+          # 必须传有写权限的 PAT。纯 review 用 github.token 即可。
           github-token: ${{ secrets.NEO_GITHUB_TOKEN || github.token }}
           mode: auto
+          allowed-actors: ${{ vars.NEO_ALLOWED_ACTORS || '' }}

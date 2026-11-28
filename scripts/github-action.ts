@@ -2,13 +2,20 @@
 /**
  * GitHub Action 的执行入口（由 action.yml 调用）。
  *
- * 流程：读 webhook payload → 判定是否触发 → 生成 settings.json →
- *       跑 `neo -p ... --output-format stream-json -y` → 解析结果 → 写 GITHUB_OUTPUT。
+ * 流程：读 webhook payload → 判定是否触发（含 actor 白名单）→ 在 action 目录生成
+ *       settings.json（密钥走 env、文件只有占位符）→ 跑 `neo -C <workspace> -p ...
+ *       --output-format stream-json -y` → 解析结果 → 写 GITHUB_OUTPUT。
+ *
+ * 安全口径（Boris 复审 #72）：
+ *  - settings.json 绝不写进 GITHUB_WORKSPACE（-y 下可能被 agent 读进评论）。
+ *  - spawn cwd = actionPath，`-C workspace` 给 agent 工作根；loadConfig 用 process.cwd()
+ *    找配置 → 命中我们自己的文件（且是第一候选，不被 PR 里的同名文件覆盖）。
+ *  - 触发词带边界、只 created/opened、actor 白名单。
  *
  * 设计取舍：所有可测逻辑都在 src/github/*.ts 的纯函数里；本脚本只做 I/O 编排。
  */
-import { existsSync, readFileSync, appendFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { existsSync, readFileSync, appendFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { parseGithubEvent, resolveMode } from "../src/github/parseEvent.ts";
 import { buildPrompt } from "../src/github/prompt.ts";
@@ -35,19 +42,6 @@ function setOutput(key: string, value: string): void {
   }
 }
 
-/** 把 settings.json 加进本 checkout 的本地 exclude，防止模型 git add -A 时误提交。 */
-function excludeSettingsFromGit(cwd: string): void {
-  try {
-    const excl = resolve(cwd, ".git/info/exclude");
-    if (!existsSync(dirname(excl))) return;
-    const line = "\n# neo github action runtime config\nsettings.json\n";
-    const current = existsSync(excl) ? readFileSync(excl, "utf8") : "";
-    if (!current.includes("settings.json")) appendFileSync(excl, line, "utf8");
-  } catch {
-    // 非致命：worktree 的 .git 是文件而非目录时会走到这里，忽略即可。
-  }
-}
-
 /** 给触发评论加个 👀，表示已接单；失败不影响主流程。 */
 function ackReaction(repository: string, commentId: string | null, isReview: boolean): void {
   if (!commentId || !repository) return;
@@ -70,10 +64,20 @@ function ackReaction(repository: string, commentId: string | null, isReview: boo
   }
 }
 
+/** 逗号分隔的 actor 白名单；空串 = 不追加。 */
+function actorList(name: string): string[] {
+  return env(name)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 async function main(): Promise<number> {
   const eventName = env("GITHUB_EVENT_NAME");
   const eventPath = env("GITHUB_EVENT_PATH");
-  const cwd = env("GITHUB_WORKSPACE") || process.cwd();
+  const workspace = env("GITHUB_WORKSPACE") || process.cwd();
+  // action 源码目录（github.action_path）：settings 写这里、spawn cwd 也在这里。
+  // 它在 workspace 之外，且不在目标仓库的 git 树里。
   const actionPath = env("NEO_ACTION_PATH") || process.cwd();
 
   let payload: Record<string, unknown> = {};
@@ -88,9 +92,7 @@ async function main(): Promise<number> {
     log("GITHUB_EVENT_PATH 不存在，按空的 workflow_dispatch payload 处理");
   }
 
-  // workflow_dispatch：action 的 inputs（prompt / issue-number）以 INPUT_* 环境变量
-  // 送达，而 GitHub 的 dispatch payload 里只有调用 workflow 自己声明的 inputs。
-  // 把 action inputs 合并进 payload.inputs，让 parseGithubEvent 有一个统一入口。
+  // workflow_dispatch：action 的 inputs 以 INPUT_* 环境变量送达，合并进 payload.inputs。
   if (eventName === "workflow_dispatch") {
     const inputs = (payload["inputs"] as Record<string, unknown> | undefined) ?? {};
     if (env("INPUT_PROMPT")) inputs["prompt"] = env("INPUT_PROMPT");
@@ -101,6 +103,8 @@ async function main(): Promise<number> {
 
   const parsed = parseGithubEvent(eventName, payload, {
     triggerWord: env("INPUT_TRIGGER_WORD") || undefined,
+    allowedActors: actorList("INPUT_ALLOWED_ACTORS"),
+    actor: env("GITHUB_ACTOR"),
   });
   if (!parsed.shouldRun || !parsed.context) {
     log(`跳过：${parsed.skipReason ?? "未满足触发条件"}`);
@@ -110,14 +114,16 @@ async function main(): Promise<number> {
   }
   const ctx = parsed.context;
   const mode = resolveMode(ctx, env("INPUT_MODE") || null);
-  log(`触发成功：event=${eventName} mode=${mode} #${ctx.number ?? "?"}`);
+  log(`触发成功：event=${eventName} mode=${mode} #${ctx.number ?? "?"} actor=${ctx.actorLogin}`);
   setOutput("ran", "true");
   setOutput("mode", mode);
 
   ackReaction(ctx.repository, ctx.commentId, ctx.review !== null);
-  excludeSettingsFromGit(cwd);
 
-  const settings = writeSettings(cwd, {
+  // 关键：settings 写到 workspace 之外的独立配置目录（RUNNER_TEMP），
+  // 绝不落进 GITHUB_WORKSPACE —— -y 下 agent 读不到含密钥的配置。
+  const configDir = resolve(env("RUNNER_TEMP") || actionPath, "neo-github-action-config");
+  const settings = writeSettings(configDir, {
     NEO_API_KEY: env("NEO_API_KEY") || undefined,
     NEO_BASE_URL: env("NEO_BASE_URL") || undefined,
     NEO_MODEL: env("NEO_MODEL") || undefined,
@@ -125,22 +131,32 @@ async function main(): Promise<number> {
     NEO_TIER: env("NEO_TIER") || undefined,
     NEO_CLASSIFIER_MODEL: env("NEO_CLASSIFIER_MODEL") || undefined,
   });
-  log(`已生成 settings.json（${settings.path}，密钥不打印）`);
+  log(`已生成 settings.json（${settings.path}，位于 workspace 之外，权限 0600；密钥不打印）`);
 
   const prompt = buildPrompt(ctx, mode);
   const entry = resolve(actionPath, "src/index.ts");
-  log(`启动 neo -p（${mode}，提示词 ${prompt.length} 字符）`);
+  log(`启动 neo -C ${workspace} -p（${mode}，提示词 ${prompt.length} 字符）`);
 
   let stdout = "";
   let stderrTail = "";
   let spawnCode = 1;
   try {
-    const proc = Bun.spawn(["bun", "run", entry, "-p", prompt, "--output-format", "stream-json", "-y"], {
-      cwd,
-      stdout: "pipe",
-      stderr: "pipe",
-      env: { ...process.env },
-    });
+    // cwd=configDir → loadConfig 按 process.cwd() 命中 workspace 之外的 settings.json；
+    // -C=workspace → agent 的工作根仍是目标仓库。
+    // 关键：从子进程 env 里删掉 NEO_API_KEY / NEO_BASE_URL —— 密钥只在文件里，
+    // 不在 agent 可见的环境里；agent 的 shell 工具子进程也读不到。
+    const childEnv = { ...process.env };
+    delete childEnv["NEO_API_KEY"];
+    delete childEnv["NEO_BASE_URL"];
+    const proc = Bun.spawn(
+      ["bun", "run", entry, "-C", workspace, "-p", prompt, "--output-format", "stream-json", "-y"],
+      {
+        cwd: configDir,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: childEnv,
+      },
+    );
     const [out, err] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
@@ -166,11 +182,10 @@ async function main(): Promise<number> {
   setOutput("summary", result.summary || result.error || stderrTail.trim() || "(无摘要)");
   if (result.error) log(`错误：${result.error.slice(0, 1000)}`);
 
-  // 把 stream-json 原文写到 runner 临时文件，便于失败时排查（不进仓库）。
+  // 原始事件写到 runner 临时目录（不在仓库里），便于失败排查。
   const rawPath = env("RUNNER_TEMP");
   if (rawPath) {
     try {
-      const { writeFileSync } = await import("node:fs");
       writeFileSync(resolve(rawPath, "neo-stream-json.jsonl"), stdout, "utf8");
       log("原始事件已写至 $RUNNER_TEMP/neo-stream-json.jsonl");
     } catch {

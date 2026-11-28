@@ -1,12 +1,17 @@
 # 复制本文件到目标仓库的 .github/workflows/neo-issues.yml。
-# 作用：issue / PR 正文里写 @neo 即触发（新建或编辑时）。
+# 作用：issue / PR 正文里写 @neo 即触发（仅 opened，绝不因 edited/synchronize 重复跑）。
+#
+# 安全口径（Boris 复审 #72）：
+#  - 只在 opened 触发；正文一旦有 @neo，后续推送 / 编辑不会重跑。
+#  - 只 checkout 默认分支（base），不 checkout PR head —— 防 pwn-request。
+#  - persist-credentials:false；权限最小化；actor 白名单双重判定。
 name: neo (issue body)
 
 on:
   issues:
-    types: [opened, edited]
+    types: [opened]
   pull_request:
-    types: [opened, edited, synchronize]
+    types: [opened]
 
 permissions:
   contents: write
@@ -16,13 +21,20 @@ permissions:
 jobs:
   neo:
     if: >-
-      (contains(github.event.issue.body, '@neo') || contains(github.event.pull_request.body, '@neo')) &&
-      github.event.sender.type != 'Bot'
+      github.event.sender.type != 'Bot' &&
+      github.event.sender.author_association != 'NONE' &&
+      (github.event.sender.author_association == 'OWNER' ||
+       github.event.sender.author_association == 'MEMBER' ||
+       github.event.sender.author_association == 'COLLABORATOR') &&
+      (contains(github.event.issue.body, '@neo') || contains(github.event.pull_request.body, '@neo'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          # 不 checkout PR head；只用默认分支代码。
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: AndersHsueh/neo-cli@main
         with:
@@ -34,3 +46,4 @@ jobs:
           neo-classifier-model: ${{ secrets.NEO_CLASSIFIER_MODEL }}
           github-token: ${{ secrets.NEO_GITHUB_TOKEN || github.token }}
           mode: auto
+          allowed-actors: ${{ vars.NEO_ALLOWED_ACTORS || '' }}

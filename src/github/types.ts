@@ -39,10 +39,14 @@ export interface NeoEventContext {
   review: { path: string; line: number | null; diffHunk: string } | null;
   /** workflow_dispatch 显式给的 issue/PR 编号覆盖。 */
   dispatchIssueNumber: number | null;
+  /** 触发者登录名（白名单判定用）。 */
+  actorLogin: string;
+  /** 触发者与仓库的关系：OWNER / MEMBER / COLLABORATOR / CONTRIBUTOR / NONE。 */
+  actorAssociation: string;
 }
 
 export interface ParsedGithubEvent {
-  /** 是否应当跑 neo（含 @neo 触发、非 bot、动作类型正确）。 */
+  /** 是否应当跑 neo（含 @neo 触发、非 bot、动作类型正确、actor 在白名单）。 */
   shouldRun: boolean;
   /** 不跑的原因（诊断用）。 */
   skipReason: string | null;
@@ -52,4 +56,10 @@ export interface ParsedGithubEvent {
 export interface ParseOptions {
   /** 触发词，默认 "@neo"。 */
   triggerWord?: string;
+  /** 允许的 actor 关系，缺省 OWNER / MEMBER / COLLABORATOR。 */
+  allowedAssociations?: string[];
+  /** 额外允许的登录名（与关系白名单取并集）。 */
+  allowedActors?: string[];
+  /** dispatch 事件的 actor 兜底（payload 缺 sender 时用，如 GITHUB_ACTOR）。 */
+  actor?: string;
 }

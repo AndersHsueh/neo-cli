@@ -3,6 +3,11 @@
  *
  * 支持：issue_comment / pull_request_review_comment / issues / pull_request /
  * workflow_dispatch。纯函数，不读文件、不发请求。
+ *
+ * 安全口径（Boris 复审 #72）：
+ *  - 触发词必须带边界，不能命中 user@neo.com 这类邮箱。
+ *  - 只在 created / opened 触发；edited / synchronize 不重复跑。
+ *  - actor 必须是 OWNER / MEMBER / COLLABORATOR，或在显式白名单里。
  */
 import type {
   NeoEventContext,
@@ -12,16 +17,37 @@ import type {
 } from "./types.ts";
 
 const DEFAULT_TRIGGER = "@neo";
+const DEFAULT_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
 
-/** 从文本里取触发词之后的指令，并识别 /review 之类的显式模式。 */
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * 找带边界的触发词，返回其后的文本；找不到返回 null。
+ *
+ * 左边界：@ 前面必须是行首或非单词字符 —— 排除 user@neo.com。
+ * 右边界：触发词后面不能是单词字符 —— 排除 @neon。
+ * 另外排除 @neo.com 这类「@词.域名」形态（邮箱 / 域名）。
+ */
+function matchTrigger(text: string, triggerWord: string): string | null {
+  const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRegex(triggerWord)}(?![A-Za-z0-9_])`, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const start = m.index + (m[1]?.length ?? 0);
+    const end = start + triggerWord.length;
+    const tail = text.slice(end);
+    if (/^\.[A-Za-z]/.test(tail)) continue; // @neo.com → 不是真触发
+    return text.slice(end);
+  }
+  return null;
+}
+
+/** 从触发文本里取指令，并识别 /review 之类的显式模式。 */
 function parseInstruction(
-  text: string,
-  triggerWord: string,
+  afterTrigger: string,
 ): { instruction: string; directiveMode: NeoMode | null } {
-  const idx = text.indexOf(triggerWord);
-  let rest = idx < 0 ? "" : text.slice(idx + triggerWord.length);
-  // 吃掉紧跟触发词的一个冒号 / 逗号 / 空格。
-  rest = rest.replace(/^[\s:,，]+/, "");
+  let rest = afterTrigger.replace(/^[\s:,，]+/, "");
   let directiveMode: NeoMode | null = null;
   const modeMatch = /^\/(review|implement|comment)\b[\s:,，]*/.exec(rest);
   if (modeMatch) {
@@ -34,6 +60,27 @@ function parseInstruction(
 function isBot(login: string | undefined): boolean {
   if (!login) return false;
   return login.endsWith("[bot]") || login === "neo" || login === "neo-cli";
+}
+
+/** 触发者与仓库的关系：优先取 comment/issue/pr 作者的关系，最后才看 sender。 */
+function associationOf(payload: Record<string, unknown>): string {
+  const keys = ["comment", "issue", "pull_request", "sender"] as const;
+  for (const key of keys) {
+    const obj = payload[key] as Record<string, unknown> | undefined;
+    const v = obj?.["author_association"];
+    if (typeof v === "string" && v) return v;
+  }
+  return "";
+}
+
+function isAllowedActor(
+  login: string,
+  association: string,
+  options: Required<Pick<ParseOptions, "allowedAssociations" | "allowedActors">>,
+): boolean {
+  const lower = login.toLowerCase();
+  if (options.allowedActors.some((a) => a.toLowerCase() === lower)) return true;
+  return options.allowedAssociations.includes(association);
 }
 
 function repoFullName(payload: Record<string, unknown>): string {
@@ -63,7 +110,7 @@ function skip(reason: string): ParsedGithubEvent {
 /**
  * 解析 webhook 事件。
  *
- * 判定顺序（重要）：动作类型 → 触发词 → 非 bot。先看动作能省掉绝大多数无关事件。
+ * 判定顺序：动作类型 → 触发词边界 → 非 bot → actor 白名单。
  */
 export function parseGithubEvent(
   eventName: string,
@@ -71,26 +118,37 @@ export function parseGithubEvent(
   options: ParseOptions = {},
 ): ParsedGithubEvent {
   const triggerWord = options.triggerWord ?? DEFAULT_TRIGGER;
+  const allowedAssociations = options.allowedAssociations ?? DEFAULT_ASSOCIATIONS;
+  const allowedActors = options.allowedActors ?? [];
   const action = str(payload["action"]);
   const repository = repoFullName(payload);
   const branch = defaultBranch(payload);
   const actor = (payload["sender"] as Record<string, unknown> | undefined) ?? {};
-  const actorLogin = str(actor["login"]);
+  const actorLogin = str(actor["login"]) || str(options.actor);
+  const association = associationOf(payload);
+
+  /** 公共门禁：触发词 → bot → 白名单。 */
+  function gate(text: string): { instruction: string; directiveMode: NeoMode | null } | string {
+    const after = matchTrigger(text, triggerWord);
+    if (after === null) return "文本未包含带边界的触发词";
+    if (isBot(actorLogin)) return `actor=${actorLogin} 是 bot`;
+    if (!isAllowedActor(actorLogin, association, { allowedAssociations, allowedActors })) {
+      return `actor=${actorLogin} 关系=${association || "未知"} 不在白名单`;
+    }
+    return parseInstruction(after);
+  }
 
   if (eventName === "issue_comment") {
-    // 只在新建评论时触发；edited/deleted 忽略。
     if (action !== "created") return skip(`issue_comment action=${action || "(none)"}`);
     const issue = (payload["issue"] as Record<string, unknown> | undefined) ?? {};
     const comment = (payload["comment"] as Record<string, unknown> | undefined) ?? {};
-    const commentBody = str(comment["body"]);
-    if (!commentBody.includes(triggerWord)) return skip("comment 未包含触发词");
-    if (isBot(actorLogin)) return skip(`actor=${actorLogin} 是 bot`);
-    const { instruction, directiveMode } = parseInstruction(commentBody, triggerWord);
+    const g = gate(str(comment["body"]));
+    if (typeof g === "string") return skip(g);
     const prUrl = issue["pull_request"] as Record<string, unknown> | undefined;
     const context: NeoEventContext = {
       trigger: "comment",
-      instruction,
-      directiveMode,
+      instruction: g.instruction,
+      directiveMode: g.directiveMode,
       number: num(issue["number"]),
       isPullRequest: prUrl !== undefined && prUrl !== null,
       title: str(issue["title"]),
@@ -102,6 +160,8 @@ export function parseGithubEvent(
       commentId: str(comment["node_id"]) || null,
       review: null,
       dispatchIssueNumber: null,
+      actorLogin,
+      actorAssociation: association,
     };
     return { shouldRun: true, skipReason: null, context };
   }
@@ -110,14 +170,12 @@ export function parseGithubEvent(
     if (action !== "created") return skip(`pull_request_review_comment action=${action || "(none)"}`);
     const comment = (payload["comment"] as Record<string, unknown> | undefined) ?? {};
     const pr = (payload["pull_request"] as Record<string, unknown> | undefined) ?? {};
-    const commentBody = str(comment["body"]);
-    if (!commentBody.includes(triggerWord)) return skip("review comment 未包含触发词");
-    if (isBot(actorLogin)) return skip(`actor=${actorLogin} 是 bot`);
-    const { instruction, directiveMode } = parseInstruction(commentBody, triggerWord);
+    const g = gate(str(comment["body"]));
+    if (typeof g === "string") return skip(g);
     const context: NeoEventContext = {
       trigger: "comment",
-      instruction,
-      directiveMode,
+      instruction: g.instruction,
+      directiveMode: g.directiveMode,
       number: num(pr["number"]),
       isPullRequest: true,
       title: str(pr["title"]),
@@ -133,25 +191,26 @@ export function parseGithubEvent(
         diffHunk: str(comment["diff_hunk"]),
       },
       dispatchIssueNumber: null,
+      actorLogin,
+      actorAssociation: association,
     };
     return { shouldRun: true, skipReason: null, context };
   }
 
   if (eventName === "issues") {
-    if (action !== "opened" && action !== "edited") return skip(`issues action=${action || "(none)"}`);
+    // 只在 opened 触发；edited 不因正文已有 @neo 而重复跑。
+    if (action !== "opened") return skip(`issues action=${action || "(none)"}`);
     const issue = (payload["issue"] as Record<string, unknown> | undefined) ?? {};
-    const body = str(issue["body"]);
-    if (!body.includes(triggerWord)) return skip("issue 正文未包含触发词");
-    if (isBot(actorLogin)) return skip(`actor=${actorLogin} 是 bot`);
-    const { instruction, directiveMode } = parseInstruction(body, triggerWord);
+    const g = gate(str(issue["body"]));
+    if (typeof g === "string") return skip(g);
     const context: NeoEventContext = {
       trigger: "body",
-      instruction,
-      directiveMode,
+      instruction: g.instruction,
+      directiveMode: g.directiveMode,
       number: num(issue["number"]),
       isPullRequest: false,
       title: str(issue["title"]),
-      body,
+      body: str(issue["body"]),
       author: str(issue["user"] && (issue["user"] as Record<string, unknown>)["login"]),
       repository,
       defaultBranch: branch,
@@ -159,27 +218,26 @@ export function parseGithubEvent(
       commentId: null,
       review: null,
       dispatchIssueNumber: null,
+      actorLogin,
+      actorAssociation: association,
     };
     return { shouldRun: true, skipReason: null, context };
   }
 
   if (eventName === "pull_request") {
-    if (action !== "opened" && action !== "edited" && action !== "synchronize") {
-      return skip(`pull_request action=${action || "(none)"}`);
-    }
+    // 只在 opened 触发；edited / synchronize 不重复跑。
+    if (action !== "opened") return skip(`pull_request action=${action || "(none)"}`);
     const pr = (payload["pull_request"] as Record<string, unknown> | undefined) ?? {};
-    const body = str(pr["body"]);
-    if (!body.includes(triggerWord)) return skip("PR 正文未包含触发词");
-    if (isBot(actorLogin)) return skip(`actor=${actorLogin} 是 bot`);
-    const { instruction, directiveMode } = parseInstruction(body, triggerWord);
+    const g = gate(str(pr["body"]));
+    if (typeof g === "string") return skip(g);
     const context: NeoEventContext = {
       trigger: "body",
-      instruction,
-      directiveMode,
+      instruction: g.instruction,
+      directiveMode: g.directiveMode,
       number: num(pr["number"]),
       isPullRequest: true,
       title: str(pr["title"]),
-      body,
+      body: str(pr["body"]),
       author: str(pr["user"] && (pr["user"] as Record<string, unknown>)["login"]),
       repository,
       defaultBranch: branch,
@@ -187,6 +245,8 @@ export function parseGithubEvent(
       commentId: null,
       review: null,
       dispatchIssueNumber: null,
+      actorLogin,
+      actorAssociation: association,
     };
     return { shouldRun: true, skipReason: null, context };
   }
@@ -195,6 +255,10 @@ export function parseGithubEvent(
     const inputs = (payload["inputs"] as Record<string, unknown> | undefined) ?? {};
     const prompt = str(inputs["prompt"]) || str(inputs["instruction"]);
     if (!prompt) return skip("workflow_dispatch 缺少 prompt 输入");
+    if (isBot(actorLogin)) return skip(`actor=${actorLogin} 是 bot`);
+    if (!isAllowedActor(actorLogin, association, { allowedAssociations, allowedActors })) {
+      return skip(`actor=${actorLogin} 关系=${association || "未知"} 不在白名单`);
+    }
     const rawMode = str(inputs["mode"]);
     const directiveMode =
       rawMode === "review" || rawMode === "implement" || rawMode === "comment"
@@ -217,6 +281,8 @@ export function parseGithubEvent(
       commentId: null,
       review: null,
       dispatchIssueNumber: Number.isFinite(parsedNum) ? parsedNum : null,
+      actorLogin,
+      actorAssociation: association,
     };
     return { shouldRun: true, skipReason: null, context };
   }
