@@ -281,6 +281,21 @@ describe("c. /debug 命令路径", () => {
     expect(agent.debug?.phase).toBe("cleanup");
   });
 
+  // 不挡合入的顺手修：diagnose 下 reproduce 是 no-op，不能骗「已记录复现」
+  test("/debug reproduce 在 diagnose 下是 no-op：不再打印「已记录复现」", async () => {
+    const agent = makeAgent("ask");
+    const cap = captureConsole();
+    await dispatchCommand("/debug", makeCmdCtx(agent, cap.ui));
+    await dispatchCommand("/debug reproduce", makeCmdCtx(agent, cap.ui));
+    expect(agent.debug?.phase).toBe("diagnose");
+    expect(agent.debug?.reproductions).toBe(1);
+    cap.clear();
+    await dispatchCommand("/debug reproduce", makeCmdCtx(agent, cap.ui));
+    expect(agent.debug?.reproductions).toBe(1);
+    expect(cap.out()).not.toContain("已记录复现");
+    expect(cap.out()).toContain("已在「证据与定点修复」阶段");
+  });
+
   test("/debug clean 在取证前被拒，不许跳过取证", async () => {
     const agent = makeAgent("ask");
     const cap = captureConsole();

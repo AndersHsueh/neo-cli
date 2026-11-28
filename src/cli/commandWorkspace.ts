@@ -468,6 +468,16 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
           ui.warn("当前不在 Debug 模式。用 /debug 进入。");
           return true;
         }
+        // diagnose 阶段 reproduce 是 no-op（DebugSession.reproduce 直接返回），
+        // 不能再打印「已记录复现」骗人。cleanup 阶段的复现是真迁移（验证复现），
+        // 照常记录。这里只看进入本分支时捕获的 snap，不改 Agent API。
+        if (snap?.phase === "diagnose") {
+          ui.info(
+            `已在「证据与定点修复」阶段（第 ${snap.reproductions} 次复现）。` +
+              "拿到新的运行时证据直接贴给模型即可，不必重复输入 /debug reproduce。",
+          );
+          return true;
+        }
         const next = agent.reproduceDebug();
         ui.success(`已记录复现（第 ${next?.reproductions} 次），进入「证据与定点修复」阶段。`);
         ui.info("把你观察到的运行时输出 / 埋点日志贴给模型，它会据此定位根因并做最小修复。");
