@@ -277,7 +277,15 @@ export async function dispatch(
       if (blocked !== null) return { ok: false, output: blocked, truncated: false, executed: false };
     }
     const out = await impl.execute(args, ctx);
-    const limited = limitOutput(out, ctx.cfg.toolOutputLimit, ctx);
+    // issue #98：ToolOutput 的 text 走原有截断/落盘/hook 管线；
+    // images 单独透传（不入 limitOutput 文本预算，token 计入由 estimateTokens 承担）。
+    const images = typeof out === "object" && out !== null && "images" in out ? (out.images ?? []) : [];
+    const text = typeof out === "string" ? out : out.text;
+    const limited = limitOutput(text, ctx.cfg.toolOutputLimit, ctx);
+    if (images.length > 0 && limited.ok) {
+      return await applyPostHook(ctx, name, args, { ...limited, images });
+    }
+    return await applyPostHook(ctx, name, args, limited);
     // PostToolUse：工具已执行完成（成功）。hook 不能改结果，只能追加诊断
     // （onFailure=block 时返回原因 → 追加并把结果标记为出错，让模型看见）。
     return await applyPostHook(ctx, name, args, limited);

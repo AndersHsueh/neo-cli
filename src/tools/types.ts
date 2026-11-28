@@ -273,7 +273,23 @@ export interface ToolImpl {
    * cfg.parallelToolCalls 决定（见 src/llm.ts buildBody）。
    */
   parallelizable?: boolean;
-  execute: (args: Record<string, unknown>, ctx: ToolCtx) => Promise<string> | string;
+  /**
+   * 纯文本结果，或 { text, images? } —— images 是 data URL 数组，
+   * 由主循环在整轮 tool 消息回填完毕后追加的 user 消息里交给模型（issue #98）。
+   * 返回纯 string 的工具行为完全不变。
+   */
+  execute: (args: Record<string, unknown>, ctx: ToolCtx) => Promise<string | ToolOutput> | string | ToolOutput;
+}
+
+/**
+ * 工具输出（issue #98）：文本 + 可选视觉附件。
+ * images 与 text 同源（同一次 read_file 调用产出），模型看到的是
+ * 「文本说明 + 紧随的图片」——协议挂点见 sendTurn 的 flushImages。
+ */
+export interface ToolOutput {
+  text: string;
+  /** data URL 数组（data:image/…;base64,…）；空/缺省 = 无图。 */
+  images?: string[];
 }
 
 export interface DispatchResult {
@@ -294,4 +310,10 @@ export interface DispatchResult {
    * 主循环据此让连续失败计数对「没执行」保持中性（见 Agent.settleToolOutcome）。
    */
   executed?: boolean;
+  /**
+   * 视觉附件（issue #98，可选）：本次工具调用产出的 data URL 图片。
+   * dispatch 只在 ok:true 且非空时携带；主循环在整轮 tool 消息回填完毕后
+   * 追加一条 user 消息交给模型。不参与 limitOutput 的文本预算。
+   */
+  images?: string[];
 }

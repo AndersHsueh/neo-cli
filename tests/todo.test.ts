@@ -128,11 +128,12 @@ describe("T3 todo_write 工具", () => {
     expect(state.items[1]?.status).toBe("in_progress");
     expect(state.saves).toBe(1);
     // 第一行是人可读摘要，清单在 JSON 之前
-    const lines = out.split("\n");
+    const outText = typeof out === "string" ? out : out.text;
+    const lines = outText.split("\n");
     expect(lines[0]).toContain("已更新待办");
-    expect(out.indexOf("[x] 读代码")).toBeGreaterThan(0);
-    expect(out.indexOf("[x] 读代码")).toBeLessThan(out.indexOf("[" + "{"));
-    expect(out).toContain("进行中：写模块");
+    expect(outText.indexOf("[x] 读代码")).toBeGreaterThan(0);
+    expect(outText.indexOf("[x] 读代码")).toBeLessThan(outText.indexOf("[" + "{"));
+    expect(outText).toContain("进行中：写模块");
   });
 
   test("T3 整表替换：第二次提交的清单覆盖第一次", async () => {

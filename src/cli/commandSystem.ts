@@ -347,7 +347,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
         return true;
       }
       const out = await makeListPeersTool({ mailbox }).execute(arg ? { target: arg } : {}, {} as ToolCtx);
-      ui.line(out);
+      ui.line(typeof out === "string" ? out : out.text);
       return true;
     }
 

@@ -4,6 +4,7 @@ import { StreamFormatter } from "../ui/stream.ts";
 import { renderMarkdown } from "../ui/render.ts";
 import { c, colorEnabled } from "../ui/theme.ts";
 import { dispatch, isParallelizable } from "../tools/index.ts";
+import type { DispatchResult } from "../tools/types.ts";
 import { isContextOverflowError, parseContextLimitFromError } from "../contextWindow.ts";
 import { CompactBlockedError, reportLifecycle } from "./lifecycle.ts";
 import { previewArgs } from "./render.ts";
@@ -533,6 +534,8 @@ export async function sendTurn(
       const parallelOn = this.opt.cfg.parallelToolCalls !== "off";
       const calls = res.toolCalls;
       let ci = 0;
+      /** 本批（同一 assistant tool_calls）的全部 dispatch 结果，用于 #98 图片 flush。 */
+      const batchResults: DispatchResult[] = [];
       while (ci < calls.length) {
         const head = calls[ci]!;
         const headName = head.function.name;
@@ -550,6 +553,7 @@ export async function sendTurn(
           this.opt.onEvent?.({ type: "tool_start", data: startData });
           this.opt.console.toolHeader(headName, previewArgs(head.function.arguments));
           const r = await dispatch(headName, head.function.arguments, ctx);
+          batchResults.push(r);
           this.noteToolPaths(headName, head.function.arguments);
           this.opt.console.toolResult(r.output, 2, r.ok);
           const endData: ToolEndEventData = {
@@ -591,6 +595,7 @@ export async function sendTurn(
         const results = await Promise.all(
           slice.map((call) => dispatch(call.function.name, call.function.arguments, ctx)),
         );
+        batchResults.push(...results);
         for (let k = 0; k < slice.length; k++) {
           const call = slice[k]!;
           const r = results[k]!;
@@ -616,6 +621,34 @@ export async function sendTurn(
           });
         }
         ci = cj;
+      }
+
+      // ---- 视觉附件 flush（issue #98）----
+      // 本批 tool 调用若产出了图片（read_file 读图 / PDF 页渲染），在全部 tool 消息
+      // 回填完毕后追加一条 user 消息携带。位置合法性与并行/串行无关：
+      //  - OpenAI 协议要求 tool 响应紧跟 assistant(tool_calls)，图片消息放在全部
+      //    tool 响应之后才合法（插中间会被服务端拒绝）；
+      //  - Anthropic 协议由 vendor 转换把相邻 user 合并、tool_result 块排最前，
+      //    图片 text part 排在 tool_result 之后，同一条消息内合法。
+      // #96 预压缩边界（Leo 2026-11-28 确认）：只在 runCompactIfRequested 之前追加，
+      // 不改 compact / 溢出 / classifyTurn 路径。
+      const batchImages: string[] = [];
+      for (const r of batchResults) {
+        if (r.images && r.images.length > 0) batchImages.push(...r.images);
+      }
+      if (batchImages.length > 0) {
+        this.messages.push({
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text:
+                `[系统] 以上工具调用产出了 ${batchImages.length} 张图片，已作为视觉附件随本条消息提供。` +
+                `它们对应本轮 read_file / PDF 页面读取的结果。`,
+            },
+            ...batchImages.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+          ],
+        });
       }
 
       // ---- 工具循环收口：安全切点，处理 compact_ctx 登记的压缩请求 ----

@@ -29,12 +29,14 @@ describe("ask_user 工具", () => {
       ask: async () => ({ status: "answered", selected: ["B"], custom: null }),
     });
     const out = await tool.execute(base, ctx());
-    expect(JSON.parse(out)).toEqual({ status: "answered", selected: ["B"], custom: null });
+    const outText = typeof out === "string" ? out : out.text;
+    expect(JSON.parse(outText)).toEqual({ status: "answered", selected: ["B"], custom: null });
   });
 
   test("取消：返回 canceled", async () => {
     const tool = makeAskUserTool({ ask: async () => ({ status: "canceled" }) });
-    expect(JSON.parse(await tool.execute(base, ctx()))).toEqual({ status: "canceled" });
+    const out2 = await tool.execute(base, ctx());
+    expect(JSON.parse(typeof out2 === "string" ? out2 : out2.text)).toEqual({ status: "canceled" });
   });
 
   test("无 host（非交互）：明确报错", async () => {
@@ -101,7 +103,7 @@ describe("ask_user 工具", () => {
           cancelCalled += 1;
         },
       }),
-    );
+    ) as Promise<string>;
     // 让 askUser 注册 abort listener 后再触发
     await new Promise((r) => setTimeout(r, 5));
     ctrl.abort();
