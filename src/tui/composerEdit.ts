@@ -48,6 +48,9 @@ export function handleNormalAction(this: Composer, action: KeyAction): void {
     return;
   }
   switch (action.type) {
+    case "voice-toggle":
+      this.deps.voice?.toggle();
+      return;
     case "insert":
       // issue #79：空输入框（且非 shell 命令正文）按 `?` = 开关快捷键帮助，不插入字符。
       if (action.text === "?" && this.buf.text === "" && !this.shellMode) {
@@ -105,6 +108,8 @@ export function handleNormalAction(this: Composer, action: KeyAction): void {
       return;
     case "escape":
     case "escape-escape": {
+      // issue #97：录音中 Esc 先取消录音（不插入、不提交），再走普通 Esc 语义。
+      if (this.deps.voice?.cancel()) return;
       const doubleEsc = action.type === "escape-escape";
       // issue #79：帮助面板打开时 Esc 先关帮助（不触发清空/回滚）。
       if (this.helpOpen) {

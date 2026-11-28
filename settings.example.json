@@ -1,4 +1,18 @@
 {
+  "voice": {
+    "enabled": false,
+    "auto_submit": false,
+    "max_duration_ms": 120000,
+    "language": "zh",
+    "record_command": "",
+    "backend": {
+      "kind": "command",
+      "command": "whisper {file} --model base --language zh --output_format txt -o \"$(dirname {file})\" && cat \"$(dirname {file})/$(basename {file} .wav).txt\"",
+      "_note": "本机转写命令：{file} 替换为录音文件路径，stdout = 转写文本。也可改用 kind:http + base_url/model/api_key 指向任意 OpenAI 兼容 /audio/transcriptions 端点。不绑定任何一家账号。留空 backend = 关闭并给明确提示。"
+    },
+    "_note": "语音输入 /voice（issue #97）：默认关闭，仅本地交互 TTY 可用。enabled=启动时预开（也可运行时 /voice on）；auto_submit=转写后自动发送（默认插入光标处等回车）；record_command 留空则探测 ffmpeg/sox/arecord。"
+  },
+
   "lsp": {
     "enabled": true,
     "diagnostics_timeout_ms": 1500,

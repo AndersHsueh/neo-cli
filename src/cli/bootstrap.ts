@@ -551,6 +551,8 @@ export async function bootstrap() {
   for (const w of cfg.maxTokensWarnings) ui.warn(w);
   for (const w of cfg.lspWarnings) ui.warn(w);
   for (const w of cfg.outputStyleWarnings) ui.warn(w);
+// issue #97：voice 段配置告警（拼错的后端/参数只告警，不影响启动）。
+for (const w of cfg.voiceWarnings ?? []) ui.warn(w);
   for (const w of cfg.statusLineWarnings ?? []) ui.warn(w);
 
   // issue #9：让用户一眼看出「这次会话在 worktree 里」，而不是在主仓库里改文件。

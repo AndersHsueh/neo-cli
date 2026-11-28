@@ -66,7 +66,9 @@ export type KeyAction =
   | { type: "page-up" }
   | { type: "page-down" }
   | { type: "paste-start" }
-  | { type: "paste-end" };
+  | { type: "paste-end" }
+  // issue #97：F8 语音听写切换（禁用时首按仅开启不录音；录音与转写由 voice controller 负责）
+  | { type: "voice-toggle" };
 
 /** 控制字符（含 Tab / LF / CR / DEL）；粘贴区间之外一律不可插入。 */
 const CONTROL = /[\x00-\x1f\x7f]/;
@@ -89,6 +91,12 @@ export function insertableText(k: RawKey): string | null {
 export function mapKey(k: RawKey): KeyAction | null {
   // 1) Ctrl+J：M0 实测 sequence 是 "\n"（name 仍是 "enter"）——必须最先判。
   if (k.sequence === "\n") return { type: "newline" };
+
+  // 1.1) issue #97：F8 语音听写。F8 的 CSI 序列是 \x1b[19~；
+  //      注意 \x1bOQ 是 F2（O 前缀只覆盖 F1–F4），绝不能当成 F8（Boris 评审项 3）。
+  if (k.name === "f8" || k.sequence === "\x1b[19~") {
+    return { type: "voice-toggle" };
+  }
 
   // 1.5) 连按两下 Esc：PTY / readline 会把两个 ESC 字节合并成一个 keypress
   //      （name=escape、meta=true、sequence="\x1b\x1b"）。issue #47 用它开 rewind 菜单；

@@ -197,6 +197,14 @@ export interface ComposerDeps {
    * 不提供则视为空会话。进行中的工具调用不要放进这个列表。
    */
   getMessages?: () => readonly Message[];
+  /**
+   * issue #97：语音输入最小接线。`toggle` 由 F8 触发；`cancel` 在 Esc 时先问，
+   * 返回 true 表示 Esc 已被语音层消费（取消当前录音），不再走清空/回滚语义。
+   */
+  voice?: {
+    toggle: () => void;
+    cancel: () => boolean;
+  };
 }
 
 export interface SelectSession {

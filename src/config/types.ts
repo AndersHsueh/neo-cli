@@ -4,6 +4,7 @@
  * 结构说明见 ../config.ts 文件头。本模块是叶子：不依赖 loadConfig。
  */
 import type { EnvConfig } from "../env/types.ts";
+import type { VoiceConfig } from "../voice/config.ts";
 import type { ShellConfig } from "../shell.ts";
 import type { HooksConfig } from "../hooks/types.ts";
 import type { PromptSelectionConfig } from "../prompt/select.ts";
@@ -607,6 +608,10 @@ export interface Config {
   outputStyleWarnings: string[];
   /** #59 有序模型备用链；缺省空数组 = 禁用。与 model_routes.*.fallback_allowed 无关。 */
   modelFallback: ModelTarget[];
+  /** issue #97：语音输入配置（默认关闭）。解析见 voice/config.ts，不在本模块导出面。 */
+  voice?: VoiceConfig;
+  /** 启动时 voice 段配置告警；空数组 = 无告警。 */
+  voiceWarnings?: string[];
   /**
    * 实验性开关（issue #71）。settings.json 顶层 `experimental` 段。
    *

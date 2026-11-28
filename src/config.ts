@@ -16,14 +16,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
-
 import type { EnvConfig } from "./env/types.ts";
 import type { ShellConfig } from "./shell.ts";
 import { parseHooksConfig } from "./hooks/types.ts";
 import { statusLineConfigFields } from "./tui/statusLine.ts";
 import { bindStartupProviderModel } from "./config/startupBinding.ts";
 import { DEFAULT_SELECTION_CONFIG, TIER_ORDER, type PromptSelectionConfig } from "./prompt/select.ts";
-
 import {
   DEFAULT_MAILBOX_CONFIG,
   resolveMailboxConfig,
@@ -33,6 +31,7 @@ import {
 import { findSettingsPath, packageRoot } from "./config/settingsPath.ts";
 import { resolveOutputStyleConfig } from "./outputStyle/resolve.ts";
 import { mergePluginsIntoConfig } from "./pluginMerge.ts";
+import { resolveVoiceConfig } from "./voice/config.ts";
 
 import {
   API_TYPE_PREFERENCE,
@@ -720,6 +719,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     lsp: resolveLspConfig(raw["lsp"]).config,
     lspWarnings: resolveLspConfig(raw["lsp"]).warnings,
     modelFallback: resolveModelFallback(raw["model_fallback"], providers),
+    voice: resolveVoiceConfig(raw["voice"]).config, voiceWarnings: resolveVoiceConfig(raw["voice"]).warnings,
     mailbox: resolveMailboxSettings(raw),
     crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: { codeMode: (raw["experimental"] as Raw | undefined)?.["code_mode"] === true, agentTeams: (raw["experimental"] as Raw | undefined)?.["agent_teams"] === true },
     ...resolveOutputStyleConfig(raw, { cwd: here }),

@@ -426,6 +426,7 @@ export function createRepl(s: AppSession): ReplState {
                 promptManager,
                 persistSession: persist,
                 onStatusLineRefresh: () => s.statusLine?.requestRefresh(),
+                voiceController: s.voiceController ?? undefined,
                 previousCwd,
                 fileIndex: repl.fileIndex,
                 turnActive: () => repl.turnActive,

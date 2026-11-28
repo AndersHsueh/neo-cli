@@ -34,6 +34,8 @@ import type { AppSession } from "./sessionStart.ts";
 import { createRepl } from "./repl.ts";
 import { recallQueuedUser } from "./midTurnSteer.ts";
 import { installFatalSignalHandlers } from "../signals.ts";
+import { VoiceController } from "../voice/controller.ts";
+import { DEFAULT_VOICE } from "../voice/config.ts";
 
 function linkedGitWorktreeName(cwd: string): string | undefined {
   const repo = detectRepo(cwd);
@@ -271,6 +273,41 @@ export async function runInteractive(s: AppSession): Promise<number> {
     });
     s.composerRef = repl.composer;
     s.statusLineProjectDir = cfg.cwd;
+    // issue #97：语音输入控制器仅交互 TTY 构造。副作用经由 composer/ui 注入；
+    // F8/Esc 只走最小接线（keys.ts 一个动作 + composer 可选 voice deps），不碰插入/粘贴逻辑，与 #98 隔离。
+    const voiceUi = ui;
+    const voiceComposer = repl.composer!;
+    s.voiceController = new VoiceController({
+      cfg: cfg.voice ?? { ...DEFAULT_VOICE },
+      availability: {
+        isTTY: process.stdin.isTTY === true,
+        stdoutIsTTY: process.stdout.isTTY === true,
+        printMode: s.args.print !== null,
+        acpMode: false,
+        platform: process.platform,
+        which: (name) => Bun.which(name),
+      },
+      notify: (text) => voiceUi.line(text),
+      insertText: (text) => {
+        voiceComposer.buf.insert(text);
+        voiceComposer.scheduleRender();
+      },
+      submit: () => voiceComposer.submit(),
+      redraw: () => voiceComposer.scheduleRender(),
+    });
+    // issue #97：F8 切换录音；Esc 优先取消录音（true = 已消费）。仅两个纯新增分支，
+    // 不碰 composer 的插入/粘贴/提交逻辑，与 #98 的多模态路径隔离。
+    voiceComposer.deps.voice = {
+      toggle: () => { void s.voiceController?.toggle(); },
+      cancel: () => {
+        const v = s.voiceController;
+        if (v && (v.state === "recording" || v.state === "transcribing")) {
+          v.cancel();
+          return true;
+        }
+        return false;
+      },
+    };
     if (
       shouldLaunchStatusLine({
         interactiveTTY: true,

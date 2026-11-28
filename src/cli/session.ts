@@ -12,6 +12,7 @@ import type { WikiMaintainer } from "../memory/wikiMaintainer.ts";
 import type { CwdSwitchDeps } from "./cdWorkdir.ts";
 import type { StatusLineController } from "../tui/statusLine.ts";
 import type { ChannelMessage } from "../channels/types.ts";
+import type { VoiceController } from "../voice/controller.ts";
 
 /** createRepl 填充、通道运行时回调读取的晚绑定钩子（会话创建时运行时先于队列存在）。 */
 export interface ChannelHooks {
@@ -57,4 +58,6 @@ export type SharedMut = {
   statusLineProjectDir?: string;
   /** issue #109：会话通道的晚绑定回调（createRepl 填，runtime 读）。 */
   channelHooks: ChannelHooks;
+  /** issue #97：语音输入控制器；仅交互 TTY 构造，-p / ACP 为 undefined。 */
+  voiceController?: VoiceController | null;
 };

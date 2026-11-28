@@ -31,6 +31,7 @@ import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
 import { formatTodos } from "../tools/todo.ts";
 import type { ToolCtx } from "../tools/types.ts";
 import { c } from "../ui/theme.ts";
+import { handleVoiceCommand } from "./voiceCommand.ts";
 
 import type { CommandContext } from "./commandContext.ts";
 import { SAFE_MODE_NOTICE } from "./safeMode.ts";
@@ -43,6 +44,10 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
   } = ctx;
   const memoryMode = ctx.memoryMode ?? "interactive";
   switch (cmd) {
+    case "voice":
+      await handleVoiceCommand(arg, ctx);
+      return true;
+
     case "tools": {
       // 规划态控制工具只在规划态可见（issue #14），平时不列出来 ——
       // 否则用户会以为现在就能调 submit_plan。

@@ -25,6 +25,7 @@ import type { TodoItem } from "../tools/todo.ts";
 import type { SelectDeps } from "../ui/select.ts";
 import type { Console } from "../ui/console.ts";
 import type { ChannelKind } from "../channels/types.ts";
+import type { VoiceController } from "../voice/controller.ts";
 
 /** 会话通道控制（issue #109）；不传 = 本入口无通道（测试裸 ctx / -p）。 */
 export interface ChannelControl {
@@ -179,4 +180,6 @@ export interface CommandContext {
   restartLsp?: (cfg: Config) => void | Promise<void>;
   /** #57：自定义状态区事件刷新（防抖由控制器负责）。 */
   onStatusLineRefresh?: () => void;
+  /** issue #97：语音输入控制器；非交互 TTY / -p / ACP 时不提供（命令会给明确说明）。 */
+  voiceController?: VoiceController;
 }
