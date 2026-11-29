@@ -721,7 +721,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     lspWarnings: resolveLspConfig(raw["lsp"]).warnings,
     modelFallback: resolveModelFallback(raw["model_fallback"], providers),
     mailbox: resolveMailboxSettings(raw),
-    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: { codeMode: (raw["experimental"] as Raw | undefined)?.["code_mode"] === true },
+    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: { codeMode: (raw["experimental"] as Raw | undefined)?.["code_mode"] === true, agentTeams: (raw["experimental"] as Raw | undefined)?.["agent_teams"] === true },
     ...resolveOutputStyleConfig(raw, { cwd: here }),
     ...overrides,
   };

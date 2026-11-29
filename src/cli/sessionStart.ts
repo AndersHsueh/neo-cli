@@ -51,6 +51,8 @@ import { applyRestored } from "../session.ts";
 import * as mailboxState from "../mailbox/state.ts";
 import { formatIncomingFrame, formatNotice, formatNoticePreview } from "../mailbox/inbound.ts";
 import { makeListPeersTool, makeSendMessageTool } from "../tools/mailbox.ts";
+import { makeTeamTools } from "../team/tools.ts";
+import { agentTeamsExposed } from "../team/flag.ts";
 import { lspServers } from "../lsp/index.ts";
 import { formatResumeWarning } from "../turnDiagnostics.ts";
 import { bootstrap } from "./bootstrap.ts";
@@ -561,6 +563,23 @@ export async function startSession(s: BootstrapSession) {
       }),
     );
     registerTool(makeListPeersTool({ mailbox: mb }));
+  }
+
+  // issue #92：Agent Teams 工具（实验开关 + 交互会话才注册；子代理、-p 不可见）。
+  if (
+    mailbox &&
+    agentTeamsExposed(cfg, {
+      nonInteractive: agent.opt.nonInteractive === true,
+      isSubagent: agent.opt.isSubagent === true,
+    })
+  ) {
+    for (const impl of makeTeamTools({
+      cfg,
+      sessionId: sess.meta.id,
+      cwd: cfg.cwd,
+    })) {
+      registerTool(impl);
+    }
   }
 
   // MCP 外部工具（issue #2）：连接已配置的 stdio server 并动态注册工具。

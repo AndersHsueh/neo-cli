@@ -649,6 +649,8 @@ export interface StatusLineConfig {
 export interface ExperimentalConfig {
   /** Code Mode（`run_js`）。默认关闭。 */
   codeMode?: boolean;
+  /** Agent Teams（issue #92）：主会话拉起队友实例。默认关闭。 */
+  agentTeams?: boolean;
 }
 
 /**

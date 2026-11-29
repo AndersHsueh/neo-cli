@@ -11,6 +11,7 @@ import { startSession } from "./cli/sessionStart.ts";
 import { runOneshotOrPiped } from "./cli/oneshot.ts";
 import { runInteractive } from "./cli/inputLayer.ts";
 import { isDaemonInvocation } from "./automation/invocation.ts";
+import { runTeamWorker } from "./cli/teamWorker.ts";
 
 async function main(): Promise<number> {
   // issue #103：常驻进程入口在 bootstrap 之前短路 —— daemon 不需要 settings.json，
@@ -25,6 +26,11 @@ async function main(): Promise<number> {
   }
   const boot = await bootstrap();
   if (typeof boot === "number") return boot;
+  const worker = (boot as { args?: { teamWorker?: string | null } }).args?.teamWorker;
+  if (worker) {
+    const s = await startSession(boot);
+    return await runTeamWorker(s, worker);
+  }
   const s = await startSession(boot);
   const oneshot = await runOneshotOrPiped(s);
   if (oneshot !== null) return oneshot;

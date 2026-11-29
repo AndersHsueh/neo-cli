@@ -714,8 +714,14 @@ export async function bootstrap() {
   // 记忆桥（v0.2 记忆激活）：
   //  - -p / 非交互 = oneshot：只用项目级记忆（服务器脚本场景，不混入操作员个人记忆）；
   //  - plan 模式禁写（captureEnabled=false），召回仍可用。
+  // issue #92：队友进程虽是 headless，但要启用 mailbox（身份 / inbox / send_message），
+  // 因此按 interactive 装配，由 teamWorker 循环代替输入层；不按 oneshot 走。
   const memoryMode: "interactive" | "oneshot" =
-    args.print !== null || (args.rest.length > 0 && !process.stdin.isTTY) ? "oneshot" : "interactive";
+    args.teamWorker !== null
+      ? "interactive"
+      : args.print !== null || (args.rest.length > 0 && !process.stdin.isTTY)
+        ? "oneshot"
+        : "interactive";
   // -p / 非交互：全局作用域降为 project（工具、系统提示、捕获都遵守）
   if (memoryMode === "oneshot") cfg.memory.scopeMode = "project";
   const memory: MemoryBridge = createMemoryBridge({

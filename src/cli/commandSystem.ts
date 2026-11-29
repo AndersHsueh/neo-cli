@@ -23,6 +23,8 @@ import * as mailboxState from "../mailbox/state.ts";
 import { HOOK_EVENTS, describeHook } from "../hooks/index.ts";
 import { renderMarkdown } from "../ui/render.ts";
 import { makeListPeersTool } from "../tools/mailbox.ts";
+import { agentTeamsEnabled } from "../team/flag.ts";
+import { findTeamBySession, formatTeam, loadTeam } from "../team/store.ts";
 import { mainToolNames, toolNames } from "../tools/index.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
 import { formatTodos } from "../tools/todo.ts";
@@ -345,6 +347,42 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       }
       const out = await makeListPeersTool({ mailbox }).execute(arg ? { target: arg } : {}, {} as ToolCtx);
       ui.line(out);
+      return true;
+    }
+
+    case "team": {
+      if (!agentTeamsEnabled(cfg)) {
+        ui.warn("Agent Teams 未开启：设置 experimental.agent_teams=true 或 NEO_EXPERIMENTAL_AGENT_TEAMS=1（默认关闭）");
+        return true;
+      }
+      if (!mailbox) {
+        ui.warn("跨会话信箱未启用，无法使用 Agent Teams（-p / 非交互模式不参与）");
+        return true;
+      }
+      const [subRaw, ...subRest] = arg.split(/\s+/).filter(Boolean);
+      const sub = (subRaw ?? "").toLowerCase();
+      if (sub === "send") {
+        const [target, ...rest] = subRest;
+        const body = rest.join(" ").trim();
+        if (!target || !body) {
+          ui.warn("用法：/team send <队友名|session-id> <正文>");
+          return true;
+        }
+        try {
+          mailbox.send(target, body);
+          ui.success(`已直接发给 ${target}（不经过队长转发）`);
+        } catch (e) {
+          ui.error(`发送失败：${(e as Error).message}`);
+        }
+        return true;
+      }
+      const teamId = arg.trim() || findTeamBySession(meta.id)?.id || "default";
+      const team = loadTeam(teamId);
+      if (!team) {
+        ui.info(`队伍 ${teamId} 还不存在。让模型用 team_spawn 拉起队友，或先建队。`);
+        return true;
+      }
+      ui.line(formatTeam(team));
       return true;
     }
 

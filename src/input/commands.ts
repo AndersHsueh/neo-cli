@@ -38,6 +38,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "checkup", description: "别名：/doctor" },
   { name: "env", description: "环境快照（/env refresh 重采并写 wiki 页）" },
   { name: "peers", description: "跨会话状态" },
+  { name: "team", description: "Agent Teams：/team [队伍id] 查看成员与共享任务，/team send <队友> <正文> 直接发消息（实验开关）" },
   { name: "inbox", description: "查看/放行 held 消息" },
   { name: "channel", description: "会话通道：/channel · pair telegram · start|stop telegram · allow|deny telegram <id> · relay on|off" },
   { name: "rename", description: "设置本会话名字" },

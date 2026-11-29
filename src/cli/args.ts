@@ -49,6 +49,10 @@ export interface Args {
   addDirs: string[];
   /** #63：`--add-dir` 的句法错误（缺值 / 空值 / 下一个参数以 - 开头）；首个错误。 */
   addDirError: string | null;
+  /** issue #92：以队友进程启动，值为 team id；队友用 mailbox 身份与队长对话。 */
+  teamWorker: string | null;
+  /** issue #92：队友角色（--team-role）。 */
+  teamRole: string | null;
   rest: string[];
 }
 
@@ -78,6 +82,8 @@ export function parseArgs(argv: string[]): Args {
     safeMode: false,
     addDirs: [],
     addDirError: null,
+    teamWorker: null,
+    teamRole: null,
     rest: [],
   };
   for (let i = 0; i < argv.length; i++) {
@@ -119,6 +125,28 @@ export function parseArgs(argv: string[]): Args {
         a.addDirs.push(next);
       }
       if (err !== null && a.addDirError === null) a.addDirError = err;
+      continue;
+    }
+    // issue #92：队友进程旗标（--team-worker <id> / --team-worker=<id>）。
+    if (v === "--team-worker" || v.startsWith("--team-worker=")) {
+      const eq = v.startsWith("--team-worker=");
+      const val = eq ? v.slice("--team-worker=".length).trim() : (argv[i + 1] ?? "").trim();
+      if (val === "" || (!eq && val.startsWith("-"))) {
+        console.error("✖ --team-worker 需要一个 team id");
+        a.badArgs = true;
+      } else {
+        if (!eq) i += 1;
+        a.teamWorker = val;
+      }
+      continue;
+    }
+    if (v === "--team-role" || v.startsWith("--team-role=")) {
+      const eq = v.startsWith("--team-role=");
+      const val = eq ? v.slice("--team-role=".length).trim() : (argv[i + 1] ?? "").trim();
+      if (val !== "" && !( !eq && val.startsWith("-") )) {
+        if (!eq) i += 1;
+        a.teamRole = val;
+      }
       continue;
     }
     if (v.startsWith("--json-schema=")) {
