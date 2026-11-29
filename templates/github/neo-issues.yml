@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
 
       # 钉到含本 Action 的提交，避免 @main 漂移；发布带 action.yml 的 tag 后改钉 tag。
-      - uses: AndersHsueh/neo-cli@a0f5df04f82f7f081e4eb877d188e810fbdafa29
+      - uses: AndersHsueh/neo-cli@17f6f1b873885d0325999aecfedd9d8267b6c4e4
         with:
           neo-api-key: ${{ secrets.NEO_API_KEY }}
           neo-base-url: ${{ secrets.NEO_BASE_URL }}
