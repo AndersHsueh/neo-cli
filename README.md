@@ -45,7 +45,7 @@ neo 子进程的 cwd 是中性空目录、env 剥离密钥），避免 neo 因�
 | 其它 POSIX（dash/ksh/fish） | 自动探测 | ✅ 解析器支持；fish 不吃登录 PATH preamble |
 | Windows 11 | `pwsh` → `powershell` → `cmd` | 🟡 **实验性，未实机验证**（见 PD-1） |
 
-> **v0.5.1 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3082 pass / 3 skip / 0 fail（173 文件）；PTY 52/0；`bash scripts/verify.sh` **ALL GREEN**。表内 macOS 数字保留为历史记录，不代表本次在 macOS 复测。
+> **v0.5.2 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3358 pass / 3 skip / 0 fail（186 文件）；PTY 53/0；`bash scripts/verify.sh` **ALL GREEN**。表内 macOS 数字保留为历史记录，不代表本次在 macOS 复测。
 
 Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 或 `bun run src/index.ts`。
 
@@ -81,6 +81,7 @@ Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 
 - **v0.4.101**：清理 README 过期的「尚未发版」状态段（#102）；ACP `dispose()` 回收 #87 monitor 进程组并临时隐藏 `monitor`（#100）；ACP 会话装配对齐 CLI：项目指令文件、嵌套注入、有序 `model_fallback` 与上下文/输出溢出写回（#101）。详见 `docs/release-notes/v0.4.101.md`。
 - **v0.5.0**：优化。清理死代码与重复实现：去重 `userSettingsPath` / `packageRoot`，删除未使用的 `src/agent/index.ts` 与 `insideCwd` 等死导出，本地 `tryRealpath` 改用已有 `realish`，监视入队改用 `MONITOR_QUEUE_ORIGIN`，并补对撞文件头注释。无行为变更。详见 `docs/release-notes/v0.5.0.md`。
 - **v0.5.1**：选档 `fits=false` 时把工具可见集接到真正发出的系统提示词和工具 schema（#104）。只发送预算内的优先级前缀，技能索引 / 记忆库索引 / 目录树成组裁，四个最小闭环工具始终保留；收窄后落入预算则不再按收窄前的开销报警。详见 `docs/release-notes/v0.5.1.md`。
+- **v0.5.2**：自 v0.5.1 起已合入、当时尚未发版的功能。整文件覆盖前拒绝静默覆盖用户中途改动（#94）；Anthropic 提示词缓存断点与命中率（#95）；插件包 `/plugin`（#38）；MCP 技能 `server:skill`（#106）；后台预压缩（#96）；会话通道 `/channel`（#109，issue 仍开）；持久化本地定时任务 `/automation`（#103）；GitHub Actions 评论 `@neo`（#72）；Agent Teams `/team`（#92，issue 仍开）；工作区图片与 PDF 入模型（#98）；交互 Debug `/debug`（#99）；语音输入 `/voice`（#97，issue 仍开）；编辑器 AI 注释 `--watch-files` / `/watch`（#58）。详见 `docs/release-notes/v0.5.2.md`。
 
 ## 配置
 
