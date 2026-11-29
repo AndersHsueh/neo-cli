@@ -33,7 +33,7 @@ export interface NeoEventContext {
   defaultBranch: string;
   /** 触发评论的 html_url（用于回帖 / 加表情）；没有则 null。 */
   commentUrl: string | null;
-  /** 触发评论的 node id（用于 gh api 加 reaction）；没有则 null。 */
+  /** 触发评论的 REST 数字 id（gh api reactions 端点要这个，不是 GraphQL node_id）；没有则 null。 */
   commentId: string | null;
   /** PR 评论的定点信息（文件 / 行 / diff），issue 评论为 null。 */
   review: { path: string; line: number | null; diffHunk: string } | null;

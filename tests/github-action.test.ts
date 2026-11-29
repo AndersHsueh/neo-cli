@@ -41,6 +41,7 @@ function issueCommentPayload(
       body,
       author_association: opts.association ?? "OWNER",
       html_url: "https://github.com/AndersHsueh/neo-cli/issues/72#issuecomment-1",
+      id: 123456789,
       node_id: "IC_kwDO123",
     },
   };
@@ -66,6 +67,15 @@ describe("parseGithubEvent — 边界匹配（#3）", () => {
     expect(r.context?.directiveMode).toBeNull();
     expect(r.context?.number).toBe(72);
     expect(r.context?.actorLogin).toBe("alice");
+    // reaction 用 REST 数字 id，不用 GraphQL node_id（否则 👀 404）。
+    expect(r.context?.commentId).toBe("123456789");
+  });
+
+  test("只有 node_id、无 REST id 时 commentId 为 null", () => {
+    const payload = issueCommentPayload("@neo 做点事");
+    const comment = (payload["comment"] as Record<string, unknown>);
+    delete comment["id"];
+    expect(parseGithubEvent("issue_comment", payload).context?.commentId).toBeNull();
   });
 
   test("邮箱 user@neo.com 不触发", () => {

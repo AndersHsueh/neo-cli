@@ -16,7 +16,7 @@ inputs:
     required: false
     default: ""
   neo-api-key:
-    description: "OpenAI 兼容网关的 API key（secret）。写入 workspace 之外的临时 settings.json（0600）；该路径不交给 neo 子进程作为工作目录，且子进程 env 中不含密钥。"
+    description: "OpenAI 兼容网关的 API key（secret）。写入 action 目录内的 settings.json（0600，不在 workspace）；neo 子进程的 cwd 是中性空目录、env 中也无密钥。"
     required: true
   neo-base-url:
     description: "OpenAI 兼容网关的 base URL，例如 https://gateway.example.com/v1。"
@@ -77,9 +77,10 @@ runs:
     # 1) 工具链：runner 默认没有 bun，也没有本 action 的源码 checkout。
     #    composite action 的代码在 github.action_path；但被操作仓库在 GITHUB_WORKSPACE。
     - name: 安装 bun
+      # 钉固定版本，避免 latest 漂移导致 CI 行为变化。
       uses: oven-sh/setup-bun@v2
       with:
-        bun-version: latest
+        bun-version: "1.3.13"
 
     # `uses:` 下载的 action 不含 node_modules；neo 的源码依赖 ajv / sdk / vendor
     #  compat 包，必须先在 action 自己的目录里装好，否则 src/index.ts 起不来。
@@ -114,11 +115,6 @@ runs:
         NEO_ACTION_WORKDIR: ${{ inputs.workdir }}
       run: |
         set -euo pipefail
-        WORKDIR="${NEO_ACTION_WORKDIR:-.}"
-        if [ "$WORKDIR" != "." ]; then
-          cd "$WORKDIR"
-        fi
-        # workflow_dispatch 的输入走环境变量传给 payload 解析（GITHUB_EVENT_PATH 里的
-        # inputs 字段对 dispatch 事件已够用；这里补一个兜底）。
-        export INPUT_PROMPT="${INPUT_PROMPT:-}"
+        # workdir 由 github-action.ts 端解析（作为 neo 的 -C 工作根），这里不再 cd。
+        # workflow_dispatch 的输入走 INPUT_* 环境变量传给 payload 解析。
         bun run "$NEO_ACTION_PATH/scripts/github-action.ts"

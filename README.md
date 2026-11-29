@@ -30,10 +30,9 @@ bun run src/index.ts -p "修到测试全绿" --drive "bun test" --max 5 --max-mi
 本仓库自带 composite Action（`action.yml`）与三个 workflow 模板（`templates/github/`）。
 安装：把模板复制进目标仓库 `.github/workflows/`，或跑 `bun run scripts/github-install.ts <目标仓库>`；
 再在仓库 Secrets 配 `NEO_API_KEY` / `NEO_BASE_URL` / `NEO_MODEL`（可选 `NEO_GITHUB_TOKEN` 等）。
-Action 用 secrets 在 CI 运行时生成临时 `settings.json`（写在 `$RUNNER_TEMP`、workspace 之外，0600；
-并从 neo 子进程 env 剥离密钥），避免 neo 因缺配置 exit 2，且密钥不出现在仓库文件与子进程 env 里。
-注意：neo 只能从 `process.cwd()` 找配置，故 spawn 的 cwd 就是该配置目录；agent 若刻意用绝对路径
-仍可能读到它——本方案不是把密钥变成绝对不可读，详见 PRD §3.1。
+Action 用 secrets 在 CI 运行时生成临时 `settings.json`（写在 action 目录、0600、不在 workspace；
+neo 子进程的 cwd 是中性空目录、env 剥离密钥），避免 neo 因缺配置 exit 2，且密钥不出现在仓库文件、
+子进程 cwd 或 env 里。agent 若刻意用绝对路径仍可能读到它——本方案不是把密钥变成绝对不可读，详见 PRD §3.1。
 触发需带边界的 `@neo`、仅 created/opened、actor 限 OWNER/MEMBER/COLLABORATOR，模板只 checkout base 分支
 防 pwn-request。详见 `docs/github-action-prd.md`。
 

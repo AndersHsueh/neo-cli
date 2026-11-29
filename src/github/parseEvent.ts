@@ -108,6 +108,17 @@ function skip(reason: string): ParsedGithubEvent {
 }
 
 /**
+ * REST 数字评论 id：gh api `repos/.../comments/<id>/reactions` 要的是这个，
+ * 传 GraphQL node_id（如 IC_kwDO...）会 404。两种形态都兼容。
+ */
+function restCommentId(comment: Record<string, unknown>): string | null {
+  const id = comment["id"];
+  if (typeof id === "number" && Number.isFinite(id)) return String(id);
+  if (typeof id === "string" && id) return id;
+  return null;
+}
+
+/**
  * 解析 webhook 事件。
  *
  * 判定顺序：动作类型 → 触发词边界 → 非 bot → actor 白名单。
@@ -157,7 +168,8 @@ export function parseGithubEvent(
       repository,
       defaultBranch: branch,
       commentUrl: str(comment["html_url"]) || null,
-      commentId: str(comment["node_id"]) || null,
+      // REST reaction 端点要数字 id（comment.id），GraphQL node_id 会 404。
+      commentId: restCommentId(comment),
       review: null,
       dispatchIssueNumber: null,
       actorLogin,
@@ -184,7 +196,7 @@ export function parseGithubEvent(
       repository,
       defaultBranch: branch,
       commentUrl: str(comment["html_url"]) || null,
-      commentId: str(comment["node_id"]) || null,
+      commentId: restCommentId(comment),
       review: {
         path: str(comment["path"]),
         line: num(comment["line"]) ?? num(comment["original_line"]),

@@ -2,23 +2,23 @@
 /**
  * GitHub Action 的执行入口（由 action.yml 调用）。
  *
- * 流程：读 webhook payload → 判定是否触发（含 actor 白名单）→ 在 workspace 之外的
- *       临时配置目录生成 settings.json → 跑 `neo -C <workspace> -p ...
- *       --output-format stream-json -y` → 解析结果 → 写 GITHUB_OUTPUT。
+ * 流程：读 webhook payload → 判定是否触发（含 actor 白名单）→ 把 settings.json 写进
+ *       action 源码目录（loadConfig 的 packageRoot 候选）→ 从中性空目录跑
+ *       `neo -C <workspace> -p ... --output-format stream-json -y` → 解析结果 → GITHUB_OUTPUT。
  *
- * 安全口径（Boris 复审 #72）：
- *  - settings.json（0600）写到 $RUNNER_TEMP/neo-github-action-config，不进 GITHUB_WORKSPACE；
- *    子进程 env 剥离 NEO_API_KEY / NEO_BASE_URL。
- *  - neo 的 loadConfig 按 process.cwd() 找 settings.json，没有 CLI 旗标可指定配置目录
- *    （config.ts 顶在 1000 行守卫，不能改），所以 spawn 的 cwd 必须就是配置目录。
- *    agent 的工作根由 -C workspace 指定：shell / 文件工具的相对路径都落在目标仓库。
- *  - 诚实的边界：配置目录是 spawn 的 cwd，agent 用相对路径或绝对路径都可能读到 settings.json；
- *    本方案防的是「密钥出现在仓库文件 / 子进程 env」，不是把密钥变成绝对不可读。
+ * 安全口径（Boris 复审 #72 + should-fix）：
+ *  - settings.json（0600）写到 action 源码目录 —— 它是 loadConfig 的 packageRoot() 固定候选，
+ *    不进 GITHUB_WORKSPACE，也不是子进程的 cwd（cwd 用 $RUNNER_TEMP 下的中性空目录）。
+ *  - 子进程 env 剥离 NEO_API_KEY / NEO_BASE_URL / NEO_ACTION_PATH —— 密钥既不在 env 里，
+ *    配置路径也不通过 env 暴露给 agent 的 shell。
+ *  - agent 的工作根由 -C workspace 指定：shell / 文件工具的相对路径都落在目标仓库。
+ *  - 诚实的边界：agent 仍可用绝对路径猜到 action 目录并读到 settings.json；本方案防的是
+ *    「密钥出现在仓库文件 / cwd / 子进程 env」，不是把密钥变成绝对不可读。
  *  - 触发词带边界、只 created/opened、actor 白名单。
  *
  * 设计取舍：所有可测逻辑都在 src/github/*.ts 的纯函数里；本脚本只做 I/O 编排。
  */
-import { existsSync, readFileSync, appendFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, appendFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { parseGithubEvent, resolveMode } from "../src/github/parseEvent.ts";
@@ -79,7 +79,8 @@ function actorList(name: string): string[] {
 async function main(): Promise<number> {
   const eventName = env("GITHUB_EVENT_NAME");
   const eventPath = env("GITHUB_EVENT_PATH");
-  const workspace = env("GITHUB_WORKSPACE") || process.cwd();
+  // workdir 输入：相对 GITHUB_WORKSPACE 的子目录，作为 neo 的 -C 工作根。
+  const workspace = resolve(env("GITHUB_WORKSPACE") || process.cwd(), env("NEO_ACTION_WORKDIR") || ".");
   // action 源码目录（github.action_path）：settings 写这里、spawn cwd 也在这里。
   // 它在 workspace 之外，且不在目标仓库的 git 树里。
   const actionPath = env("NEO_ACTION_PATH") || process.cwd();
@@ -124,10 +125,9 @@ async function main(): Promise<number> {
 
   ackReaction(ctx.repository, ctx.commentId, ctx.review !== null);
 
-  // 关键：settings 写到 workspace 之外的独立配置目录（RUNNER_TEMP），
-  // 绝不落进 GITHUB_WORKSPACE —— -y 下 agent 读不到含密钥的配置。
-  const configDir = resolve(env("RUNNER_TEMP") || actionPath, "neo-github-action-config");
-  const settings = writeSettings(configDir, {
+  // settings 写到 action 源码目录 —— 它是 neo loadConfig 的 packageRoot() 固定候选，
+  // 不进 GITHUB_WORKSPACE，也不是子进程 cwd。
+  const settings = writeSettings(actionPath, {
     NEO_API_KEY: env("NEO_API_KEY") || undefined,
     NEO_BASE_URL: env("NEO_BASE_URL") || undefined,
     NEO_MODEL: env("NEO_MODEL") || undefined,
@@ -135,7 +135,11 @@ async function main(): Promise<number> {
     NEO_TIER: env("NEO_TIER") || undefined,
     NEO_CLASSIFIER_MODEL: env("NEO_CLASSIFIER_MODEL") || undefined,
   });
-  log(`已生成 settings.json（${settings.path}，位于 workspace 之外，权限 0600；密钥不打印）`);
+  log(`已生成 settings.json（${settings.path}，action 目录内、非 cwd，权限 0600；密钥不打印）`);
+
+  // 子进程 cwd 用中性空目录：agent 的 pwd 不再是密钥所在目录。
+  const runDir = resolve(env("RUNNER_TEMP") || actionPath, "neo-github-action-run");
+  mkdirSync(runDir, { recursive: true });
 
   const prompt = buildPrompt(ctx, mode);
   const entry = resolve(actionPath, "src/index.ts");
@@ -145,17 +149,17 @@ async function main(): Promise<number> {
   let stderrTail = "";
   let spawnCode = 1;
   try {
-    // cwd=configDir → loadConfig 按 process.cwd() 命中 workspace 之外的 settings.json；
-    // -C=workspace → agent 的工作根仍是目标仓库。
-    // 关键：从子进程 env 里删掉 NEO_API_KEY / NEO_BASE_URL —— 密钥只在文件里，
-    // 不在 agent 可见的环境里；agent 的 shell 工具子进程也读不到。
+    // cwd=中性空目录 → agent 的 pwd 不是密钥目录；loadConfig 仍按 packageRoot() 候选
+    // 命中 action 目录里的 settings.json。-C=workspace → agent 工作根仍是目标仓库。
+    // env 剥离密钥与配置路径：agent 的 shell 子进程都看不到。
     const childEnv = { ...process.env };
     delete childEnv["NEO_API_KEY"];
     delete childEnv["NEO_BASE_URL"];
+    delete childEnv["NEO_ACTION_PATH"];
     const proc = Bun.spawn(
       ["bun", "run", entry, "-C", workspace, "-p", prompt, "--output-format", "stream-json", "-y"],
       {
-        cwd: configDir,
+        cwd: runDir,
         stdout: "pipe",
         stderr: "pipe",
         env: childEnv,
