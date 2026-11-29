@@ -26,6 +26,8 @@ export interface TeamMember {
   assignment: string;
   status: MemberStatus;
   spawnedAt: string;
+  /** 队友进程 pid；队长用它判 lost（进程没了但状态没更新）。 */
+  pid?: number;
 }
 
 export type SharedTaskStatus = "open" | "claimed" | "done";
@@ -54,6 +56,17 @@ export function teamsDir(): string {
   const env = process.env["NEO_TEAMS_DIR"];
   if (env) return env;
   return join(homedir(), ".neo", "teams");
+}
+
+/** 队友运行日志目录（/team log 从这里读）。 */
+export function teamLogsDir(): string {
+  return join(teamsDir(), "logs");
+}
+
+/** 队友日志文件路径；name 清洗后才进路径，避免目录穿越/特殊字符。 */
+export function teamLogPath(teamId: string, name: string): string {
+  const safe = name.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64) || "teammate";
+  return join(teamLogsDir(), `${teamId}-${safe}.log`);
 }
 
 function teamPath(id: string): string {
@@ -141,6 +154,7 @@ export interface AddMemberInput {
   name: string;
   role?: string;
   assignment?: string;
+  pid?: number;
 }
 
 export function addMember(id: string, input: AddMemberInput): TeamFile {
@@ -152,6 +166,7 @@ export function addMember(id: string, input: AddMemberInput): TeamFile {
       existing.name = input.name;
       existing.role = input.role ?? existing.role;
       existing.assignment = input.assignment ?? existing.assignment;
+      existing.pid = input.pid ?? existing.pid;
       existing.status = "starting";
       return;
     }
@@ -162,6 +177,7 @@ export function addMember(id: string, input: AddMemberInput): TeamFile {
       assignment: input.assignment ?? "",
       status: "starting",
       spawnedAt: stamp(),
+      pid: input.pid,
     });
   });
 }
@@ -171,6 +187,30 @@ export function setMemberStatus(id: string, session: string, status: MemberStatu
     const m = t.members.find((x) => x.session === session);
     if (m) m.status = status;
   });
+}
+
+/**
+ * 把「进程已死但状态没更新」的成员标为 lost（复审项 2）。
+ * isAlive(pid) 由调用方注入（生产用 process.kill(pid,0)）；done 是终态不回滚；
+ * starting/working/idle 且 pid 已知、进程已不存在 → lost。返回本次变 lost 的 session。
+ */
+export function reconcileLostMembers(
+  id: string,
+  isAlive: (pid: number) => boolean,
+): string[] {
+  if (!loadTeam(id)) return [];
+  const lost: string[] = [];
+  updateTeam(id, (t) => {
+    for (const m of t.members) {
+      if (m.status === "done" || m.status === "lost") continue;
+      if (typeof m.pid !== "number" || m.pid <= 0) continue;
+      if (!isAlive(m.pid)) {
+        m.status = "lost";
+        lost.push(m.session);
+      }
+    }
+  });
+  return lost;
 }
 
 export function addTask(id: string, title: string): SharedTask {
@@ -205,12 +245,20 @@ export function completeTask(id: string, taskIdValue: string): SharedTask | null
   return found;
 }
 
+const STATUS_LABEL: Record<MemberStatus, string> = {
+  starting: "启动中",
+  working: "工作中",
+  idle: "空闲",
+  done: "已完成",
+  lost: "已失联",
+};
+
 /** 人类可读的队伍快照（/team 命令与 team_status 工具共用口径）。 */
 export function formatTeam(team: TeamFile): string {
   const lines = [`队伍 ${team.id}（队长 ${team.leadSession}）`, "成员："];
   if (team.members.length === 0) lines.push("  （无）");
   for (const m of team.members) {
-    lines.push(`  - @${m.name} [${m.status}] ${m.role} · ${m.session}`);
+    lines.push(`  - @${m.name} [${STATUS_LABEL[m.status] ?? m.status}] ${m.role} · ${m.session}`);
     if (m.assignment) lines.push(`    任务：${m.assignment.replace(/\s+/g, " ").slice(0, 160)}`);
   }
   lines.push("共享任务：");
@@ -223,5 +271,21 @@ export function formatTeam(team: TeamFile): string {
 
 /** 找某个 session 所在的队伍（队友自己查状态用；找不到返回 null）。 */
 export function findTeamBySession(session: string): TeamFile | null {
-  return listTeams().find((t) => t.members.some((m) => m.session === session)) ?? null;
+  const teams = listTeams();
+  // 复审项 1：队长通常不是成员，必须也按 leadSession 匹配，否则 /team 永远落到 default。
+  return (
+    teams.find((t) => t.members.some((m) => m.session === session)) ??
+    teams.find((t) => t.leadSession === session) ??
+    null
+  );
+}
+
+/** 按名字或 session id 解析队友成员（/team log 用）。 */
+export function findMember(team: TeamFile, target: string): TeamMember | undefined {
+  const t = target.trim().replace(/^@/, "");
+  return (
+    team.members.find((m) => m.session === t) ??
+    team.members.find((m) => m.name === t) ??
+    team.members.find((m) => m.session.includes(t))
+  );
 }

@@ -154,7 +154,8 @@ ${c.bold("交互命令")}
                    /cd 成功换主根会清空本会话额外根；只活在本会话（启动参数、斜杠命令、会话记录）
   /env [refresh]   环境快照（平台/shell/资源/工具链）；refresh 重采并写 wiki 页
   /peers [name]    跨会话状态：列出存活会话 / 查单个
-  /team [队伍id]   Agent Teams：列出队友与共享任务；/team send <队友> <正文> 直接给队友发消息
+  /team [队伍id]   Agent Teams：列出队友与状态/共享任务；/team send <队友> <正文> 直接给队友发消息
+                   /team log <队友> 查看该队友 transcript（会话对话/日志），不经过队长转发
                    需 experimental.agent_teams 或 NEO_EXPERIMENTAL_AGENT_TEAMS=1 打开（默认关闭）
   /inbox           查看 held 消息；/inbox release <id> 放行一条
   /channel         会话通道（#109）：list · pair telegram · start|stop telegram · allow|deny telegram <id> · relay on|off（密钥只存 ~/.neo/channels.json）

@@ -24,7 +24,8 @@ import { HOOK_EVENTS, describeHook } from "../hooks/index.ts";
 import { renderMarkdown } from "../ui/render.ts";
 import { makeListPeersTool } from "../tools/mailbox.ts";
 import { agentTeamsEnabled } from "../team/flag.ts";
-import { findTeamBySession, formatTeam, loadTeam } from "../team/store.ts";
+import { findTeamBySession, formatTeam, loadTeam, reconcileLostMembers } from "../team/store.ts";
+import { openTeammateTranscript } from "../team/transcript.ts";
 import { mainToolNames, toolNames } from "../tools/index.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
 import { formatTodos } from "../tools/todo.ts";
@@ -361,8 +362,13 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       }
       const [subRaw, ...subRest] = arg.split(/\s+/).filter(Boolean);
       const sub = (subRaw ?? "").toLowerCase();
+      const teamIdArg = sub === "send" || sub === "log" || sub === "transcript"
+        ? subRest.find((x) => x.includes("="))?.split("=")[1] ?? ""
+        : arg.trim();
+      const effectiveTeamId = teamIdArg || findTeamBySession(meta.id)?.id || "default";
+
       if (sub === "send") {
-        const [target, ...rest] = subRest;
+        const [target, ...rest] = subRest.filter((x) => !x.startsWith("team_id="));
         const body = rest.join(" ").trim();
         if (!target || !body) {
           ui.warn("用法：/team send <队友名|session-id> <正文>");
@@ -376,13 +382,36 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
         }
         return true;
       }
-      const teamId = arg.trim() || findTeamBySession(meta.id)?.id || "default";
-      const team = loadTeam(teamId);
-      if (!team) {
-        ui.info(`队伍 ${teamId} 还不存在。让模型用 team_spawn 拉起队友，或先建队。`);
+      if (sub === "log" || sub === "transcript") {
+        const team = loadTeam(effectiveTeamId);
+        if (!team) {
+          ui.warn(`队伍 ${effectiveTeamId} 不存在`);
+          return true;
+        }
+        const target = subRest.filter((x) => !x.startsWith("team_id=")).join(" ").trim();
+        if (!target) {
+          ui.warn(`用法：/team ${sub} <队友名|session-id>（可用 /team 看成员）`);
+          return true;
+        }
+        const r = openTeammateTranscript(team, target);
+        ui.line(r.header || r.body);
+        if (r.header) ui.line(r.body);
         return true;
       }
-      ui.line(formatTeam(team));
+      const team = loadTeam(effectiveTeamId);
+      if (!team) {
+        ui.info(`队伍 ${effectiveTeamId} 还不存在。让模型用 team_spawn 拉起队友，或先建队。`);
+        return true;
+      }
+      // 复审项 2：显示前刷新 lost 状态（进程已死但没走到退出钩子的成员）。
+      try {
+        reconcileLostMembers(team.id, (pid) => {
+          try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; }
+        });
+      } catch {
+        // 刷新失败不阻塞查看
+      }
+      ui.line(formatTeam(loadTeam(team.id) ?? team));
       return true;
     }
 

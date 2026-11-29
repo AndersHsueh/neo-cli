@@ -3,16 +3,17 @@
  * 队友对话本身复用 mailbox（见 mailbox.test.ts 系列），这里只测新增的 team 层。
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
   addMember, addTask, claimTask, completeTask, createTeam, findTeamBySession,
-  loadTeam, setMemberStatus,
+  loadTeam, setMemberStatus, reconcileLostMembers, teamLogPath,
 } from "../src/team/store.ts";
 import { makeTeamTools } from "../src/team/tools.ts";
 import { agentTeamsEnabled } from "../src/team/flag.ts";
+import { openTeammateTranscript, formatTeammateTranscript } from "../src/team/transcript.ts";
 import type { Config } from "../src/config/types.ts";
 
 let dir: string;
@@ -97,6 +98,89 @@ describe("T3 模型工具", () => {
     createTeam("default", "lead");
     expect(() => taskTool.execute({ action: "claim" }, {} as never)).toThrow();
     expect(() => taskTool.execute({ action: "bogus" }, {} as never)).toThrow();
+  });
+});
+
+describe("T5 复审项 1：队长按 leadSession 找到非 default 队伍", () => {
+  test("createTeam(alpha, lead)+addMember 后，按 lead 查是 alpha，不是 null/default", () => {
+    createTeam("gamma", "some-other-lead");
+    createTeam("alpha", "lead-xyz");
+    addMember("alpha", { session: "worker-1", name: "Ada" });
+    // 队长本人不是成员，必须靠 leadSession 命中
+    expect(findTeamBySession("lead-xyz")?.id).toBe("alpha");
+    // 成员照旧能查到
+    expect(findTeamBySession("worker-1")?.id).toBe("alpha");
+    expect(findTeamBySession("totally-unknown")).toBeNull();
+    // resolveTeam 走同一个函数：team_status 的 sessionId=队长也能定位 alpha
+    const tools = makeTeamTools({ cfg: {} as Config, sessionId: "lead-xyz", cwd: "/tmp" });
+    const status = tools.find((t) => t.spec.function.name === "team_status")!;
+    expect((status.execute({}, {} as never) as string)).toContain("队伍 alpha");
+  });
+});
+
+describe("T6 复审项 2：成员状态 working/lost 真实反映", () => {
+  test("setMemberStatus 写 working 后可见；进程已死的 starting/working/idle 标 lost，done 不回滚", () => {
+    createTeam("t", "lead");
+    addMember("t", { session: "s1", name: "Ada", pid: 111 });
+    addMember("t", { session: "s2", name: "Bob", pid: 222 });
+    addMember("t", { session: "s3", name: "Cid", pid: 333 });
+    setMemberStatus("t", "s1", "working");
+    setMemberStatus("t", "s3", "done");
+    expect(loadTeam("t")!.members.find((m) => m.session === "s1")!.status).toBe("working");
+
+    // 只有 pid 111、222 死；333 已 done 不该被翻成 lost
+    const lost = reconcileLostMembers("t", (pid) => pid !== 111 && pid !== 222);
+    expect(new Set(lost)).toEqual(new Set(["s1", "s2"]));
+    const t = loadTeam("t")!;
+    expect(t.members.find((m) => m.session === "s1")!.status).toBe("lost");
+    expect(t.members.find((m) => m.session === "s3")!.status).toBe("done");
+    // formatTeam 显示中文状态标签（用户可见）
+    expect(formatTeamText(t)).toContain("已失联");
+  });
+});
+
+// 局部引入 formatTeam，避免改动顶部 import 列表造成重复
+import { formatTeam as formatTeamText } from "../src/team/store.ts";
+
+describe("T7 复审项 3：打开队友 transcript / 日志", () => {
+  test("有 session transcript 时读出对话内容；读不到回退日志；未知队友给可读提示", () => {
+    createTeam("t", "lead");
+    addMember("t", { session: "worker", name: "Ada" });
+    mkdirSync(teamLogPath("t", "Ada").replace(/\/[^/]+$/, ""), { recursive: true });
+    writeFileSync(teamLogPath("t", "Ada"), "line-from-log\n");
+
+    // 无 transcript → 回退日志
+    const fromLog = openTeammateTranscript(loadTeam("t")!, "Ada");
+    expect(fromLog.ok).toBe(true);
+    expect(fromLog.source).toBe("log");
+    expect(fromLog.body).toContain("line-from-log");
+
+    // 按名字解析（不是只认 session id）
+    expect(openTeammateTranscript(loadTeam("t")!, "@Ada").ok).toBe(true);
+    // 未知队友
+    expect(openTeammateTranscript(loadTeam("t")!, "nobody").ok).toBe(false);
+
+    // 纯函数：把消息渲染成可读 transcript（assistant 文本可见，工具折叠计数）
+    const rendered = formatTeammateTranscript({
+      version: 1,
+      meta: {} as never,
+      messages: [
+        { role: "user", content: "做 X" },
+        { role: "assistant", content: "好的，我在做" },
+        { role: "tool", content: "res", tool_call_id: "1" },
+      ] as never,
+    });
+    expect(rendered).toContain("做 X");
+    expect(rendered).toContain("好的，我在做");
+    expect(rendered).toContain("1 条工具消息");
+  });
+
+  test("team_transcript 工具列出队友并读取（target 必填时给名字清单）", () => {
+    createTeam("t", "lead");
+    addMember("t", { session: "worker", name: "Ada" });
+    const tools = makeTeamTools({ cfg: {} as Config, sessionId: "lead", cwd: "/tmp" });
+    const tt = tools.find((x) => x.spec.function.name === "team_transcript")!;
+    expect((tt.execute({}, {} as never) as string)).toContain("@Ada");
   });
 });
 
