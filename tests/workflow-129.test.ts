@@ -919,6 +919,7 @@ function footerSnap(status: WorkflowSnapshot["status"], id: string): WorkflowSna
     origin: "t",
     currentStage: "audit",
     stages: [],
+    agents: [],
     inFlight: status === "running" ? 1 : 0,
     waiting: status === "paused" ? 1 : 0,
     waitingApproval: 0,

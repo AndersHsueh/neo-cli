@@ -42,12 +42,23 @@ export interface StageSnapshot {
   usage: WorkflowUsage;
 }
 
+/** queued = 在等在飞名额；waiting_approval = 已进入审批队列（同一时间只有一张确认卡）。 */
+export type WorkflowAgentStatus = "queued" | "running" | "waiting_approval" | "done" | "error" | "cancelled";
+
+export interface WorkflowAgentSnapshot {
+  id: string;
+  status: WorkflowAgentStatus;
+  stage: string;
+  agent?: string;
+}
+
 export interface WorkflowSnapshot {
   id: string;
   status: "running" | "paused" | "done" | "error" | "cancelled";
   origin: string;
   currentStage: string;
   stages: StageSnapshot[];
+  agents: WorkflowAgentSnapshot[];
   inFlight: number;
   waiting: number;
   waitingApproval: number;
