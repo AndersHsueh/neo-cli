@@ -211,9 +211,11 @@ export async function tryRunSavedWorkflow(line: string, ctx: CommandContext): Pr
       ctx.ui.warn("plan 模式不允许运行工作流脚本。");
       return true;
     }
-    const ok = await ctx.ui.confirm(
-      `run_workflow — 是否允许运行已保存的工作流 /${name}（直接执行保存的源码，不经模型重写；不是 run_js）`,
-    );
+    const question = `run_workflow — 是否允许运行已保存的工作流 /${name}（直接执行保存的源码，不经模型重写；不是 run_js）`;
+    const rtForAsk = activeWorkflowRuntime();
+    const ok = rtForAsk
+      ? await rtForAsk.confirmShared(question)
+      : await ctx.ui.confirm(question);
     if (!ok) {
       ctx.ui.info("已拒绝。");
       return true;

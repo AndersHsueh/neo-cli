@@ -89,6 +89,8 @@ export function workflowRunningCount(): number {
 }
 
 export class WorkflowRuntime {
+  /** 打开成功的确认行只打一次。规划态先不打，离开规划后再打。 */
+  enableAnnounced = false;
   private seq = 0;
   private readonly runs: RunRecord[] = [];
   private readonly injections: string[] = [];
@@ -161,17 +163,33 @@ export class WorkflowRuntime {
     return { ok: true, id: run!.id };
   }
 
+  /**
+   * 主会话工具确认、已保存 /name 的确认，与子代理审批共用这一条队列。
+   * 叶子仍是构造时传入的 confirm（真正的 [y/N]），这里不再套一层。
+   */
+  confirmShared(question: string, signal?: AbortSignal): Promise<boolean> {
+    return this.approvals.request("session", question, signal, this.deps.confirm);
+  }
+
   private cancelRun(run: RunRecord): void {
     if (run.status !== "running") return;
     run.status = "cancelled";
     run.finishedAt = this.now();
+    this.haltAgents(run);
+  }
+
+  /** 停脚本、停在飞子代理、丢掉还没弹出的审批、唤醒在飞名额排队。不改调用方已经写好的终态。 */
+  private haltAgents(run: RunRecord): void {
     this.approvals.dropRun(run.id);
-    run.controller.abort();
+    if (!run.controller.signal.aborted) run.controller.abort();
     for (const agent of run.agents) {
-      if (agent.status === "queued") agent.status = "cancelled";
+      if (agent.status === "queued" || agent.status === "running" || agent.status === "waiting_approval") {
+        agent.status = "cancelled";
+      }
       agent.controller?.abort();
     }
     this.releaseWaiters(run.id);
+    this.pump();
   }
 
   private async execute(run: RunRecord): Promise<void> {
@@ -228,11 +246,16 @@ export class WorkflowRuntime {
     });
   }
 
+  /**
+   * 脚本失败不能比 stop 松：先拆掉在飞子代理和还没弹出的审批，再注入一次。
+   * 状态保持 error，不改成 cancelled，也不注入第二次。
+   */
   private fail(run: RunRecord, reason: string): void {
-    if (run.status === "cancelled") return;
+    if (run.status !== "running" || run.injected) return;
     run.status = "error";
     run.error = reason;
     run.finishedAt = this.now();
+    this.haltAgents(run);
     this.inject(run);
   }
 
@@ -348,7 +371,7 @@ export class WorkflowRuntime {
       run.controller.signal.removeEventListener("abort", onRunAbort);
       if (slot.status === "running" || slot.status === "waiting_approval") slot.status = "done";
       slot.finishedAt = this.now();
-      this.pump(run);
+      this.pump();
     }
   }
 
@@ -356,9 +379,16 @@ export class WorkflowRuntime {
     return run.agents.filter((a) => a.status === "running" || a.status === "waiting_approval").length;
   }
 
+  /** 在飞上限是整个运行时共用的 5，不是每个 run 各 5。 */
+  private inFlightTotal(): number {
+    let n = 0;
+    for (const run of this.runs) n += this.inFlight(run);
+    return n;
+  }
+
   private async acquire(run: RunRecord, slot: AgentSlot): Promise<boolean> {
     if (run.status !== "running") return false;
-    if (this.inFlight(run) < WORKFLOW_IN_FLIGHT_CAP) {
+    if (this.inFlightTotal() < WORKFLOW_IN_FLIGHT_CAP) {
       slot.status = "running";
       slot.startedAt = this.now();
       return true;
@@ -376,12 +406,14 @@ export class WorkflowRuntime {
     return true;
   }
 
-  private pump(run: RunRecord): void {
-    if (run.status !== "running") return;
-    while (this.inFlight(run) < WORKFLOW_IN_FLIGHT_CAP) {
-      const i = this.waiters.findIndex((w) => w.runId === run.id);
-      if (i < 0) return;
-      const waiter = this.waiters.splice(i, 1)[0]!;
+  private pump(): void {
+    while (this.inFlightTotal() < WORKFLOW_IN_FLIGHT_CAP && this.waiters.length > 0) {
+      const waiter = this.waiters.shift()!;
+      const run = this.runs.find((r) => r.id === waiter.runId);
+      if (!run || (run.status as RunStatus) !== "running") {
+        waiter.resolve();
+        continue;
+      }
       waiter.slot.status = "running";
       waiter.slot.startedAt = this.now();
       waiter.resolve();

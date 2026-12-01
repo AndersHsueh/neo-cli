@@ -31,6 +31,7 @@ import {
   workflowsExposed,
 } from "../src/workflow/flag.ts";
 import { launchWorkflowAgent } from "../src/workflow/launch.ts";
+import { announceWorkflowIfExposed } from "../src/workflow/session.ts";
 import {
   activeWorkflowRuntime,
   bindWorkflowRuntime,
@@ -482,6 +483,164 @@ describe.serial("issue #129 动态工作流", () => {
     expect(result.report).toContain("子代理报告");
     expect(result.usage).toEqual({ prompt: 11, completion: 7, thinking: 3 });
     expect(main.cumulative.prompt + main.cumulative.completion + main.cumulative.reasoning).toBe(before);
+  });
+
+  test("脚本中途抛错会拆掉在飞、等待审批和排队的子代理，只注入一次失败", async () => {
+    let calls = 0;
+    const rt = runtime({
+      confirm: (_q, signal) => {
+        calls += 1;
+        return new Promise<boolean>((resolve) => {
+          const timer = setTimeout(() => resolve(true), 5000);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            resolve(false);
+          });
+        });
+      },
+      runAgent: async (job) => {
+        const ok = await job.approve("shell", "x", job.signal);
+        if (job.signal.aborted || !ok) return { status: "cancelled", report: "", usage: zeroUsage() };
+        return { status: "done", report: "ran", usage: zeroUsage() };
+      },
+    });
+    const { done } = rt.start({
+      source: `for (let i = 0; i < 6; i++) host.spawn({ prompt: String(i) }); await new Promise((r) => setTimeout(r, 40)); throw new Error("boom");`,
+      origin: "t",
+    });
+    await waitUntil(() => calls >= 1);
+    const prompted = calls;
+    await done;
+    await delay(20);
+    expect(rt.runningCount()).toBe(0);
+    const snap = rt.list()[0]!;
+    expect(snap.status).toBe("error");
+    expect(snap.error).toContain("boom");
+    expect(snap.inFlight).toBe(0);
+    expect(snap.waiting).toBe(0);
+    expect(snap.waitingApproval).toBe(0);
+    expect(calls).toBe(prompted);
+    const injected = rt.takeInjections();
+    expect(injected).toHaveLength(1);
+    expect(injected[0]).toContain('status="error"');
+    expect(injected[0]).toContain("boom");
+    expect(rt.takeInjections()).toEqual([]);
+  });
+
+  test("主会话确认和已保存命令确认与工作流审批共用一条队列，不会互相当成拒绝", async () => {
+    process.env[ENV_KEY] = "1";
+    tempHome();
+    let active = 0;
+    let entered = 0;
+    const leaf = async (_q?: string): Promise<boolean> => {
+      if (active > 0) return false;
+      active += 1;
+      entered += 1;
+      await delay(30);
+      active -= 1;
+      return true;
+    };
+    const rt = runtime({
+      confirm: (q) => leaf(q),
+      runAgent: async (job) => {
+        const ok = await job.approve("shell", "from-wf", job.signal);
+        return { status: "done", report: ok ? "yes" : "no", usage: zeroUsage() };
+      },
+    });
+    const { done } = rt.start({
+      source: `const a = await host.spawn({ prompt: "p" }); return a.report;`,
+      origin: "t",
+    });
+    const mainOk = rt.confirmShared("main-session shell — 写文件");
+    await Promise.all([done, mainOk]);
+    expect(active).toBe(0);
+    expect(entered).toBe(2);
+    expect(await mainOk).toBe(true);
+    expect(rt.list()[0]?.status).toBe("done");
+    expect(rt.takeInjections().join("\n")).toContain("yes");
+    expect(rt.runningCount()).toBe(0);
+
+    mkdirSync(workflowsDir(), { recursive: true });
+    writeFileSync(
+      join(workflowsDir(), "again.json"),
+      JSON.stringify({ apiVersion: 1, name: "again", source: "return \"AGAIN\";", savedAt: "" }),
+    );
+    entered = 0;
+    const ui = fakeUi();
+    ui.confirm = (q) => leaf(q);
+    const { done: wf2 } = rt.start({
+      source: `const a = await host.spawn({ prompt: "q" }); return a.report;`,
+      origin: "t",
+    });
+    const saved = dispatchCommand("/again", commandCtx(cfg(), ui, "ask"));
+    await Promise.all([wf2, saved]);
+    expect(entered).toBe(2);
+    expect(linesOf(ui)).toContain("已启动");
+    expect(rt.list().some((r) => r.status === "error")).toBe(false);
+  });
+
+  test("两个 run 共用在飞上限 5", async () => {
+    let started = 0;
+    const rt = runtime({
+      runAgent: async (job) => {
+        started += 1;
+        await new Promise<void>((resolve) => {
+          if (job.signal.aborted) resolve();
+          else job.signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+        return { status: "cancelled", report: "", usage: zeroUsage() };
+      },
+    });
+    const a = rt.start({
+      source: `for (let i = 0; i < 4; i++) host.spawn({ prompt: "a" + i }); await new Promise(() => {});`,
+      origin: "a",
+    });
+    const b = rt.start({
+      source: `for (let i = 0; i < 4; i++) host.spawn({ prompt: "b" + i }); await new Promise(() => {});`,
+      origin: "b",
+    });
+    await waitUntil(() => started === 5);
+    await delay(30);
+    expect(started).toBe(5);
+    const snaps = rt.list();
+    const waiting = snaps.reduce((n, s) => n + s.waiting, 0);
+    const inFlight = snaps.reduce((n, s) => n + s.inFlight, 0);
+    expect(inFlight).toBe(5);
+    expect(waiting).toBe(3);
+    rt.stop(a.id);
+    rt.stop(b.id);
+    await Promise.all([a.done, b.done]);
+  });
+
+  test("同名保存拒绝覆盖", () => {
+    tempHome();
+    const first = saveWorkflowFile({ apiVersion: 1, name: "audit2", source: "return 1", savedAt: "t" });
+    expect(first.ok).toBe(true);
+    const second = saveWorkflowFile({ apiVersion: 1, name: "audit2", source: "return 2", savedAt: "t" });
+    expect(second.ok).toBe(false);
+    if (!second.ok) expect(second.error).toContain("已存在");
+    expect(readFileSync(join(workflowsDir(), "audit2.json"), "utf8")).toContain("return 1");
+  });
+
+  test("规划态不打开启确认，离开规划后才打一行", () => {
+    process.env[ENV_KEY] = "1";
+    const rt = runtime();
+    const lines: string[] = [];
+    const ui = { info: (s: string) => lines.push(s) };
+    const agent = {
+      config: cfg(),
+      planning: true,
+      opt: { nonInteractive: false, isSubagent: false },
+    };
+    announceWorkflowIfExposed(agent as never, ui);
+    expect(lines).toEqual([]);
+    expect(rt.enableAnnounced).toBe(false);
+    agent.planning = false;
+    announceWorkflowIfExposed(agent as never, ui);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("工作流已开启");
+    announceWorkflowIfExposed(agent as never, ui);
+    expect(lines).toHaveLength(1);
   });
 });
 

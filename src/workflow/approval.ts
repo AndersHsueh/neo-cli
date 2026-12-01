@@ -1,9 +1,11 @@
 /**
- * 工作流子代理的审批串行队列（issue #129）。
+ * 审批串行队列（issue #129）。
  *
  * Composer.ask 在已有 askState 时直接返回空串，Console.confirm 把空串当拒绝。
- * 这里保证同一时间只调用一次 confirm；还没轮到的不调用 confirm。
- * stop 之后尚未弹出的项直接返回 false，不再弹 [y/N]。
+ * 工作流子代理、主会话工具确认、已保存命令的确认都进这一条队列，
+ * 同一时间只调用一次 confirm。还没轮到的不调用 confirm。
+ * stop / 脚本失败之后，该 run 尚未弹出的项直接返回 false，不再弹 [y/N]。
+ * 一次 No 只结束这一次 request，不表示整次 run 停止。
  */
 
 type Confirm = (question: string, signal?: AbortSignal) => Promise<boolean>;

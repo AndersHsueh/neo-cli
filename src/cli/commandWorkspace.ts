@@ -67,6 +67,7 @@ import {
 } from "./cdWorkdir.ts";
 import { blockWorkflowExit } from "../workflow/command.ts";
 import { workflowRunningCount } from "../workflow/runtime.ts";
+import { announceWorkflowIfExposed } from "../workflow/session.ts";
 
 import type { CommandContext } from "./commandContext.ts";
 import { SAFE_MODE_NOTICE } from "./safeMode.ts";
@@ -574,6 +575,7 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         }
         const done = agent.approvePlan();
         const base = done?.baseMode ?? agent.mode;
+        announceWorkflowIfExposed(agent, ui);
         ui.success(`方案已确认，开始实施（权限模式 → ${base}，写盘/执行已恢复）。`);
         ui.info("已确认的方案已钉进上下文，模型按它动手。");
         return true;
@@ -602,6 +604,7 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         }
         const base = snap?.baseMode ?? agent.mode;
         agent.cancelPlan();
+        announceWorkflowIfExposed(agent, ui);
         ui.success(`已退出规划态（权限模式 → ${base}），未确认的方案不生效。`);
         return true;
       }
