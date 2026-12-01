@@ -32,7 +32,7 @@ import { findSettingsPath, packageRoot } from "./config/settingsPath.ts";
 import { resolveOutputStyleConfig } from "./outputStyle/resolve.ts";
 import { mergePluginsIntoConfig } from "./pluginMerge.ts";
 import { resolveVoiceConfig } from "./voice/config.ts";
-
+import { resolveExperimental } from "./config/experimental.ts";
 import {
   API_TYPE_PREFERENCE,
   ConfigError,
@@ -721,7 +721,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     modelFallback: resolveModelFallback(raw["model_fallback"], providers),
     voice: resolveVoiceConfig(raw["voice"]).config, voiceWarnings: resolveVoiceConfig(raw["voice"]).warnings,
     mailbox: resolveMailboxSettings(raw),
-    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: { codeMode: (raw["experimental"] as Raw | undefined)?.["code_mode"] === true, agentTeams: (raw["experimental"] as Raw | undefined)?.["agent_teams"] === true },
+    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: resolveExperimental(raw["experimental"]),
     ...resolveOutputStyleConfig(raw, { cwd: here }),
     ...overrides,
   };

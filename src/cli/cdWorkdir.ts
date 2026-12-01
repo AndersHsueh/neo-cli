@@ -72,6 +72,8 @@ export function cwdSwitchBusyReason(opts: {
   turnActive?: boolean;
   wikiRunning?: boolean;
   backgroundTasks?: Array<{ status: string; kind?: string }>;
+  /** 运行中的工作流个数。0 / 缺省 = 不拦（开关关掉且没有在跑的 run 时与原来一致）。 */
+  workflowRunning?: number;
 }): string | null {
   if (opts.turnActive) return "本轮 turn / 工具循环正在进行，不能切换工作目录（等这一轮结束再 /cd）";
   if (opts.wikiRunning) return "后台 wiki worker 正在运行，不能切换工作目录（等它结束再 /cd）";
@@ -83,6 +85,10 @@ export function cwdSwitchBusyReason(opts: {
     if (tasks > 0) parts.push(`后台子代理任务 ${tasks} 个`);
     if (wiki > 0) parts.push(`wiki 任务 ${wiki} 个`);
     return `${parts.join("、")}正在运行，不能切换工作目录（/tasks 查看进度，或等它们结束）`;
+  }
+  const workflows = opts.workflowRunning ?? 0;
+  if (workflows > 0) {
+    return `工作流 ${workflows} 个正在运行，不能切换工作目录（/workflows 查看，/workflows stop 停止）`;
   }
   return null;
 }

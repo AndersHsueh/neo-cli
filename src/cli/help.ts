@@ -190,7 +190,7 @@ ${c.bold("交互命令")}
                    /btw 是临时旁问；/rewind 回滚当前历史/代码；--resume 接回同一 id；/fork 留住原快照再另走一条
                    当前 turn、/ps、/tasks、wiki worker、/loop、/drive 忙碌时先结束再分叉
   /last [n]        回看最近 n 次工具调用（默认 1；紧凑模式的信息找回入口）
-  /undo [n]        撤销最近 n 次 write/edit（默认 1；仅工具写，不含 shell）
+  /undo [n]        撤销最近 n 次 write/edit（默认 1；仅工具写，不含 shell）。工作流里多个代理的写混在同一条检查点序列里，/undo 不会按代理拆开。
   /rewind [n|last] 按轮次回滚（默认 both = 代码+对话；可 code / conversation；--resume 后仍可用）
   /drive           目标驱动自动续跑：/drive [检查命令] [--judge "<标准>"] -- <提示> · stop
   /checkpoints [n] 列出最近的写文件检查点（默认 10）
@@ -198,6 +198,9 @@ ${c.bold("交互命令")}
   /automation       持久化本地定时任务（会话关闭后仍执行）：/automation add <名称> --every 2h|cron "0 9 * * 1-5" [--cwd <目录>] -- <提示> · pause/resume/rm <id> · runs [id] · daemon start|stop|status
   /loop [re]       定时/自节奏循环提示：/loop 2m <提示> · /loop self <提示> · /loop stop
   /tasks           后台子代理任务（列表 / cancel [id|all]）
+  /workflows       动态工作流（默认关）：/workflows 列表与按阶段进度 · stop [id] 停止整个运行 · save <id> <name> 保存成功的脚本
+                   保存位置是用户级 ~/.neo/workflows/（无参，再跑直接执行源码，不经模型重写）。关掉开关不删文件。
+                   需用户级 experimental.workflows=true 或 NEO_EXPERIMENTAL_WORKFLOWS=1（=0 强制关；工作区 settings 写 true 不算）
   /ps              后台长驻 shell（列表 / kill [id|all]）；模型用 shell background:true 启动
   /monitor         事件驱动监视：/monitor [--for <时长>] <命令> 启动 · /monitor 列表 · /monitor stop <id|all>
   /voice [on|off|start|stop|cancel|status]  语音听写（仅交互 TTY，默认关；转写后端可配，不绑账号）

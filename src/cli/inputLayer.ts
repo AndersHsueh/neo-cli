@@ -28,6 +28,12 @@ import { appendContinuation, continuationPrompt, emptyContinuation, finishContin
 import { todosSummary } from "../tools/todo.ts";
 import { mainToolNames, toolNames } from "../tools/index.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
+import { workflowsExposed } from "../workflow/flag.ts";
+import { workflowMenuEntries } from "../workflow/command.ts";
+import { activeWorkflowRuntime, workflowRunningCount } from "../workflow/runtime.ts";
+import { formatStatusText } from "../workflow/view.ts";
+import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
+import { truncateAnsi } from "../tui/ansi.ts";
 import { describeShell, getShell } from "../shell.ts";
 import { bootLines } from "../bootDiagnostics.ts";
 import type { AppSession } from "./sessionStart.ts";
@@ -68,14 +74,19 @@ interface TabCycle {
  */
 function visibleToolCountForBanner(agent: AppSession["agent"], cfg: AppSession["cfg"]): number {
   const baseNames = agent.planning ? toolNames(cfg) : mainToolNames(cfg);
-  const codeModeOn = codeModeExposed(cfg, {
+  const expose = {
     nonInteractive: agent.opt.nonInteractive === true,
     isSubagent: agent.opt.isSubagent === true,
     planning: agent.planning,
-  });
-  const names = codeModeOn
+  };
+  const codeModeOn = codeModeExposed(cfg, expose);
+  const workflowsOn = workflowsExposed(cfg, expose);
+  let names = codeModeOn
     ? (baseNames.includes(CODE_MODE_TOOL_NAME) ? baseNames : [...baseNames, CODE_MODE_TOOL_NAME])
     : baseNames.filter((n) => n !== CODE_MODE_TOOL_NAME);
+  names = workflowsOn
+    ? (names.includes(WORKFLOW_TOOL_NAME) ? names : [...names, WORKFLOW_TOOL_NAME])
+    : names.filter((n) => n !== WORKFLOW_TOOL_NAME);
   const inCtx = new Set(agent.toolSpecsFor().map((s) => s.function.name));
   return names.filter((n) => !n.startsWith("mcp__") || inCtx.has(n)).length;
 }
@@ -169,12 +180,16 @@ export async function runInteractive(s: AppSession): Promise<number> {
       }),
       getCustomStatusRows: (width) => {
         s.statusLine?.setSize(width, process.stdout.rows ?? 24);
-        return s.statusLine?.visibleRows(width) ?? [];
+        const rows = s.statusLine?.visibleRows(width) ?? [];
+        const text = formatStatusText(activeWorkflowRuntime()?.list() ?? []);
+        if (!text) return rows;
+        return [...rows, truncateAnsi(c.dim(text), width)];
       },
       commands: COMMANDS,
       extraCommands: () => [
         ...mcpPromptMenuEntries(s.mcpManager.connectedPrompts()),
         ...mcpSkillMenuEntries(s.mcpManager.connectedSkills()),
+        ...workflowMenuEntries(cfg, agent.planning),
       ],
       files: () => repl.fileIndex.list(),
       cwd: () => cfg.cwd,
@@ -218,6 +233,10 @@ export async function runInteractive(s: AppSession): Promise<number> {
         // 有在跑的就把出口指出来，别让人以为 ESC 也把后台一起停了。
         const running = s.backgroundTasks?.runningCount ?? 0;
         if (running > 0) ui.line(c.dim(`· ${running} 个后台子代理仍在运行（/tasks cancel 可取消）`));
+        const workflows = workflowRunningCount();
+        if (workflows > 0) {
+          ui.line(c.dim(`· ${workflows} 个工作流仍在运行（/workflows stop 可停止；Esc 不会停止工作流）`));
+        }
         // #66：注入过转向则换成「不回滚」文案；否则 undefined，输入框沿用「已请求取消本轮」。
         return repl.steer.cancelNotice();
       },
@@ -555,6 +574,7 @@ export async function runInteractive(s: AppSession): Promise<number> {
           ...COMMANDS,
           ...(cfg.safeMode ? [] : mcpPromptMenuEntries(s.mcpManager.connectedPrompts())),
           ...(cfg.safeMode ? [] : mcpSkillMenuEntries(s.mcpManager.connectedSkills())),
+          ...workflowMenuEntries(cfg, agent.planning),
         ],
         cursor,
         mcp: {

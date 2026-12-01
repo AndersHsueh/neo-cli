@@ -278,6 +278,11 @@ export interface SubagentRunOptions {
   isolationWorktree?: { name: string; path: string };
   /** #85：新派出建树成功后回写到任务记录（干净结束删树后仍保留名字与路径）。 */
   onIsolationWorktree?: (wt: { name: string; path: string }) => void;
+  /**
+   * 子代理累计用量。只回报给调用方（工作流自己记账），不写入主代理，因此不进 /cost。
+   * 不传 = 旧行为。
+   */
+  onUsage?: (usage: { prompt: number; completion: number; thinking: number }) => void;
 }
 
 /** 按父代理实例计数的前台 task_id（`sg-N`）。只在真正打出 Start 时递增。 */
@@ -470,7 +475,8 @@ export async function runSubagent(
   let isolationText = "";
   if (isolatedNew) {
     if (!taskId) taskId = effectiveOpts.emitSubagentHooks !== false ? allocateForegroundTaskId(main) : `sg-tmp-${Math.random().toString(36).slice(2, 8)}`;
-    const made = createSubagentWorktree(cfg.cwd, taskId.replace(/^sg-tmp-/, "sg-"));
+    // jobId 可以是 wf-N/a-M。钩子与 transcript 仍用原 id；目录名不能含斜杠。
+    const made = createSubagentWorktree(cfg.cwd, taskId.replace(/^sg-tmp-/, "sg-").replaceAll("/", "-"));
     if (!made.ok) throw new ToolError(`isolation: worktree 建树失败，未派出：${made.error}`);
     isoTree = made;
     subCfg.discoveryCwd = cfg.discoveryCwd ?? cfg.cwd;
@@ -647,6 +653,13 @@ export async function runSubagent(
       resume?.onMessages?.(sub.messages);
     } catch {
       /* 落盘是增强项 */
+    }
+    // 工作流自己累计用量。不调用主代理 recordUsage，所以不进 /cost。
+    try {
+      const cum = sub.cumulative;
+      effectiveOpts.onUsage?.({ prompt: cum.prompt, completion: cum.completion, thinking: cum.reasoning });
+    } catch {
+      /* 用量回报失败不掩盖任务结果 */
     }
   }
 }

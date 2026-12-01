@@ -5,6 +5,7 @@ import type { CommandContext } from "./commandContext.ts";
 import { chooseSessionName } from "../sessionName.ts";
 import { mailboxRoot } from "../mailbox/types.ts";
 import { cwdSwitchBusyReason } from "./cdWorkdir.ts";
+import { workflowRunningCount } from "../workflow/runtime.ts";
 import { composeSessionProjectMemory, settleSessionAdditionalDirs } from "./additionalDirs.ts";
 import { canonicalize } from "../worktree.ts";
 import { forkWorktreeBinding } from "./sessionWorktree.ts";
@@ -16,9 +17,16 @@ export function forkBusyReason(opts: {
   shells?: Array<{ status: string }>;
   loopRunning?: boolean;
   driveRunning?: boolean;
+  workflowRunning?: number;
 }): string | null {
   const busy = cwdSwitchBusyReason(opts);
-  if (busy) return `${busy}；请先结束或查看 /tasks。`;
+  if (busy) {
+    const tasksRunning = (opts.backgroundTasks ?? []).some((t) => t.status === "running");
+    const onlyWorkflow =
+      (opts.workflowRunning ?? 0) > 0 && !tasksRunning && !opts.turnActive && !opts.wikiRunning;
+    if (onlyWorkflow) return busy;
+    return `${busy}；请先结束或查看 /tasks。`;
+  }
   if (opts.shells?.some(s => s.status === "running")) return "后台 shell 正在运行，请先结束或查看 /ps。";
   if (opts.loopRunning) return "/loop 仍在调度，请先 /loop stop。";
   if (opts.driveRunning) return "/drive 仍在调度，请先 /drive stop。";
@@ -61,6 +69,7 @@ export async function handleFork(arg: string, ctx: CommandContext): Promise<void
     wikiRunning: ctx.wikiMaintainer?.running,
     backgroundTasks: ctx.tasks?.list(), shells: ctx.shells?.list(),
     loopRunning: ctx.loopRunning?.(), driveRunning: ctx.driveRunning?.(),
+    workflowRunning: workflowRunningCount(),
   });
   if (busy) { ui.warn(`无法分叉：${busy}`); return; }
   ctx.prepareFork?.();

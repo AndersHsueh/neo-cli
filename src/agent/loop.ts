@@ -25,6 +25,8 @@ import {
 import { ToolError } from "../tools/types.ts";
 import { clearFileFreshness } from "../tools/fileFreshness.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
+import { workflowsExposed } from "../workflow/flag.ts";
+import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { formatModelLine } from "../prompt/modelLine.ts";
 import { isRecallMessage } from "../memory/port.ts";
 import { applyCompaction, planCompaction, type CompactionPlan } from "./compact.ts";
@@ -515,13 +517,19 @@ export class Agent {
     // 实验性 Code Mode（issue #71）：默认关闭，且只开交互 TUI。
     // -p / ACP（都设 nonInteractive）、规划态、子代理、wiki worker 一律不暴露。
     // 关闭时这里只是多一次纯函数判定，清单与今日逐项相同。
-    const codeMode = codeModeExposed(this.opt.cfg, {
+    const expose = {
       nonInteractive: this.opt.nonInteractive === true,
       isSubagent: this.opt.isSubagent === true,
       planning: this.planning,
-    });
+    };
+    const codeMode = codeModeExposed(this.opt.cfg, expose);
+    const workflows = workflowsExposed(this.opt.cfg, expose);
     const gate = (specs: ToolSpec[]): ToolSpec[] =>
-      codeMode ? specs : specs.filter((s) => s.function.name !== CODE_MODE_TOOL_NAME);
+      specs.filter((s) => {
+        if (s.function.name === CODE_MODE_TOOL_NAME) return codeMode;
+        if (s.function.name === WORKFLOW_TOOL_NAME) return workflows;
+        return true;
+      });
     // 逐次白名单（issue #53）：最后一道过滤，名单外的工具连 schema 都不给。
     const narrow = (specs: ToolSpec[]): ToolSpec[] => {
       const allow = this.opt.toolAllowlist;

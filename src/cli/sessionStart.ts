@@ -30,6 +30,8 @@ import { makePreviousCwdSlot } from "./cdWorkdir.ts";
 import { discoverAgents } from "../agents.ts";
 import { BackgroundTasks, serializeJobs, restoreJobs } from "../tools/background.ts";
 import { saveSubagentTranscript } from "../tools/transcript.ts";
+import { installSessionWorkflows } from "../workflow/session.ts";
+import { activeWorkflowRuntime } from "../workflow/runtime.ts";
 import { backgroundShells } from "../tools/backgroundShell.ts";
 import { sessionMonitors } from "../monitors.ts";
 import { cleanupEphemeral } from "../cleanup.ts";
@@ -253,7 +255,10 @@ export async function startSession(s: BootstrapSession) {
     pollBackground: () => {
       // issue #45：每次取结果前同步落盘快照（只在变化时写，见 syncBackgroundJobs）。
       syncBackgroundJobs();
-      return s.backgroundTasks?.collectFinished() ?? [];
+      const bg = s.backgroundTasks?.collectFinished() ?? [];
+      // 工作流结束只注入整次 return / 失败原因，不把子代理完成结果送进 collectFinished。
+      const wf = activeWorkflowRuntime()?.takeInjections() ?? [];
+      return [...bg, ...wf];
     },
     pollInbox: mailbox
       ? () => {
@@ -426,6 +431,14 @@ export async function startSession(s: BootstrapSession) {
         },
         job.agent,
       ),
+  });
+
+  // issue #129：工作流运行时。默认关时不接线；打开后脚本走 runSubagent，不进 BackgroundTasks。
+  installSessionWorkflows({
+    agent,
+    interactive: interactiveTTY,
+    ui,
+    saveTranscript: (jobId, msgs) => saveSubagentTranscript(sess.meta.id, jobId, msgs),
   });
 
   // issue #45：后台任务落盘。只存纯数据快照（无 ctx / signal），

@@ -29,6 +29,7 @@ import { useSkill } from "./useSkill.ts";
 import { webFetch } from "./webFetch.ts";
 import { editFile, writeFileTool } from "./writeFile.ts";
 import { runJsTool } from "./codeMode.ts";
+import { runWorkflowTool } from "../workflow/tool.ts";
 
 // 基础类型与注册表在 ./types.ts（叶子模块，解开 task → agent → tools 循环依赖）。
 // 这里 re-export 保持既有导入路径不变。
@@ -64,6 +65,8 @@ export const TOOLS: ToolImpl[] = [
   // 见 agent/loop.ts 的 toolSpecsFor 与 tools/codeMode.ts 的 codeModeExposed。
   // 必须放在规划态控制工具之前：core 测试锁死 submit_plan / exit_plan_mode 在注册表尾部。
   runJsTool,
+  // 实验性动态工作流（issue #129）：默认关闭，暴露条件对齐 Code Mode。
+  runWorkflowTool,
   // 规划态控制工具（issue #14）：注册但只在规划态进入工具清单，
   // 见 agent/plan-mode.ts 的 PLAN_CONTROL_TOOLS 与 Agent.toolSpecsFor()。
   submitPlanTool,
@@ -138,6 +141,8 @@ export const TOOL_NAMES_EXCLUDED_FOR_SUBAGENT: readonly string[] = [
   // 规划态控制工具：子代理不在规划态，调用只会报错。
   "submit_plan",
   "exit_plan_mode",
+  // #129：工作流启动工具对子代理不可见，脚本也不能再启动工作流。
+  "run_workflow",
   // #85：进出托管 worktree 只给主会话；隔离子代理钉在自己的检出上直到结束。
   "enter_worktree",
   "exit_worktree",
@@ -194,7 +199,7 @@ export const PLAN_ONLY_TOOL_NAMES: readonly string[] = ["submit_plan", "exit_pla
  * 注意：**光加进这里不够**，`/tools` 与提示词「可用工具」行要单独处理
  * （mainToolNames 会把它滤掉，见 cli/commandSystem.ts 与 system-prompt.ts）。
  */
-export const CONDITIONAL_TOOL_NAMES: readonly string[] = ["tool_search", "run_js"];
+export const CONDITIONAL_TOOL_NAMES: readonly string[] = ["tool_search", "run_js", "run_workflow"];
 
 /**
  * 工具调用闸门（issue #53；#84 复用）。

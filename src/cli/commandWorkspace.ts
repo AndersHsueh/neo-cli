@@ -65,6 +65,8 @@ import {
   cwdSwitchBusyReason,
   formatCwdForDisplay,
 } from "./cdWorkdir.ts";
+import { blockWorkflowExit } from "../workflow/command.ts";
+import { workflowRunningCount } from "../workflow/runtime.ts";
 
 import type { CommandContext } from "./commandContext.ts";
 import { SAFE_MODE_NOTICE } from "./safeMode.ts";
@@ -314,6 +316,7 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         turnActive,
         wikiRunning: ctx.wikiMaintainer?.running === true,
         backgroundTasks: (ctx.tasks?.list() ?? []).map((t) => ({ status: t.status, ...(t.kind ? { kind: t.kind } : {}) })),
+        workflowRunning: workflowRunningCount(),
       });
       const result = await changeSessionCwd(arg, {
         cfg,
@@ -944,6 +947,7 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
 
     case "exit":
     case "quit":
+      if (blockWorkflowExit(ui)) return true;
       void shutdown();
       return true;
 

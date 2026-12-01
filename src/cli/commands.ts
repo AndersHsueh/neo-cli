@@ -27,11 +27,13 @@ import { handleSessionCommands } from "./commandSession.ts";
 import { handleSystemCommands } from "./commandSystem.ts";
 import { handleWorkspaceCommands } from "./commandWorkspace.ts";
 import { handleAddDirCommand } from "./additionalDirs.ts";
+import { disarmWorkflowExit, tryRunSavedWorkflow } from "../workflow/command.ts";
 
 export async function handleCommand(line: string, ctx: CommandContext): Promise<void> {
   const [cmdRaw, ...rest] = line.slice(1).split(/\s+/);
   const cmd = (cmdRaw ?? "").toLowerCase();
   const arg = rest.join(" ").trim();
+  if (cmd !== "exit" && cmd !== "quit") disarmWorkflowExit();
   switch (cmd) {
     // issue #63：本会话额外工作根（实现在 additionalDirs.ts，命令组文件已接近行数上限）。
     case "add-dir":
@@ -83,6 +85,9 @@ export async function dispatchCommand(line: string, ctx: CommandContext): Promis
     await handler(line, ctx);
     return;
   }
+
+  // 已保存的工作流不在静态命令表里。关着时这里返回 false，名字回到技能/未知路径。
+  if (await tryRunSavedWorkflow(line, ctx)) return;
 
   // 未命中内置命令 → 尝试当作技能名（技能是动态发现的，不登记进补全表）
   if (!isValidSkillName(name)) {

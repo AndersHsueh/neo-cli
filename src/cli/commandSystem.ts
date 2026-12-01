@@ -29,6 +29,9 @@ import { findTeamBySession, formatTeam, loadTeam, reconcileLostMembers } from ".
 import { openTeammateTranscript } from "../team/transcript.ts";
 import { mainToolNames, toolNames } from "../tools/index.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
+import { workflowsExposed } from "../workflow/flag.ts";
+import { handleWorkflowsCommand } from "../workflow/command.ts";
+import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { formatTodos } from "../tools/todo.ts";
 import type { ToolCtx } from "../tools/types.ts";
 import { c } from "../ui/theme.ts";
@@ -56,14 +59,19 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       const baseNames = agent.planning ? toolNames(cfg) : mainToolNames(cfg);
       // issue #71：Code Mode 只在交互 TUI 且实验开关打开时暴露。
       // 不能只靠 CONDITIONAL_TOOL_NAMES —— mainToolNames 会把它滤掉。
-      const codeModeOn = codeModeExposed(cfg, {
+      const expose = {
         nonInteractive: agent.opt.nonInteractive === true,
         isSubagent: agent.opt.isSubagent === true,
         planning: agent.planning,
-      });
-      const names = codeModeOn
+      };
+      const codeModeOn = codeModeExposed(cfg, expose);
+      const workflowsOn = workflowsExposed(cfg, expose);
+      let names = codeModeOn
         ? (baseNames.includes(CODE_MODE_TOOL_NAME) ? baseNames : [...baseNames, CODE_MODE_TOOL_NAME])
         : baseNames.filter((n) => n !== CODE_MODE_TOOL_NAME);
+      names = workflowsOn
+        ? (names.includes(WORKFLOW_TOOL_NAME) ? names : [...names, WORKFLOW_TOOL_NAME])
+        : names.filter((n) => n !== WORKFLOW_TOOL_NAME);
       // issue #68：MCP 延迟加载下，注册表里的 MCP 工具分两种命运 ——
       // 带完整 schema 进请求（已装入 / alwaysLoad），或只出现在系统提示的目录短节里。
       // 混在一行里列出来会让人以为「列了就能调」，所以分两段显示。
@@ -798,6 +806,12 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       ui.blank();
       ui.line(renderMarkdown(r.answer, Number.isFinite(ui.width) ? ui.width : 100));
       ui.blank();
+      return true;
+    }
+
+    // 动态工作流（issue #129）。关着也进这里，用来提示怎么开，而不是报未知命令。
+    case "workflows": {
+      await handleWorkflowsCommand(arg, ctx);
       return true;
     }
 

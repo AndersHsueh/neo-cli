@@ -45,6 +45,7 @@ export const CODE_MODE_ENV = "NEO_EXPERIMENTAL_CODE_MODE";
  */
 export const CODE_MODE_EXCLUDED_TOOLS: readonly string[] = [
   CODE_MODE_TOOL_NAME,
+  "run_workflow",
   "task",
   "compact_ctx",
   "ask_user",

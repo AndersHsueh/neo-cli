@@ -46,6 +46,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "loop", description: "定时/自节奏循环提示（/loop 2m <提示> · self · stop）" },
   { name: "automation", description: "持久化本地定时任务：/automation add --every 2h|cron -- <提示> · pause/resume/rm · runs · daemon" },
   { name: "tasks", description: "后台子代理任务列表 / 取消（/tasks cancel [id]）" },
+  { name: "workflows", description: "动态工作流：列表 · stop [id] · save <id> <name>（实验开关，默认关）" },
   { name: "ps", description: "后台长驻 shell：列表 / 停止（/ps kill [id|all]）" },
   { name: "monitor", description: "事件驱动监视：/monitor [--for <时长>] <命令> · 列表 · stop <id|all>" },
   { name: "watch", description: "编辑器 AI 注释触发：/watch [start|stop|status]（AI! 改码 · AI? 提问）" },
