@@ -14,6 +14,7 @@ import {
   type SpawnResult,
   type StageSnapshot,
   type WorkflowAgentJob,
+  type WorkflowAgentSnapshot,
   type WorkflowSnapshot,
   type WorkflowUsage,
 } from "./types.ts";
@@ -517,12 +518,19 @@ export class WorkflowRuntime {
         usage,
       });
     }
+    const agents: WorkflowAgentSnapshot[] = run.agents.map((agent) => ({
+      id: agent.id,
+      status: agent.status,
+      stage: agent.stage,
+      ...(agent.agent ? { agent: agent.agent } : {}),
+    }));
     return {
       id: run.id,
       status: run.status,
       origin: run.origin,
       currentStage: run.currentStage,
       stages,
+      agents,
       inFlight: this.inFlight(run),
       waiting: run.agents.filter((a) => a.status === "queued").length,
       waitingApproval: run.agents.filter((a) => a.status === "waiting_approval").length,
