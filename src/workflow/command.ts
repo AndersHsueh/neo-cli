@@ -5,11 +5,11 @@
  */
 import type { CommandContext } from "../cli/commandContext.ts";
 import { decidePermission } from "../agent/policy.ts";
-import { COMMANDS } from "../input/commands.ts";
 import { discoverSkills, isValidSkillName } from "../skills.ts";
 import { WORKFLOWS_OFF_HINT, workflowsEnabled, workflowsExposed } from "./flag.ts";
+import { saveNamedWorkflow, workflowSavedCommandNames } from "./protocol.ts";
 import { activeWorkflowRuntime, workflowRunningCount } from "./runtime.ts";
-import { listSavedWorkflowNames, loadWorkflowFile, saveWorkflowFile } from "./store.ts";
+import { loadWorkflowFile } from "./store.ts";
 import { WORKFLOW_API_VERSION, WORKFLOW_TOOL_NAME } from "./types.ts";
 import { formatWorkflowLines } from "./view.ts";
 
@@ -39,8 +39,7 @@ export function blockWorkflowExit(ui: { warn: (message: string) => void }): bool
 }
 
 export function workflowMenuEntries(cfg: CommandContext["cfg"], planning: boolean): { name: string; description: string }[] {
-  if (!workflowsExposed(cfg, { nonInteractive: false, isSubagent: false, planning })) return [];
-  return listSavedWorkflowNames().map((name) => ({
+  return workflowSavedCommandNames(cfg, { nonInteractive: false, isSubagent: false, planning }).map((name) => ({
     name,
     description: "已保存的工作流（直接执行源码，无参）",
   }));
@@ -126,62 +125,20 @@ function saveWorkflow(tokens: string[], ctx: CommandContext): void {
     ctx.ui.warn("当前会话没有工作流运行时。");
     return;
   }
-  const runs = rt.list();
-  let id = "";
-  let name = "";
-  if (tokens.length === 1) {
-    const done = runs.filter((r) => r.status === "done");
-    if (done.length !== 1) {
-      ctx.ui.warn("用法：/workflows save <id> <name>（有多个已完成的运行时必须写 id）");
-      return;
-    }
-    id = done[0]!.id;
-    name = tokens[0] ?? "";
-  } else if (tokens.length >= 2) {
-    id = tokens[0] ?? "";
-    name = tokens[1] ?? "";
-  } else {
-    ctx.ui.warn("用法：/workflows save <id> <name>（无参；只保存已成功的运行）");
-    return;
-  }
-  const run = runs.find((r) => r.id === id);
-  if (!run) {
-    ctx.ui.warn(`没有工作流 ${id}。`);
-    return;
-  }
-  if (run.status !== "done") {
-    ctx.ui.warn(`${id} 的状态是 ${run.status}，只有成功结束的运行可以保存。`);
-    return;
-  }
-  if (!isValidSkillName(name)) {
-    ctx.ui.warn(`名字 ${name} 不合法。要用小写字母、数字和连字符，且以字母或数字开头。`);
-    return;
-  }
-  const taken = nameTaken(name, ctx);
-  if (taken) {
-    ctx.ui.warn(taken);
-    return;
-  }
-  const source = rt.sourceFor(id);
-  if (source === null) {
-    ctx.ui.warn(`${id} 没有可保存的源码。`);
-    return;
-  }
-  const saved = saveWorkflowFile({
-    apiVersion: WORKFLOW_API_VERSION,
-    name,
-    source,
-    savedAt: new Date().toISOString(),
+  const saved = saveNamedWorkflow({
+    tokens,
+    runs: rt.list(),
+    sourceFor: (id) => rt.sourceFor(id),
+    nameTaken: (name) => nameTaken(name, ctx),
   });
   if (!saved.ok) {
     ctx.ui.warn(saved.error);
     return;
   }
-  ctx.ui.success(`已保存工作流 /${name} → ${saved.path}（API v${WORKFLOW_API_VERSION}，无参；再跑直接执行这份源码）。`);
+  ctx.ui.success(`已保存工作流 /${saved.name} → ${saved.path}（API v${WORKFLOW_API_VERSION}，无参；再跑直接执行这份源码）。`);
 }
 
 function nameTaken(name: string, ctx: CommandContext): string | null {
-  if (COMMANDS.some((c) => c.name === name)) return `/${name} 是内置命令，不能当作工作流名字。`;
   if (discoverSkills(ctx.cfg).some((s) => s.name === name)) {
     return `/${name} 与技能重名，已拒绝保存（不会让工作流盖住技能）。`;
   }
