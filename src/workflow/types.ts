@@ -44,7 +44,7 @@ export interface StageSnapshot {
 
 export interface WorkflowSnapshot {
   id: string;
-  status: "running" | "done" | "error" | "cancelled";
+  status: "running" | "paused" | "done" | "error" | "cancelled";
   origin: string;
   currentStage: string;
   stages: StageSnapshot[];

@@ -3,6 +3,7 @@
  *
  * 与 BackgroundTasks 分开：不进 collectFinished，不占 bg-N，不改后台上限 3。
  * 脚本在主回合之外跑；结束（成功或失败）只注入一次，stop 不注入。
+ * 暂停（#133）只停住 pump：不再派新的 spawn，在飞的不 abort，排队留下。
  */
 import { SerialApprovalQueue } from "./approval.ts";
 import { workflowScript } from "./scriptContext.ts";
@@ -102,8 +103,9 @@ export class WorkflowRuntime {
     this.now = deps.now ?? (() => Date.now());
   }
 
+  /** 暂停也算占用。结束（done / error / cancelled）才是 0。 */
   runningCount(): number {
-    return this.runs.filter((r) => r.status === "running").length;
+    return this.runs.filter((r) => this.isOpen(r)).length;
   }
 
   /** 立刻返回 id。脚本自己的 Promise 不阻塞调用方。 */
@@ -148,18 +150,66 @@ export class WorkflowRuntime {
   }
 
   stop(id?: string): { ok: true; id: string } | { ok: false; error: string } {
+    const open = this.runs.filter((r) => this.isOpen(r));
+    let run: RunRecord | undefined;
+    if (!id) {
+      if (open.length === 1) run = open[0];
+      else if (open.length === 0) return { ok: false, error: "没有正在运行的工作流。" };
+      else return { ok: false, error: `有 ${open.length} 个工作流未结束，请指定 id：/workflows stop <id>` };
+    } else {
+      run = this.runs.find((r) => r.id === id);
+      if (!run) return { ok: false, error: `没有工作流 ${id}。` };
+      if (!this.isOpen(run)) return { ok: false, error: `${id} 不在运行（${run.status}）。` };
+    }
+    this.cancelRun(run!);
+    return { ok: true, id: run!.id };
+  }
+
+  /**
+   * 不再派新的 spawn。在飞的子代理跑完，不 abort。
+   * 排队的留在队里。已经弹出的审批走完；还没弹出的先不弹。
+   */
+  pause(id?: string): { ok: true; id: string } | { ok: false; error: string } {
     const running = this.runs.filter((r) => r.status === "running");
     let run: RunRecord | undefined;
     if (!id) {
       if (running.length === 1) run = running[0];
-      else if (running.length === 0) return { ok: false, error: "没有正在运行的工作流。" };
-      else return { ok: false, error: `有 ${running.length} 个工作流在跑，请指定 id：/workflows stop <id>` };
+      else if (running.length === 0) {
+        if (this.runs.some((r) => r.status === "paused")) {
+          return { ok: false, error: "没有正在派发的工作流。已暂停的用 /workflows resume。" };
+        }
+        return { ok: false, error: "没有正在运行的工作流。" };
+      } else {
+        return { ok: false, error: `有 ${running.length} 个工作流在跑，请指定 id：/workflows pause <id>` };
+      }
     } else {
       run = this.runs.find((r) => r.id === id);
       if (!run) return { ok: false, error: `没有工作流 ${id}。` };
+      if (run.status === "paused") return { ok: false, error: `${id} 已经暂停。` };
       if (run.status !== "running") return { ok: false, error: `${id} 不在运行（${run.status}）。` };
     }
-    this.cancelRun(run!);
+    run!.status = "paused";
+    this.approvals.hold(run!.id);
+    return { ok: true, id: run!.id };
+  }
+
+  /** 恢复 pump，继续派出这个 run 里排队的子代理。 */
+  resume(id?: string): { ok: true; id: string } | { ok: false; error: string } {
+    const paused = this.runs.filter((r) => r.status === "paused");
+    let run: RunRecord | undefined;
+    if (!id) {
+      if (paused.length === 1) run = paused[0];
+      else if (paused.length === 0) return { ok: false, error: "没有已暂停的工作流。" };
+      else return { ok: false, error: `有 ${paused.length} 个工作流已暂停，请指定 id：/workflows resume <id>` };
+    } else {
+      run = this.runs.find((r) => r.id === id);
+      if (!run) return { ok: false, error: `没有工作流 ${id}。` };
+      if (run.status === "running") return { ok: false, error: `${id} 正在运行，没有暂停。` };
+      if (run.status !== "paused") return { ok: false, error: `${id} 不在暂停（${run.status}）。` };
+    }
+    run!.status = "running";
+    this.approvals.release(run!.id);
+    this.pump();
     return { ok: true, id: run!.id };
   }
 
@@ -171,8 +221,12 @@ export class WorkflowRuntime {
     return this.approvals.request("session", question, signal, this.deps.confirm);
   }
 
+  private isOpen(run: RunRecord): boolean {
+    return run.status === "running" || run.status === "paused";
+  }
+
   private cancelRun(run: RunRecord): void {
-    if (run.status !== "running") return;
+    if (!this.isOpen(run)) return;
     run.status = "cancelled";
     run.finishedAt = this.now();
     this.haltAgents(run);
@@ -223,15 +277,19 @@ export class WorkflowRuntime {
       abortPromise.catch(() => {});
       try {
         const value = await Promise.race([fn(host, consoleProxy), abortPromise]);
-        if (run.status !== "running" || signal.aborted) {
+        // status 会在 await 期间被 pause / stop 改掉，收窄留不住，每次重新读。
+        const statusAfterScript = run.status as RunStatus;
+        if (statusAfterScript === "cancelled" || signal.aborted) {
           this.cancelRun(run);
           return;
         }
         if (run.pending.size > 0) await Promise.allSettled([...run.pending]);
-        if (run.status !== "running" || signal.aborted) {
-          this.cancelRun(run);
+        const statusAfterAgents = run.status as RunStatus;
+        if (statusAfterAgents === "cancelled" || statusAfterAgents === "error" || signal.aborted) {
+          if (statusAfterAgents !== "error") this.cancelRun(run);
           return;
         }
+        if (statusAfterAgents !== "running" && statusAfterAgents !== "paused") return;
         run.status = "done";
         run.finishedAt = this.now();
         run.resultText = formatReturn(value);
@@ -251,7 +309,7 @@ export class WorkflowRuntime {
    * 状态保持 error，不改成 cancelled，也不注入第二次。
    */
   private fail(run: RunRecord, reason: string): void {
-    if (run.status !== "running" || run.injected) return;
+    if (!this.isOpen(run) || run.injected) return;
     run.status = "error";
     run.error = reason;
     run.finishedAt = this.now();
@@ -260,7 +318,7 @@ export class WorkflowRuntime {
   }
 
   private inject(run: RunRecord): void {
-    if (run.injected || run.status === "cancelled" || run.status === "running") return;
+    if (run.injected || run.status === "cancelled" || this.isOpen(run)) return;
     run.injected = true;
     const body =
       run.status === "done"
@@ -273,7 +331,7 @@ export class WorkflowRuntime {
   }
 
   private stage(run: RunRecord, name: unknown): void {
-    if (run.status !== "running") throw new Error("工作流已停止");
+    if (!this.isOpen(run)) throw new Error("工作流已停止");
     const text = typeof name === "string" ? name.trim() : "";
     if (!text) throw new Error("stage 需要非空名字");
     if (!run.stages.includes(text)) run.stages.push(text);
@@ -316,7 +374,7 @@ export class WorkflowRuntime {
 
   private async launch(run: RunRecord, slot: AgentSlot, spec: SpawnSpec): Promise<SpawnResult> {
     const granted = await this.acquire(run, slot);
-    if (!granted || run.status !== "running") {
+    if (!granted || run.controller.signal.aborted || !this.isOpen(run)) {
       slot.status = "cancelled";
       slot.finishedAt = this.now();
       return { status: "cancelled", report: "", usage: slot.usage };
@@ -326,7 +384,7 @@ export class WorkflowRuntime {
     const onRunAbort = (): void => ac.abort();
     run.controller.signal.addEventListener("abort", onRunAbort, { once: true });
     const approve = async (tool: string, detail: string, signal?: AbortSignal): Promise<boolean> => {
-      if (run.status !== "running" || ac.signal.aborted || signal?.aborted) return false;
+      if (ac.signal.aborted || signal?.aborted || !this.isOpen(run)) return false;
       slot.status = "waiting_approval";
       try {
         return await this.approvals.request(
@@ -387,8 +445,9 @@ export class WorkflowRuntime {
   }
 
   private async acquire(run: RunRecord, slot: AgentSlot): Promise<boolean> {
-    if (run.status !== "running") return false;
-    if (this.inFlightTotal() < WORKFLOW_IN_FLIGHT_CAP) {
+    if (!this.isOpen(run)) return false;
+    // 暂停时即使名额有空也不派，留在队里等 resume。
+    if (run.status === "running" && this.inFlightTotal() < WORKFLOW_IN_FLIGHT_CAP) {
       slot.status = "running";
       slot.startedAt = this.now();
       return true;
@@ -407,13 +466,20 @@ export class WorkflowRuntime {
   }
 
   private pump(): void {
-    while (this.inFlightTotal() < WORKFLOW_IN_FLIGHT_CAP && this.waiters.length > 0) {
-      const waiter = this.waiters.shift()!;
+    let i = 0;
+    while (this.inFlightTotal() < WORKFLOW_IN_FLIGHT_CAP && i < this.waiters.length) {
+      const waiter = this.waiters[i]!;
       const run = this.runs.find((r) => r.id === waiter.runId);
-      if (!run || (run.status as RunStatus) !== "running") {
+      if (!run || !this.isOpen(run)) {
+        this.waiters.splice(i, 1);
         waiter.resolve();
         continue;
       }
+      if (run.status === "paused") {
+        i += 1;
+        continue;
+      }
+      this.waiters.splice(i, 1);
       waiter.slot.status = "running";
       waiter.slot.startedAt = this.now();
       waiter.resolve();

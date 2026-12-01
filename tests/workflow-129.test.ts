@@ -1,9 +1,13 @@
 /**
- * issue #129 动态工作流。
+ * issue #129 动态工作流，以及 #133 暂停/继续。
  *
- * 锁住：默认关；打开后启动工具立刻返回；审批串行；一次 No 不停整次 run；
+ * #129：默认关；打开后启动工具立刻返回；审批串行；一次 No 不停整次 run；
  * stop 后不再弹审批、不注入；超限排队可见；后台上限仍是 3；规划态不暴露；
  * 结束注入一次；再跑执行保存的源码。
+ *
+ * #133：暂停不再派新的 spawn，在飞的不 abort，排队留下，未弹出的审批不弹，
+ * 已弹出的仍走完；继续恢复 pump；暂停仍算忙碌；停止才拆除且不注入；
+ * 开关关掉时不出现暂停/继续入口。
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -42,7 +46,8 @@ import { loadWorkflowFile, saveWorkflowFile, workflowsDir } from "../src/workflo
 import { workflowScript } from "../src/workflow/scriptContext.ts";
 import { runWorkflowTool } from "../src/workflow/tool.ts";
 import { WORKFLOW_API_VERSION, WORKFLOW_IN_FLIGHT_CAP, zeroUsage, type SpawnResult } from "../src/workflow/types.ts";
-import { formatStatusText, formatWorkflowLines } from "../src/workflow/view.ts";
+import { formatStatusText, formatWorkflowLines, visibleWorkflowFooterKey } from "../src/workflow/view.ts";
+import type { WorkflowSnapshot } from "../src/workflow/types.ts";
 
 const ENV_KEY = WORKFLOWS_ENV;
 const savedEnv = process.env[ENV_KEY];
@@ -642,7 +647,287 @@ describe.serial("issue #129 动态工作流", () => {
     announceWorkflowIfExposed(agent as never, ui);
     expect(lines).toHaveLength(1);
   });
+
+  test("#133 暂停不派新的、不打断在飞；继续才派出排队", async () => {
+    const releases: Array<() => void> = [];
+    const signals: AbortSignal[] = [];
+    let started = 0;
+    const rt = runtime({
+      runAgent: (job) => {
+        started += 1;
+        signals.push(job.signal);
+        return new Promise((resolve) => {
+          releases.push(() => resolve({ status: "done", report: job.prompt, usage: zeroUsage() }));
+          job.signal.addEventListener("abort", () => resolve({ status: "cancelled", report: "", usage: zeroUsage() }), { once: true });
+        });
+      },
+    });
+    const { id, done } = rt.start({
+      source: `const a = await host.spawn({ prompt: "first" }); host.spawn({ prompt: "second" }); return a.report;`,
+      origin: "t",
+    });
+    await waitUntil(() => started === 1);
+    expect(rt.pause()).toEqual({ ok: true, id });
+    expect(rt.list()[0]?.status).toBe("paused");
+    expect(signals[0]!.aborted).toBe(false);
+    expect(rt.runningCount()).toBe(1);
+    releases[0]!();
+    await waitUntil(() => (rt.list()[0]?.waiting ?? 0) === 1);
+    expect(started).toBe(1);
+    expect(signals[0]!.aborted).toBe(false);
+    expect(rt.takeInjections()).toEqual([]);
+    expect(rt.resume()).toEqual({ ok: true, id });
+    await waitUntil(() => started === 2);
+    expect(signals[1]!.aborted).toBe(false);
+    releases[1]!();
+    await done;
+    expect(rt.list()[0]?.status).toBe("done");
+    expect(rt.takeInjections().join("\n")).toContain("first");
+    expect(rt.runningCount()).toBe(0);
+  });
+
+  test("#133 暂停后 stage 仍可用，运行不会因此失败", async () => {
+    const releases: Array<() => void> = [];
+    const rt = runtime({
+      runAgent: () => new Promise((resolve) => {
+        releases.push(() => resolve({ status: "done", report: "ok", usage: zeroUsage() }));
+      }),
+    });
+    const { id } = rt.start({
+      source: `host.stage("one"); await host.spawn({ prompt: "hold" }); host.stage("two"); await new Promise(() => {});`,
+      origin: "t",
+    });
+    await waitUntil(() => rt.list()[0]?.currentStage === "one" && rt.list()[0]?.inFlight === 1);
+    expect(rt.pause(id).ok).toBe(true);
+    releases[0]!();
+    await waitUntil(() => rt.list()[0]?.currentStage === "two");
+    const snap = rt.list()[0]!;
+    expect(snap.status).toBe("paused");
+    expect(snap.error).toBeUndefined();
+    expect(rt.takeInjections()).toEqual([]);
+    rt.stop(id);
+  });
+
+  test("#133 在飞占满时暂停，空出名额也不派排队的；别的运行中的工作流仍可派", async () => {
+    const releases: Array<() => void> = [];
+    let started = 0;
+    const rt = runtime({
+      runAgent: () => {
+        started += 1;
+        return new Promise((resolve) => {
+          releases.push(() => resolve({ status: "done", report: "ok", usage: zeroUsage() }));
+        });
+      },
+    });
+    const paused = rt.start({
+      source: `for (let i = 0; i < 6; i++) host.spawn({ prompt: "q" + i }); await new Promise(() => {});`,
+      origin: "cap",
+    });
+    await waitUntil(() => started === 5);
+    expect(rt.pause(paused.id).ok).toBe(true);
+    releases[0]!();
+    await waitUntil(() => {
+      const snap = rt.list().find((r) => r.id === paused.id);
+      return snap?.waiting === 1 && snap.inFlight === 4 && started === 5;
+    });
+    const other = rt.start({
+      source: `host.spawn({ prompt: "other" }); await new Promise(() => {});`,
+      origin: "other",
+    });
+    await waitUntil(() => started === 6);
+    expect(rt.list().find((r) => r.id === paused.id)?.status).toBe("paused");
+    expect(rt.list().find((r) => r.id === paused.id)?.waiting).toBe(1);
+    expect(rt.list().find((r) => r.id === other.id)?.status).toBe("running");
+    rt.stop(other.id);
+    expect(rt.resume(paused.id).ok).toBe(true);
+    await waitUntil(() => started === 7);
+    rt.stop(paused.id);
+    rt.stop(other.id);
+    await Promise.all([paused.done, other.done]);
+    expect(DEFAULT_BACKGROUND_MAX).toBe(3);
+  });
+
+  test("#133 未弹出的审批在暂停时不弹，已弹出的仍走完；主会话确认不被挡住", async () => {
+    const shown: string[] = [];
+    const resolvers: Array<(v: boolean) => void> = [];
+    let entered = 0;
+    let allowApprove: () => void = () => {};
+    const gate = new Promise<void>((r) => {
+      allowApprove = r;
+    });
+    const rt = runtime({
+      confirm: (q) => {
+        shown.push(q);
+        return new Promise<boolean>((resolve) => {
+          resolvers.push(resolve);
+        });
+      },
+      runAgent: async (job) => {
+        entered += 1;
+        await gate;
+        const ok = await job.approve("shell", "needs", job.signal);
+        return { status: "done", report: ok ? "yes" : "no", usage: zeroUsage() };
+      },
+    });
+    const { done } = rt.start({
+      source: `const a = await host.spawn({ prompt: "a" }); return a.report;`,
+      origin: "t",
+    });
+    await waitUntil(() => entered === 1);
+    expect(rt.pause().ok).toBe(true);
+    allowApprove();
+    await delay(30);
+    expect(shown).toEqual([]);
+    const main = rt.confirmShared("main-session shell — 写");
+    await waitUntil(() => shown.length === 1);
+    expect(shown[0]).toContain("main-session");
+    resolvers[0]!(true);
+    expect(await main).toBe(true);
+    expect(shown).toHaveLength(1);
+    expect(rt.resume().ok).toBe(true);
+    await waitUntil(() => shown.length === 2);
+    expect(shown[1]).toContain("shell — needs");
+    resolvers[1]!(true);
+    await done;
+    expect(rt.list()[0]?.status).toBe("done");
+    expect(rt.takeInjections().join("\n")).toContain("yes");
+  });
+
+  test("#133 已经弹出的审批在暂停后仍走完，且不 abort", async () => {
+    const shown: string[] = [];
+    const resolvers: Array<(v: boolean) => void> = [];
+    const signals: AbortSignal[] = [];
+    let asked = 0;
+    const rt = runtime({
+      confirm: (q) => {
+        shown.push(q);
+        return new Promise<boolean>((resolve) => {
+          resolvers.push(resolve);
+        });
+      },
+      runAgent: async (job) => {
+        signals.push(job.signal);
+        asked += 1;
+        const ok = await job.approve("shell", "shown", job.signal);
+        return { status: "done", report: ok ? "yes" : "no", usage: zeroUsage() };
+      },
+    });
+    const { id, done } = rt.start({
+      source: `host.spawn({ prompt: "a" }); host.spawn({ prompt: "b" }); await new Promise(() => {});`,
+      origin: "t",
+    });
+    await waitUntil(() => asked === 2 && shown.length === 1);
+    expect(rt.pause(id).ok).toBe(true);
+    expect(signals[0]!.aborted).toBe(false);
+    await delay(30);
+    expect(shown).toHaveLength(1);
+    resolvers[0]!(true);
+    await delay(30);
+    expect(shown).toHaveLength(1);
+    expect(rt.resume(id).ok).toBe(true);
+    await waitUntil(() => shown.length === 2);
+    resolvers[1]!(true);
+    await delay(20);
+    // 继续之后脚本还在（它自己挂着），审批走完不等于运行结束，也不注入。
+    expect(rt.list()[0]?.status).toBe("running");
+    expect(rt.takeInjections()).toEqual([]);
+    expect(rt.stop(id).ok).toBe(true);
+    await done;
+    expect(rt.list()[0]?.status).toBe("cancelled");
+    expect(rt.takeInjections()).toEqual([]);
+    expect(shown).toHaveLength(2);
+  });
+
+  test("#133 暂停仍算忙碌；停止才拆除且不注入；开关关掉时不能暂停", async () => {
+    process.env[ENV_KEY] = "1";
+    const home = tempHome();
+    const rt = runtime({
+      runAgent: () => new Promise<SpawnResult>(() => {}),
+    });
+    const { id } = rt.start({ source: "await host.spawn({ prompt: 'p' });", origin: "t" });
+    await waitUntil(() => (rt.list()[0]?.inFlight ?? 0) === 1);
+    expect(rt.pause(id).ok).toBe(true);
+    expect(rt.runningCount()).toBe(1);
+    expect(cwdSwitchBusyReason({ workflowRunning: rt.runningCount() })).toContain("工作流");
+    expect(forkBusyReason({ workflowRunning: rt.runningCount() })).toContain("工作流");
+    expect(forkBusyReason({ workflowRunning: rt.runningCount() })).not.toContain("/tasks");
+    const exitUi = fakeUi();
+    expect(blockWorkflowExit(exitUi)).toBe(true);
+    expect(linesOf(exitUi)).toContain("再执行一次 /exit");
+    expect(rt.takeInjections()).toEqual([]);
+
+    const c = cfg();
+    const listed = fakeUi();
+    await handleCommand("/workflows", commandCtx(c, listed));
+    expect(linesOf(listed)).toContain("已暂停");
+    expect(linesOf(listed)).toContain("/workflows pause");
+    expect(linesOf(listed)).toContain("/workflows resume");
+    const resumed = fakeUi();
+    await handleCommand(`/workflows resume ${id}`, commandCtx(c, resumed));
+    expect(linesOf(resumed)).toContain("已继续");
+    expect(rt.list()[0]?.status).toBe("running");
+
+    delete process.env[ENV_KEY];
+    const off = fakeUi();
+    await handleCommand(`/workflows pause ${id}`, commandCtx(c, off));
+    expect(rt.list()[0]?.status).toBe("running");
+    expect(linesOf(off)).toContain(WORKFLOWS_OFF_HINT);
+    expect(linesOf(off)).not.toContain("/workflows pause");
+    expect(linesOf(off)).not.toContain("已暂停");
+    expect(existsSyncSafe(join(home, ".neo", "settings.json"))).toBe(false);
+
+    process.env[ENV_KEY] = "1";
+    const stopped = fakeUi();
+    await handleCommand(`/workflows pause ${id}`, commandCtx(c, stopped));
+    expect(rt.list()[0]?.status).toBe("paused");
+    const stopUi = fakeUi();
+    await handleCommand(`/workflows stop ${id}`, commandCtx(c, stopUi));
+    expect(rt.list()[0]?.status).toBe("cancelled");
+    expect(rt.runningCount()).toBe(0);
+    expect(rt.takeInjections()).toEqual([]);
+    expect(cwdSwitchBusyReason({ workflowRunning: rt.runningCount() })).toBeNull();
+  });
+
+  test("#133 快照能表达 paused；页脚键只在唯一能暂停或继续时出现", () => {
+    const running = footerSnap("running", "wf-1");
+    const paused = footerSnap("paused", "wf-2");
+    const done = footerSnap("done", "wf-3");
+    expect(visibleWorkflowFooterKey(true, [running])?.label).toBe("p 暂停");
+    expect(visibleWorkflowFooterKey(true, [paused])?.label).toBe("p 继续");
+    expect(visibleWorkflowFooterKey(true, [running, { ...running, id: "wf-9" }])).toBeNull();
+    expect(visibleWorkflowFooterKey(true, [paused, { ...paused, id: "wf-8" }])).toBeNull();
+    expect(visibleWorkflowFooterKey(true, [running, paused])).toBeNull();
+    expect(visibleWorkflowFooterKey(true, [done])).toBeNull();
+    expect(visibleWorkflowFooterKey(true, [])).toBeNull();
+    expect(visibleWorkflowFooterKey(false, [running])).toBeNull();
+    expect(visibleWorkflowFooterKey(false, [paused])).toBeNull();
+    expect(formatStatusText([paused])).toContain("已暂停");
+    expect(formatStatusText([paused])).not.toContain("p 暂停");
+    expect(formatStatusText([paused])).not.toContain("p 继续");
+    expect(formatWorkflowLines([paused]).join("\n")).not.toContain("/workflows pause");
+    expect(formatWorkflowLines([paused], { controls: true }).join("\n")).toContain("/workflows pause");
+    expect(formatWorkflowLines([paused], { controls: true }).join("\n")).toContain("/workflows resume");
+    expect(formatWorkflowLines([running], { controls: true }).join("\n")).toContain("运行中");
+    expect(formatWorkflowLines([paused], { controls: true }).join("\n")).toContain("已暂停");
+  });
 });
+
+function footerSnap(status: WorkflowSnapshot["status"], id: string): WorkflowSnapshot {
+  return {
+    id,
+    status,
+    origin: "t",
+    currentStage: "audit",
+    stages: [],
+    inFlight: status === "running" ? 1 : 0,
+    waiting: status === "paused" ? 1 : 0,
+    waitingApproval: 0,
+    cap: WORKFLOW_IN_FLIGHT_CAP,
+    usage: zeroUsage(),
+    elapsedMs: 1000,
+    sourceChars: 12,
+  };
+}
 
 function existsSyncSafe(path: string): boolean {
   try {

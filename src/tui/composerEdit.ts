@@ -9,6 +9,24 @@ import { whitespaceLeftIndex, wordLeftIndex, wordRightIndex } from "./wordBounda
 import { cycleMode } from "./permissionMode.ts";
 import type { Composer } from "./composer.ts";
 
+/** #133：页脚 `p` 只在这一下真能暂停或继续时返回文案。否则 null，不要画灰键。 */
+export function workflowKeyLine(c: Composer): string | null {
+  if (c.mode !== "normal" || c.shellMode || c.helpOpen || c.menu || c.search || c.transcriptView) return null;
+  if (c.paste.active) return null;
+  if (c.buf.text !== "") return null;
+  const key = c.deps.workflowKey?.() ?? null;
+  if (!key) return null;
+  return key.label;
+}
+
+export function tryWorkflowKey(this: Composer, action: KeyAction): boolean {
+  if (action.type !== "insert" || action.text !== "p") return false;
+  if (!workflowKeyLine(this)) return false;
+  this.deps.onWorkflowKey?.();
+  this.scheduleRender();
+  return true;
+}
+
 export function handleNormalAction(this: Composer, action: KeyAction): void {
   // issue #90：transcript 视图打开时所有键由视图消化，绝不穿透到输入框。
   if (this.transcriptView) {
@@ -34,6 +52,8 @@ export function handleNormalAction(this: Composer, action: KeyAction): void {
   // issue #31：先按当前缓冲区同步菜单状态，菜单打开时优先吃掉它的导航/接受键。
   this.syncCommandMenu();
   if (this.menu && this.handleMenuKey(action)) return;
+  // #133：空输入时 p 暂停/继续工作流。帮助还开着、框里有字、或没有可做的动作时不拦截。
+  if (tryWorkflowKey.call(this, action)) return;
   // issue #79：帮助面板打开时，任何其它输入键先关掉帮助再按普通键处理（`?` 自己走 toggle）。
   if (this.helpOpen && !(action.type === "insert" && action.text === "?")) {
     this.helpOpen = false;

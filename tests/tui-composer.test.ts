@@ -694,3 +694,52 @@ describe("issue #57 自定义状态行布局与隐藏", () => {
     h.composer.stop();
   });
 });
+
+describe("#133 工作流页脚键只在按下去真能暂停或继续时出现", () => {
+  test("空输入且能暂停时画出 p 并消费按键；有字、帮助、没有动作时不画也不拦截", () => {
+    let hits = 0;
+    const h = makeHarness({
+      workflowKey: () => ({ action: "pause", label: "p 暂停" }),
+      onWorkflowKey: () => {
+        hits += 1;
+      },
+    });
+    expect(h.composer.compose().rows.join("\n")).toContain("p 暂停");
+    h.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(1);
+    expect(h.composer.buf.text).toBe("");
+
+    typeText(h, "x");
+    expect(h.composer.compose().rows.join("\n")).not.toContain("p 暂停");
+    h.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(1);
+    expect(h.composer.buf.text).toBe("xp");
+    h.composer.stop();
+
+    const off = makeHarness({
+      workflowKey: () => null,
+      onWorkflowKey: () => {
+        hits += 1;
+      },
+    });
+    expect(off.composer.compose().rows.join("\n")).not.toContain("p 暂停");
+    expect(off.composer.compose().rows.join("\n")).not.toContain("p 继续");
+    off.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(1);
+    expect(off.composer.buf.text).toBe("p");
+    off.composer.stop();
+
+    const help = makeHarness({
+      workflowKey: () => ({ action: "resume", label: "p 继续" }),
+      onWorkflowKey: () => {
+        hits += 1;
+      },
+    });
+    special(help, { ch: "?" });
+    expect(help.composer.compose().rows.join("\n")).not.toContain("p 继续");
+    help.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(1);
+    expect(help.composer.buf.text).toBe("p");
+    help.composer.stop();
+  });
+});

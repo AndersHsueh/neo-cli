@@ -51,7 +51,7 @@ export function workflowsVisibleForPrompt(cfg: Config, nonInteractive: boolean):
 export function workflowsEnableLine(): string {
   const env = (process.env[WORKFLOWS_ENV] ?? "").trim();
   if (env === "1") {
-    return "工作流已开启（NEO_EXPERIMENTAL_WORKFLOWS=1，仅交互会话）。/workflows 查看、停止或保存；关掉请设 NEO_EXPERIMENTAL_WORKFLOWS=0。";
+    return "工作流已开启（NEO_EXPERIMENTAL_WORKFLOWS=1，仅交互会话）。/workflows 查看、暂停、继续、停止或保存；关掉请设 NEO_EXPERIMENTAL_WORKFLOWS=0。";
   }
-  return "工作流已开启（用户级 ~/.neo/settings.json 的 experimental.workflows=true，仅交互会话）。/workflows 查看、停止或保存；关掉请改回 false 或设 NEO_EXPERIMENTAL_WORKFLOWS=0。";
+  return "工作流已开启（用户级 ~/.neo/settings.json 的 experimental.workflows=true，仅交互会话）。/workflows 查看、暂停、继续、停止或保存；关掉请改回 false 或设 NEO_EXPERIMENTAL_WORKFLOWS=0。";
 }

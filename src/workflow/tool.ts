@@ -13,7 +13,7 @@ export function workflowPromptSection(): string {
     "- run_workflow（实验性动态工作流）：提交一段 JavaScript 编排脚本，立刻返回运行 id，脚本在主回合之外跑，主会话可以继续输入。" +
     "脚本里只有 host 与 console，没有 tools。`host.spawn({ prompt, agent?, tier?, isolation? })` 立刻返回句柄，`await` 得到 `{ status, report, usage }`；" +
     "`host.stage(name)` 标阶段；用 `return` 交回整次运行的摘要。spawn 走现有子代理，权限、审批和 hooks 不另开旁路。" +
-    "适用于全库排查、大迁移、交叉核验；不要把小任务写成工作流。不接受 TypeScript。在飞上限 5，超出的排队而不是失败。用 /workflows 查看或停止。"
+    "适用于全库排查、大迁移、交叉核验；不要把小任务写成工作流。不接受 TypeScript。在飞上限 5，超出的排队而不是失败。用 /workflows 查看、暂停或停止。"
   );
 }
 
@@ -74,7 +74,7 @@ export const runWorkflowTool: ToolImpl = {
     const started = rt.start({ source: code, origin: "run_workflow" });
     return (
       `工作流已启动（id=${started.id}）。主会话可以继续输入。` +
-      "用 /workflows 查看进度，/workflows stop 停止。结束时才会把 return 值注入本会话。"
+      "用 /workflows 查看进度，/workflows pause 暂停，/workflows stop 停止。结束时才会把 return 值注入本会话。"
     );
   },
 };

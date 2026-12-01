@@ -28,10 +28,10 @@ import { appendContinuation, continuationPrompt, emptyContinuation, finishContin
 import { todosSummary } from "../tools/todo.ts";
 import { mainToolNames, toolNames } from "../tools/index.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
-import { workflowsExposed } from "../workflow/flag.ts";
+import { workflowsEnabled, workflowsExposed } from "../workflow/flag.ts";
 import { workflowMenuEntries } from "../workflow/command.ts";
 import { activeWorkflowRuntime, workflowRunningCount } from "../workflow/runtime.ts";
-import { formatStatusText } from "../workflow/view.ts";
+import { formatStatusText, visibleWorkflowFooterKey } from "../workflow/view.ts";
 import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { truncateAnsi } from "../tui/ansi.ts";
 import { describeShell, getShell } from "../shell.ts";
@@ -235,7 +235,7 @@ export async function runInteractive(s: AppSession): Promise<number> {
         if (running > 0) ui.line(c.dim(`· ${running} 个后台子代理仍在运行（/tasks cancel 可取消）`));
         const workflows = workflowRunningCount();
         if (workflows > 0) {
-          ui.line(c.dim(`· ${workflows} 个工作流仍在运行（/workflows stop 可停止；Esc 不会停止工作流）`));
+          ui.line(c.dim(`· ${workflows} 个工作流未结束（/workflows stop 可停止；Esc 不会停止或暂停工作流）`));
         }
         // #66：注入过转向则换成「不回滚」文案；否则 undefined，输入框沿用「已请求取消本轮」。
         return repl.steer.cancelNotice();
@@ -267,6 +267,20 @@ export async function runInteractive(s: AppSession): Promise<number> {
           env: { VISUAL: process.env.VISUAL, EDITOR: process.env.EDITOR },
         }),
       paste: { foldLines: cfg.paste.foldLines, foldChars: cfg.paste.foldChars },
+      workflowKey: () => visibleWorkflowFooterKey(workflowsEnabled(cfg), activeWorkflowRuntime()?.list() ?? []),
+      onWorkflowKey: () => {
+        const rt = activeWorkflowRuntime();
+        const key = visibleWorkflowFooterKey(workflowsEnabled(cfg), rt?.list() ?? []);
+        if (!rt || !key) return;
+        const result = key.action === "pause" ? rt.pause(key.id) : rt.resume(key.id);
+        if (!result.ok) return;
+        ui.info(
+          key.action === "pause"
+            ? `已暂停 ${result.id}。在飞的子代理会跑完，不再派新的。`
+            : `已继续 ${result.id}。`,
+        );
+        repl.composer?.scheduleRender();
+      },
       beforeUserCommit: () => dock?.flushPending(),
       onResize: () => dock?.resize(),
       // issue #47：交互式 rewind 菜单（空闲连按两次 Esc）。与 /rewind 命令同一份 apply 逻辑。

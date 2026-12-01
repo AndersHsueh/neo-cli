@@ -108,6 +108,7 @@ import {
   undo,
   killBufferRange,
   recordEdit,
+  workflowKeyLine,
 } from "./composerEdit.ts";
 
 /** 状态行数据源（index.ts 提供闭包；width/queueCount 由 Composer 补）。 */
@@ -205,6 +206,12 @@ export interface ComposerDeps {
     toggle: () => void;
     cancel: () => boolean;
   };
+  /**
+   * #133：空输入时页脚 `p`。返回 null 表示这一下不能暂停也不能继续，调用方不画键。
+   * label 是要画出来的短文案（`p 暂停` / `p 继续`），不是灰掉的占位。
+   */
+  workflowKey?: () => { action: "pause" | "resume"; label: string } | null;
+  onWorkflowKey?: () => void;
 }
 
 export interface SelectSession {
@@ -649,7 +656,7 @@ export class Composer {
     const maxRows = this.maxFrameRows();
     const status = this.buildStatus(width);
     const statusRow = renderStatus(status, (role, text) => paintRole(role, text));
-    const customRows = this.customStatusRows(width);
+    let customRows = this.customStatusRows(width);
     if (this.transcriptView && this.mode === "normal") {
       const box = this.composeInput(width, this.buf, this.shellMode ? "shell" : "normal");
       return this.composeTranscriptFrame(width, maxRows, box, statusRow, customRows);
@@ -667,6 +674,8 @@ export class Composer {
     if (this.activity) extras.push(...wrapAnsi(c.dim(this.activity), width).slice(-1));
     // issue #31：`/` 命令菜单画在输入框上方（extras 区），替代旧的单行候选 hint。
     this.syncCommandMenu();
+    const workflowFoot = workflowKeyLine(this);
+    if (workflowFoot) customRows = [...customRows, truncateAnsi(c.text(workflowFoot), width)];
     if (this.menu) extras.push(...this.menuRows(width));
 
     let rows: string[] = [];

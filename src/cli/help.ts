@@ -198,7 +198,8 @@ ${c.bold("交互命令")}
   /automation       持久化本地定时任务（会话关闭后仍执行）：/automation add <名称> --every 2h|cron "0 9 * * 1-5" [--cwd <目录>] -- <提示> · pause/resume/rm <id> · runs [id] · daemon start|stop|status
   /loop [re]       定时/自节奏循环提示：/loop 2m <提示> · /loop self <提示> · /loop stop
   /tasks           后台子代理任务（列表 / cancel [id|all]）
-  /workflows       动态工作流（默认关）：/workflows 列表与按阶段进度 · stop [id] 停止整个运行 · save <id> <name> 保存成功的脚本
+  /workflows       动态工作流（默认关）：/workflows 列表与按阶段进度 · pause [id] 暂停 · resume [id] 继续 · stop [id] 停止整个运行 · save <id> <name> 保存成功的脚本
+                   暂停不再派新的子代理，已经在飞的会跑完；Esc 只取消当前 turn，不暂停也不停止。停止仍是 /workflows stop。
                    保存位置是用户级 ~/.neo/workflows/（无参，再跑直接执行源码，不经模型重写）。关掉开关不删文件。
                    需用户级 experimental.workflows=true 或 NEO_EXPERIMENTAL_WORKFLOWS=1（=0 强制关；工作区 settings 写 true 不算）
   /ps              后台长驻 shell（列表 / kill [id|all]）；模型用 shell background:true 启动

@@ -32,8 +32,8 @@ export function blockWorkflowExit(ui: { warn: (message: string) => void }): bool
   }
   exitArmed = true;
   ui.warn(
-    `有 ${n} 个工作流仍在运行。再执行一次 /exit 会退出进程并停掉它们。` +
-      "若要先停：/workflows stop。Esc 不会停止工作流。",
+    `有 ${n} 个工作流未结束（暂停也算）。再执行一次 /exit 会退出进程并停掉它们。` +
+      "若要先停：/workflows stop。Esc 不会停止或暂停工作流。",
   );
   return true;
 }
@@ -50,7 +50,7 @@ export async function handleWorkflowsCommand(arg: string, ctx: CommandContext): 
   const { ui, cfg } = ctx;
   const enabled = workflowsEnabled(cfg);
   const rt = activeWorkflowRuntime();
-  const running = rt?.list().filter((r) => r.status === "running") ?? [];
+  const busy = rt?.list().filter((r) => r.status === "running" || r.status === "paused") ?? [];
   if (!enabled) {
     ui.warn(WORKFLOWS_OFF_HINT);
     const parts = arg.split(/\s+/).filter(Boolean);
@@ -58,13 +58,17 @@ export async function handleWorkflowsCommand(arg: string, ctx: CommandContext): 
       await stopWorkflow(parts.slice(1).join(" "), ctx);
       return;
     }
-    if (running.length === 0) return;
+    if (busy.length === 0) return;
     ui.info("开关已关，但已在跑的工作流还在。可以用 /workflows stop；界面不会把它画成不存在。已保存的文件不会删除。");
-    for (const line of formatWorkflowLines(running)) ui.line(line);
+    for (const line of formatWorkflowLines(busy)) ui.line(line);
     return;
   }
   const parts = arg.split(/\s+/).filter(Boolean);
   const sub = (parts[0] ?? "").toLowerCase();
+  if (sub === "pause" || sub === "resume") {
+    await setPaused(sub, parts.slice(1).join(" ").trim(), ctx);
+    return;
+  }
   if (sub === "stop") {
     await stopWorkflow(parts.slice(1).join(" ").trim(), ctx);
     return;
@@ -74,13 +78,31 @@ export async function handleWorkflowsCommand(arg: string, ctx: CommandContext): 
     return;
   }
   if (sub) {
-    ui.warn("用法：/workflows · /workflows stop [id] · /workflows save <id> <name>");
+    ui.warn("用法：/workflows · /workflows pause [id] · /workflows resume [id] · /workflows stop [id] · /workflows save <id> <name>");
     return;
   }
   const runs = rt?.list() ?? [];
   ui.blank();
-  for (const line of formatWorkflowLines(runs)) ui.line(line);
+  for (const line of formatWorkflowLines(runs, { controls: true })) ui.line(line);
   ui.blank();
+}
+
+async function setPaused(action: "pause" | "resume", idRaw: string, ctx: CommandContext): Promise<void> {
+  const rt = activeWorkflowRuntime();
+  if (!rt) {
+    ctx.ui.warn("当前会话没有工作流运行时。");
+    return;
+  }
+  const result = action === "pause" ? rt.pause(idRaw || undefined) : rt.resume(idRaw || undefined);
+  if (!result.ok) {
+    ctx.ui.warn(result.error);
+    return;
+  }
+  if (action === "pause") {
+    ctx.ui.success(`已暂停 ${result.id}。在飞的子代理会跑完，不再派新的；排队的还在。`);
+    return;
+  }
+  ctx.ui.success(`已继续 ${result.id}。`);
 }
 
 async function stopWorkflow(idRaw: string, ctx: CommandContext): Promise<void> {
