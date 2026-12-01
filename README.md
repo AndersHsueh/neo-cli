@@ -45,7 +45,7 @@ neo 子进程的 cwd 是中性空目录、env 剥离密钥），避免 neo 因�
 | 其它 POSIX（dash/ksh/fish） | 自动探测 | ✅ 解析器支持；fish 不吃登录 PATH preamble |
 | Windows 11 | `pwsh` → `powershell` → `cmd` | 🟡 **实验性，未实机验证**（见 PD-1） |
 
-> **v0.5.2 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3358 pass / 3 skip / 0 fail（186 文件）；PTY 53/0；`bash scripts/verify.sh` **ALL GREEN**。表内 macOS 数字保留为历史记录，不代表本次在 macOS 复测。
+> **v0.5.3 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3384 pass / 3 skip / 0 fail（187 文件）；PTY 53/0；`bash scripts/verify.sh` **ALL GREEN**。表内 macOS 数字保留为历史记录，不代表本次在 macOS 复测。
 
 Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 或 `bun run src/index.ts`。
 
@@ -82,6 +82,7 @@ Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 
 - **v0.5.0**：优化。清理死代码与重复实现：去重 `userSettingsPath` / `packageRoot`，删除未使用的 `src/agent/index.ts` 与 `insideCwd` 等死导出，本地 `tryRealpath` 改用已有 `realish`，监视入队改用 `MONITOR_QUEUE_ORIGIN`，并补对撞文件头注释。无行为变更。详见 `docs/release-notes/v0.5.0.md`。
 - **v0.5.1**：选档 `fits=false` 时把工具可见集接到真正发出的系统提示词和工具 schema（#104）。只发送预算内的优先级前缀，技能索引 / 记忆库索引 / 目录树成组裁，四个最小闭环工具始终保留；收窄后落入预算则不再按收窄前的开销报警。详见 `docs/release-notes/v0.5.1.md`。
 - **v0.5.2**：自 v0.5.1 起已合入、当时尚未发版的功能。整文件覆盖前拒绝静默覆盖用户中途改动（#94）；Anthropic 提示词缓存断点与命中率（#95）；插件包 `/plugin`（#38）；MCP 技能 `server:skill`（#106）；后台预压缩（#96）；会话通道 `/channel`（#109，issue 仍开）；持久化本地定时任务 `/automation`（#103）；GitHub Actions 评论 `@neo`（#72）；Agent Teams `/team`（#92，issue 仍开）；工作区图片与 PDF 入模型（#98）；交互 Debug `/debug`（#99）；语音输入 `/voice`（#97，issue 仍开）；编辑器 AI 注释 `--watch-files` / `/watch`（#58）。详见 `docs/release-notes/v0.5.2.md`。
+- **v0.5.3**：自 v0.5.2 起已合入、当时尚未发版的功能。实验性动态工作流 `run_workflow` 与 `/workflows`（#129，issue 仍开）：默认关，须 `experimental.workflows` 或 `NEO_EXPERIMENTAL_WORKFLOWS`；在飞上限 5，审批与主会话共用一条队列，保存到 `~/.neo/workflows/`。可暂停和继续（#133，issue 仍开）：暂停不再派新的子代理，在飞的跑完，排队留下；页脚 `p` 只在这一下真能暂停或继续时出现。详见 `docs/release-notes/v0.5.3.md`。
 
 ## 配置
 
