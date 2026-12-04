@@ -23,6 +23,7 @@
  */
 import { clock, fixed1, rounded } from "../ui/format.ts";
 import { displayWidth, truncate } from "../ui/theme.ts";
+import { displayModeName } from "./permissionMode.ts";
 
 export interface StatusSnapshot {
   /** 版本号，如 "0.4.54"；显示在状态行最左（`v0.4.54`）。 */
@@ -31,7 +32,10 @@ export interface StatusSnapshot {
   model: string;
   /** 档位，如 "balanced"。 */
   tier: string;
-  /** 权限模式："ask" | "edit" | "yolo" | "plan"（缺省不显示）。 */
+  /**
+   * 权限模式。显示规范名 ask / auto-edit / auto-all / plan。
+   * 传入 edit / yolo 时仍显示规范名（缺省不显示）。
+   */
   mode?: string;
   /**
    * 交互规划态（issue #14）：true 时 mode 段显示 `planning · 规划中`。
@@ -184,7 +188,7 @@ function build(s: StatusSnapshot): Built[] {
   } else if (s.debugging === true) {
     // Debug 模式（issue #99）：不借只读闸门，但要让用户一眼看出「在排障」。
     add("mode", "debugging · 排障中", "warn", 80);
-  } else if (s.mode !== undefined && s.mode !== "") add("mode", s.mode, "text", 80);
+  } else if (s.mode !== undefined && s.mode !== "") add("mode", displayModeName(s.mode), "text", 80);
   const styleName = (s.outputStyle ?? "").trim();
   if (styleName !== "" && styleName !== "Default") {
     // issue #73：优先级 25，低于 queue/tokens/branch/mode/tier，窄屏先丢这一段。

@@ -13,6 +13,7 @@
  *
  * 本模块只放纯逻辑（状态机）；跑检查命令、问模型、入队都由调用方注入，便于单测。
  */
+import { fitAfterPrefix } from "./ui/theme.ts";
 
 /** 完成判定的来源：verified = 检查命令 exit 0；model = 模型判断（issue #50）。 */
 export type DriveSource = "verified" | "model";
@@ -279,8 +280,8 @@ export class DriveManager {
   }
 }
 
-/** `/drive` 无参时的状态行（纯函数，便于单测）。 */
-export function formatDriveState(state: DriveState | null): string[] {
+/** `/drive` 无参时的状态行（纯函数，便于单测）。提示与检查尾巴按显示列截断。 */
+export function formatDriveState(state: DriveState | null, width?: number): string[] {
   if (!state) {
     return [
       "没有正在进行的自动续跑（/drive <检查命令> -- <提示> 启动，最多 5 轮）",
@@ -304,13 +305,13 @@ export function formatDriveState(state: DriveState | null): string[] {
   if (state.spec.judge) {
     lines.push(`模型判断标准：${state.spec.judge.criteria}`);
   }
-  lines.push(
-    `提示：${state.spec.prompt.length > 60 ? `${state.spec.prompt.slice(0, 60)}…` : state.spec.prompt}`,
-  );
+  const promptPrefix = "提示：";
+  lines.push(`${promptPrefix}${fitAfterPrefix(promptPrefix, state.spec.prompt, width)}`);
   const last = state.lastCheck;
   if (last) {
     const tail = last.output.split(/\\r?\\n/).filter((l) => l.trim() !== "").slice(-2).join(" / ");
-    lines.push(`最近一次检查：exit ${last.code ?? "?"}${tail ? ` · ${tail.slice(0, 160)}` : ""}`);
+    const head = `最近一次检查：exit ${last.code ?? "?"}`;
+    lines.push(tail ? `${head} · ${fitAfterPrefix(`${head} · `, tail, width)}` : head);
   }
   // issue #50：最近一次判断的来源与原因要看得见（PRD §2.2）。
   if (state.lastJudge) {

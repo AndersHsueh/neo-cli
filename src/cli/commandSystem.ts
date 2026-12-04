@@ -426,7 +426,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       } catch {
         // 刷新失败不阻塞查看
       }
-      ui.line(formatTeam(loadTeam(team.id) ?? team));
+      ui.line(formatTeam(loadTeam(team.id) ?? team, ui.width));
       return true;
     }
 
@@ -541,12 +541,12 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
         const modeText =
           parsed.spec.mode === "self" ? "自节奏（上一轮结束后）" : `每 ${formatInterval(parsed.spec.intervalMs)}`;
         ui.success(`已启动循环：${modeText}`);
-        for (const line of loop.status()) ui.line(c.dim(`  ${line}`));
+        for (const line of loop.status(ui.width)) ui.line(c.dim(`  ${line}`));
         ui.line(c.dim("  /loop 看状态 · /loop stop 停止 · 忙碌时该拍会被丢弃"));
         return true;
       }
       // status
-      for (const line of loop.status()) ui.line(line);
+      for (const line of loop.status(ui.width)) ui.line(line);
       return true;
     }
 
@@ -564,7 +564,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       }
       const text = arg.trim();
       if (text === "" || text === "status") {
-        for (const line of drive.status()) ui.line(line);
+        for (const line of drive.status(ui.width)) ui.line(line);
         ui.line(
           c.dim(
             "用法：/drive <检查命令> -- <提示> [--max N] · /drive --judge \"<完成标准>\" -- <提示> · /drive stop。" +
@@ -628,7 +628,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
       if (spec.check !== "") parts.push(`检查命令 \`${spec.check}\`（exit 0 = 已验证）`);
       if (spec.judge) parts.push(`模型判断（标准：${spec.judge.criteria}）`);
       ui.success(`已启动自动续跑：${parts.join(" + ")}，最多 ${spec.maxRounds} 轮`);
-      for (const line of drive.status()) ui.line(c.dim(`  ${line}`));
+      for (const line of drive.status(ui.width)) ui.line(c.dim(`  ${line}`));
       ui.line(c.dim("  每轮结束先跑检查（有的话），未过再问模型判断；通过/到上限/连续空转/`/drive stop` 时停"));
       return true;
     }
@@ -744,7 +744,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
         return true;
       }
       if (parsed.kind === "list") {
-        for (const line of monitors.listLines()) ui.line(line);
+        for (const line of monitors.listLines(ui.width)) ui.line(line);
         return true;
       }
       // start：plan 拒；ask 走与 shell 同款确认。
@@ -784,7 +784,7 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
         else ui.info("没有可停止的运行中命令。");
         return true;
       }
-      for (const line of formatShellJobs(shells.list())) ui.line(line);
+      for (const line of formatShellJobs(shells.list(), ui.width)) ui.line(line);
       return true;
     }
 

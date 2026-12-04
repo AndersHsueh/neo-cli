@@ -1,4 +1,5 @@
 import { terminateProcessGroup } from "../processGroup.ts";
+import { fitAfterPrefix } from "../ui/theme.ts";
 /**
  * 后台长驻 shell（issue #28）。
  *
@@ -300,15 +301,15 @@ export function shellStatusLabel(status: ShellStatus): string {
   }
 }
 
-/** `/ps` 的行（纯函数，便于单测）：id / 状态 / 耗时 / 命令摘要。 */
-export function formatShellJobs(views: ShellJobView[]): string[] {
+/** `/ps` 的行（纯函数，便于单测）：id / 状态 / 耗时 / 命令摘要。命令按显示列截断。 */
+export function formatShellJobs(views: ShellJobView[], width?: number): string[] {
   if (views.length === 0) return ["没有后台命令。模型可用 shell（background: true）启动长任务。"];
   const lines = views.map((v) => {
     const secs = Math.max(0, Math.round(v.elapsedMs / 1000));
     const code = v.exitCode === null ? "" : ` exit=${v.exitCode}`;
     const promoted = v.promoted ? "（前台超时转入）" : "";
-    const cmd = v.command.length > 60 ? `${v.command.slice(0, 60)}…` : v.command;
-    return `  ${v.id}  ${shellStatusLabel(v.status)}${promoted}  ${secs}s${code}  ${cmd}`;
+    const prefix = `  ${v.id}  ${shellStatusLabel(v.status)}${promoted}  ${secs}s${code}  `;
+    return `${prefix}${fitAfterPrefix(prefix, v.command, width)}`;
   });
   lines.push("  /ps kill <id|all> 停止 · shell_output 工具可按 id 读输出");
   return lines;

@@ -428,3 +428,19 @@ export function fitPrompt(prompt: string, maxCols: number): string {
   const flat = prompt.replace(/\s+/g, " ").trim();
   return truncate(flat, maxCols);
 }
+
+/**
+ * 列表用的终端列数。与 /tasks、/rewind 相同：大于 20 才采信，否则 80。
+ */
+export function listColumns(width?: number): number {
+  return typeof width === "number" && Number.isFinite(width) && width > 20 ? Math.floor(width) : 80;
+}
+
+/**
+ * 列表行里，前缀之后的 prompt / 文案按显示列放进剩余宽度。
+ * 剩余至少 4 列，与 /tasks、/rewind 一致。省略号由 truncate 占 1 列。
+ */
+export function fitAfterPrefix(prefix: string, text: string, width?: number): string {
+  const room = Math.max(4, listColumns(width) - displayWidth(prefix));
+  return fitPrompt(text, room);
+}

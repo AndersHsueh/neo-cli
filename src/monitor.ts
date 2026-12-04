@@ -4,6 +4,7 @@
  * 任务表与进程生命周期在 `src/monitors.ts`（MonitorTable）；本文件不碰进程、不写 settings。
  */
 import { parseInterval, formatInterval } from "./loop.ts";
+import { fitAfterPrefix } from "./ui/theme.ts";
 
 export const DEFAULT_MONITOR_TIMEOUT_MS = 300_000;
 export const MAX_MONITOR_TIMEOUT_MS = 30 * 60_000;
@@ -156,16 +157,16 @@ export function monitorStatusLabel(status: MonitorStatus): string {
   }
 }
 
-/** `/monitor` 列表（纯函数，便于单测）。 */
-export function formatMonitorJobs(views: MonitorJobView[], _now = 0): string[] {
+/** `/monitor` 列表（纯函数，便于单测）。命令按显示列截断。 */
+export function formatMonitorJobs(views: MonitorJobView[], _now = 0, width?: number): string[] {
   if (views.length === 0) {
     return [
       "当前没有监视。用法：/monitor [--for <时长>] <命令> 启动；模型可用 monitor 工具。",
     ];
   }
   const lines = views.map((v) => {
-    const cmd = summarizeCommand(v.description || v.command);
-    return `  ${v.id}  ${monitorStatusLabel(v.status)}  剩余 ${formatRemaining(v.remainingMs)}  已回流 ${v.flushedCount} 条  ${cmd}`;
+    const prefix = `  ${v.id}  ${monitorStatusLabel(v.status)}  剩余 ${formatRemaining(v.remainingMs)}  已回流 ${v.flushedCount} 条  `;
+    return `${prefix}${fitAfterPrefix(prefix, v.description || v.command, width)}`;
   });
   lines.push("/monitor stop <id> 取消一条 · /monitor stop all 全部停止");
   return lines;

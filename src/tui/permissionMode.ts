@@ -5,8 +5,9 @@
  *  1. `cycleMode`：Shift+Tab / Alt+M 的下一档。顺序必须与 `/mode` 的档位一致：
  *     ask → auto-edit → auto-all → plan → ask。plan 是**只读闸门**，不是 `/plan`
  *     的交互规划工作流（后者由 status.planning 单独表示）。
- *  2. `accentRole`：输入框上下横线的强调色。状态条把 auto-edit 显示成 `edit`、
- *     auto-all 显示成 `yolo`（现有口径），这里要能同时认规范名与别名。
+ *  2. `accentRole`：输入框上下横线的强调色。状态行只显示规范名
+ *     ask / auto-edit / auto-all / plan。`edit` / `yolo` 只是读入别名，
+ *     这里仍要认它们，好让别名落到和规范名同一套颜色。
  *
  * 刻意不出现 Claude Code 的 default / acceptEdits / bypassPermissions 名称。
  */
@@ -17,7 +18,7 @@ export type PermissionModeName = "ask" | "auto-edit" | "auto-all" | "plan";
 /** 循环顺序（`/mode` 的四个档位）。 */
 export const MODE_CYCLE: readonly PermissionModeName[] = ["ask", "auto-edit", "auto-all", "plan"];
 
-/** 状态条别名 → 规范名（显示名沿用现有口径，不改）。 */
+/** 读入别名 → 规范名。edit / yolo 不用于显示。 */
 const ALIASES: Record<string, PermissionModeName> = {
   ask: "ask",
   "auto-edit": "auto-edit",
@@ -27,10 +28,15 @@ const ALIASES: Record<string, PermissionModeName> = {
   plan: "plan",
 };
 
-/** 把状态条里的 mode 字符串归一成规范名；未知返回 null。 */
+/** 把 mode 字符串归一成规范名；未知返回 null。edit / yolo 只在这里被认作别名。 */
 export function normalizeMode(mode: string | undefined | null): PermissionModeName | null {
   if (typeof mode !== "string") return null;
   return ALIASES[mode.trim().toLowerCase()] ?? null;
+}
+
+/** 状态行显示名。别名读入后仍显示规范名；认不出的字符串原样保留。 */
+export function displayModeName(mode: string): string {
+  return normalizeMode(mode) ?? mode;
 }
 
 /** 下一档：ask → auto-edit → auto-all → plan → ask（未知档从 ask 起）。 */
@@ -47,8 +53,8 @@ export type AccentRole = keyof typeof palette;
  * 输入框横线强调色：
  *  - shell 模式 `!`：amber（与现有 shell warn 同色）
  *  - plan（只读闸门）：cyan
- *  - auto-edit / edit：magenta
- *  - auto-all / yolo：red
+ *  - auto-edit（读入别名 edit）：magenta
+ *  - auto-all（读入别名 yolo）：red
  *  - 其余（ask / 未知）：dimGreen —— 与旧外观（`c.dim`）一致，默认观感不变
  */
 export function accentRole(mode: string | undefined | null, shellMode: boolean, planning = false): AccentRole {

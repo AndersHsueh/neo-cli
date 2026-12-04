@@ -9,6 +9,7 @@
  *  /automation runs [id]
  *  /automation daemon start|stop|status
  */
+import { fitAfterPrefix } from "../ui/theme.ts";
 import { describeSchedule, nextRunAfter } from "./schedule.ts";
 import type { Automation, AutomationRun, AutomationState } from "./types.ts";
 
@@ -92,24 +93,26 @@ function whenLabel(a: Automation, now: number): string {
   return `${secs}s 后`;
 }
 
-export function formatAutomationList(state: AutomationState, now: number): string[] {
+export function formatAutomationList(state: AutomationState, now: number, width?: number): string[] {
   if (state.automations.length === 0) {
     return ["当前没有本地定时任务（/automation add <名称> --every 2h -- <提示> 创建）"];
   }
   return state.automations.map((a) => {
     const flag = a.enabled ? "●" : "○";
-    const prompt = a.prompt.length > 50 ? `${a.prompt.slice(0, 50)}…` : a.prompt;
-    return `${flag} ${a.id}  ${a.name} · ${describeSchedule(a.schedule)} · ${whenLabel(a, now)} · ${prompt}`;
+    const prefix = `${flag} ${a.id}  ${a.name} · ${describeSchedule(a.schedule)} · ${whenLabel(a, now)} · `;
+    return `${prefix}${fitAfterPrefix(prefix, a.prompt, width)}`;
   });
 }
 
-export function formatAutomationRuns(runs: AutomationRun[]): string[] {
+export function formatAutomationRuns(runs: AutomationRun[], width?: number): string[] {
   if (runs.length === 0) return ["暂无运行记录"];
+  // 只展示最近 20 条。这是条数上限，不是按码元截文案。
   return runs.slice(0, 20).map((r) => {
     const at = new Date(r.startedAt).toLocaleString();
     const mark = r.status === "ok" ? "✓" : r.status === "error" ? "✖" : "…";
+    const prefix = `${mark} ${at}  ${r.automationId}  exit=${r.exitCode ?? "-"}  `;
     const tail = r.error || r.output.split("\n").slice(-1)[0] || "";
-    return `${mark} ${at}  ${r.automationId}  exit=${r.exitCode ?? "-"}  ${tail.slice(0, 120)}`;
+    return `${prefix}${fitAfterPrefix(prefix, tail, width)}`;
   });
 }
 

@@ -31,7 +31,11 @@ export function askAbortError(): DOMException {
 export function ask(this: Composer, question: string, signal?: AbortSignal): Promise<string> {
   if (signal?.aborted) return Promise.reject(askAbortError());
   if (!this.askBlocked() && this.askQueue.length > 0) this.pumpAskQueue();
-  if (this.askBlocked() || this.askQueue.length > 0) {
+  // 已有还没弹出的选择：先让它占住画面。后来的审批排队，不盖住这张选择。
+  if (!this.askBlocked() && this.askQueue.length === 0 && this.selectQueue.length > 0) {
+    this.pumpSelectQueue();
+  }
+  if (this.askBlocked() || this.askQueue.length > 0 || this.selectQueue.length > 0) {
     return new Promise<string>((resolve, reject) => {
       const entry: QueuedAsk = { question, signal, resolve, reject, onAbort: () => {} };
       entry.onAbort = () => {

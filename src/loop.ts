@@ -11,6 +11,8 @@
  *
  * 这不是 Agent 主循环；主循环在 `src/agent/loop.ts`。
  */
+import { fitAfterPrefix } from "./ui/theme.ts";
+
 export type LoopMode = "interval" | "self";
 
 export interface LoopSpec {
@@ -104,8 +106,8 @@ export function formatInterval(ms: number): string {
   return `${Math.round(ms / 1_000)} 秒`;
 }
 
-/** `/loop` 无参时的状态行（纯函数，便于单测）。 */
-export function formatLoopStatus(state: LoopState | null, now: number): string[] {
+/** `/loop` 无参时的状态行（纯函数，便于单测）。提示按显示列截断。 */
+export function formatLoopStatus(state: LoopState | null, now: number, width?: number): string[] {
   if (!state) return ["当前没有循环（/loop <间隔> <提示> 启动，/loop self <提示> 自节奏）"];
   const { spec } = state;
   const modeText = spec.mode === "self" ? "自节奏（上一轮结束后）" : `每 ${formatInterval(spec.intervalMs)}`;
@@ -119,7 +121,8 @@ export function formatLoopStatus(state: LoopState | null, now: number): string[]
   } else if (spec.mode === "self") {
     lines.push("下次唤醒：等待本轮结束");
   }
-  lines.push(`提示：${spec.prompt.length > 60 ? `${spec.prompt.slice(0, 60)}…` : spec.prompt}`);
+  const promptPrefix = "提示：";
+  lines.push(`${promptPrefix}${fitAfterPrefix(promptPrefix, spec.prompt, width)}`);
   return lines;
 }
 

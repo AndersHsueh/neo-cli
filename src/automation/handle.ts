@@ -101,7 +101,7 @@ export async function handleAutomation(arg: string, ui: Console, cfg: Config): P
     return;
   }
   if (parsed.kind === "list") {
-    for (const line of formatAutomationList(loadState(dir), Date.now())) ui.line(line);
+    for (const line of formatAutomationList(loadState(dir), Date.now(), ui.width)) ui.line(line);
     ui.line(c.dim("  关闭交互会话后任务仍在；机器重启需由 launchd/systemd 拉起（见文档）。"));
     return;
   }
@@ -147,7 +147,7 @@ export async function handleAutomation(arg: string, ui: Console, cfg: Config): P
   }
   if (parsed.kind === "runs") {
     const runs = loadState(dir).runs.filter((r) => !parsed.id || r.automationId === parsed.id);
-    for (const line of formatAutomationRuns(runs)) ui.line(line);
+    for (const line of formatAutomationRuns(runs, ui.width)) ui.line(line);
     return;
   }
   // daemon

@@ -125,8 +125,8 @@ export class MonitorTable {
       .map((j) => this.toView(j, now));
   }
 
-  formatList(): string[] {
-    return formatMonitorJobs(this.list(), this.now());
+  formatList(width?: number): string[] {
+    return formatMonitorJobs(this.list(), this.now(), width);
   }
 
   start(opts: {

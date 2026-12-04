@@ -498,13 +498,13 @@ export function createRepl(s: AppSession): ReplState {
                 loop: {
                   start: (spec) => repl.loopScheduler.start(spec),
                   stop: () => repl.loopScheduler.stop(),
-                  status: () => formatLoopStatus(repl.loopScheduler.state, Date.now()),
+                  status: (width?: number) => formatLoopStatus(repl.loopScheduler.state, Date.now(), width),
                 },
                 // issue #24：目标驱动自动续跑（完成条件 = 检查命令 exit 0）
                 drive: {
                   start: (spec) => repl.drive.start(spec),
                   stop: () => repl.drive.stop(),
-                  status: () => formatDriveState(repl.drive.state),
+                  status: (width?: number) => formatDriveState(repl.drive.state, width),
                 },
                 // issue #27：按轮次回滚（代码 / 对话 / 两者）
                 rewind: {
@@ -541,7 +541,7 @@ export function createRepl(s: AppSession): ReplState {
                 monitors: {
                   start: (opts) => sessionMonitors.start({ command: opts.command, cwd: cfg.cwd, timeoutMs: opts.timeoutMs, description: opts.description }),
                   stop: (target) => sessionMonitors.stop(target),
-                  listLines: () => sessionMonitors.formatList(),
+                  listLines: (width?: number) => sessionMonitors.formatList(width),
                 },
                 // #58：编辑器 AI 注释触发。
                 watchFiles: {

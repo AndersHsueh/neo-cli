@@ -196,8 +196,8 @@ export function handleAskUserKey(this: Composer, action: KeyAction): void {
       return;
     }
     if (action.type === "escape" || action.type === "ctrl-c") {
+      // 自定义输入态：Esc 与 Ctrl+C 都只取消当前提问。Ctrl+C 不武装退出。
       this.finishAskUser(s, { status: "canceled" });
-      if (action.type === "ctrl-c") this.handleCtrlC();
       return;
     }
     if (action.type === "insert") s.customBuf.insert(action.text);
@@ -239,8 +239,8 @@ export function handleAskUserKey(this: Composer, action: KeyAction): void {
     return;
   }
   if (action.type === "escape" || action.type === "ctrl-c") {
+    // 选项态：Esc 与 Ctrl+C 都只取消当前提问。Ctrl+C 不武装退出。
     this.finishAskUser(s, { status: "canceled" });
-    if (action.type === "ctrl-c") this.handleCtrlC();
   }
 }
 
@@ -282,10 +282,10 @@ export function handleAskKey(this: Composer, action: KeyAction): void {
     return;
   }
   if (action.type === "ctrl-c") {
-    // 审批中 Ctrl+C = 拒绝 + 恢复「取消本轮 / 双击退出」语义（v0.2.4 的 SIGINT 行为）。
+    // 只拒绝当前这张。不调用 handleCtrlC，不武装退出。
+    // 队列里的下一张由 finishAsk 照常弹出。退出仍走普通输入上的 Ctrl+C。
     this.finishAsk();
     ask.resolve("");
-    this.handleCtrlC();
     return;
   }
   if (action.type === "insert") ask.buf.insert(action.text);

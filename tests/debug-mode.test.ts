@@ -442,10 +442,13 @@ describe("e. 状态行与 -p 口径", () => {
       ctxUsage: 0.1, elapsedMs: 0, active: false, tokensTotal: 0, width: 200,
     };
     const plain = statusSegments(base).map((s) => s.text);
-    expect(plain).toContain("yolo");
+    // yolo 只是读入别名。状态行显示规范名 auto-all，排障态仍盖过它。
+    expect(plain).toContain("auto-all");
+    expect(plain).not.toContain("yolo");
     const debug = statusSegments({ ...base, debugging: true }).map((s) => s.text);
     expect(debug).toContain("debugging · 排障中");
     expect(debug).not.toContain("yolo");
+    expect(debug).not.toContain("auto-all");
   });
 
   test("planning 优先于 debugging（两者同时真时不叠加）", () => {

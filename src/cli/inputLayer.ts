@@ -165,9 +165,8 @@ export async function runInteractive(s: AppSession): Promise<number> {
         tier: tierDisplayName(cfg.modelTier),
         // issue #79：状态条与输入框强调色要跟随运行中的 agent.mode
         //（/mode 与 Shift+Tab 会改它）。启动时的 args.mode 会过时。
-        // 显示名仍把 auto-edit / auto-all 写成 edit / yolo（现有口径）。
-        mode:
-          agent.mode === "auto-edit" ? "edit" : agent.mode === "auto-all" ? "yolo" : agent.mode,
+        // 显示规范名 ask / auto-edit / auto-all / plan，与 /mode、? 帮助、Shift+Tab 相同。
+        mode: agent.mode,
         // 规划态（issue #14）单独显示，避免与 /mode plan 的只读闸门混淆。
         planning: agent.planning,
         debugging: agent.debugging,

@@ -14,6 +14,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { writeJsonAtomic } from "../mailbox/state.ts";
+import { fitAfterPrefix } from "../ui/theme.ts";
 
 export type MemberStatus = "starting" | "working" | "idle" | "done" | "lost";
 
@@ -253,13 +254,16 @@ const STATUS_LABEL: Record<MemberStatus, string> = {
   lost: "已失联",
 };
 
-/** 人类可读的队伍快照（/team 命令与 team_status 工具共用口径）。 */
-export function formatTeam(team: TeamFile): string {
+/** 人类可读的队伍快照（/team 命令与 team_status 工具共用口径）。任务文案按显示列截断。 */
+export function formatTeam(team: TeamFile, width?: number): string {
   const lines = [`队伍 ${team.id}（队长 ${team.leadSession}）`, "成员："];
   if (team.members.length === 0) lines.push("  （无）");
   for (const m of team.members) {
     lines.push(`  - @${m.name} [${STATUS_LABEL[m.status] ?? m.status}] ${m.role} · ${m.session}`);
-    if (m.assignment) lines.push(`    任务：${m.assignment.replace(/\s+/g, " ").slice(0, 160)}`);
+    if (m.assignment) {
+      const prefix = "    任务：";
+      lines.push(`${prefix}${fitAfterPrefix(prefix, m.assignment, width)}`);
+    }
   }
   lines.push("共享任务：");
   if (team.tasks.length === 0) lines.push("  （无）");

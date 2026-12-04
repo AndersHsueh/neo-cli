@@ -690,6 +690,10 @@ export class Composer {
     if (this.askQueue.length > 0) {
       extras.push(truncateAnsi(c.dim(`等待审批 · ${this.askQueue.length}`), width));
     }
+    // 当前可见的 select 在 this.select 里，不计入 N。与 askQueue 不含当前 ask 相同。
+    if (this.selectQueue.length > 0) {
+      extras.push(truncateAnsi(c.dim(`等待选择 · ${this.selectQueue.length}`), width));
+    }
     // issue #31：`/` 命令菜单画在输入框上方（extras 区），替代旧的单行候选 hint。
     this.syncCommandMenu();
     const workflowFoot = workflowKeyLine(this);

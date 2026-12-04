@@ -241,7 +241,7 @@ describe("A87 命令解析与列表文案", () => {
     expect(parseMonitorCommand("--for 10m").kind).toBe("error");
   });
 
-  test("A4 列表文案：空态说明怎么启动；有任务含 id/状态/剩余/已回流/命令摘要/页脚；命令约 60 字截断", () => {
+  test("A4 列表文案：空态说明怎么启动；有任务含 id/状态/剩余/已回流/命令摘要/页脚；超长命令会截断", () => {
     const empty = formatMonitorJobs([], 0).join("\n");
     expect(empty).toMatch(/\/monitor/);
     expect(empty).not.toContain("/ps");

@@ -336,16 +336,22 @@ describe("C4i 模态粘贴 / 审批 Ctrl+C / suspend（v0.3.0 质量审查补充
     h.composer.stop();
   });
 
-  test("C4j 审批态 Ctrl+C = 拒绝 + 取消本轮；再按一次退出", async () => {
+  test("C4j 审批态 Ctrl+C 只拒绝当前卡，不取消本轮、不武装退出", async () => {
     const h = makeHarness();
     h.composer.setBusy(true);
-    const p = h.composer.ask("允许？");
+    const first = h.composer.ask("允许？");
+    const second = h.composer.ask("下一张？");
     special(h, { name: "c", ctrl: true });
-    expect(await p).toBe("");
-    expect(h.cancels).toBe(1);
+    expect(await first).toBe("");
+    expect(h.cancels).toBe(0);
+    expect(h.exits).toBe(0);
+    expect(h.composer.armedExit).toBe(false);
+    expect(h.composer.compose().rows.join("\n")).toContain("下一张");
     h.setNow(1_000_500);
     special(h, { name: "c", ctrl: true });
-    expect(h.exits).toBe(1);
+    expect(await second).toBe("");
+    expect(h.exits).toBe(0);
+    expect(h.composer.armedExit).toBe(false);
     h.composer.stop();
   });
 

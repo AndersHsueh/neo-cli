@@ -79,7 +79,7 @@ export interface CommandContext {
   drive?: {
     start: (spec: DriveSpec) => { ok: true } | { ok: false; error: string };
     stop: () => void;
-    status: () => string[];
+    status: (width?: number) => string[];
   };
   /** 按轮次回滚（issue #27）：列出轮次 / 回滚到某轮之前。不传 = 不支持。 */
   rewind?: {
@@ -100,7 +100,7 @@ export interface CommandContext {
   monitors?: {
     start: (opts: { command: string; timeoutMs: number; description?: string }) => { ok: true; id: string; timeoutMs: number } | { ok: false; error: string };
     stop: (target: string) => number;
-    listLines: () => string[];
+    listLines: (width?: number) => string[];
   };
   /** #58：编辑器 AI 注释触发（AI! 改码 / AI? 提问）。不传 = 当前入口不支持。 */
   watchFiles?: {
@@ -131,7 +131,7 @@ export interface CommandContext {
   loop?: {
     start: (spec: LoopSpec) => void;
     stop: () => void;
-    status: () => string[];
+    status: (width?: number) => string[];
   };
   memoryMode?: "interactive" | "oneshot";
   /**
