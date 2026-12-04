@@ -66,7 +66,7 @@ import {
   formatCwdForDisplay,
 } from "./cdWorkdir.ts";
 import { requestProcessExit } from "./exitGuard.ts";
-import { workflowRunningCount } from "../workflow/runtime.ts";
+import { workflowBusyCounts } from "../workflow/runtime.ts";
 import { announceWorkflowIfExposed } from "../workflow/session.ts";
 
 import type { CommandContext } from "./commandContext.ts";
@@ -317,7 +317,7 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         turnActive,
         wikiRunning: ctx.wikiMaintainer?.running === true,
         backgroundTasks: (ctx.tasks?.list() ?? []).map((t) => ({ status: t.status, ...(t.kind ? { kind: t.kind } : {}) })),
-        workflowRunning: workflowRunningCount(),
+        ...workflowBusyCounts(),
       });
       const result = await changeSessionCwd(arg, {
         cfg,

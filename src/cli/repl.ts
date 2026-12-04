@@ -1,7 +1,7 @@
 import { bindExitGuardSources } from "./exitGuard.ts";
 import { dispatchCommand } from "./commands.ts";
 import { forkBusyReason } from "./forkSession.ts";
-import { workflowRunningCount } from "../workflow/runtime.ts";
+import { workflowBusyCounts } from "../workflow/runtime.ts";
 import { makePreviousCwdSlot } from "./cdWorkdir.ts";
 import { lspServers } from "../lsp/index.ts";
 import { persist, showStats } from "./sessions.ts";
@@ -334,7 +334,7 @@ export function createRepl(s: AppSession): ReplState {
         wikiRunning: s.wikiMaintainer?.running, backgroundTasks: s.backgroundTasks?.list(),
         shells: backgroundShells.list(), loopRunning: repl.loopScheduler.state !== null,
         driveRunning: repl.drive.state?.status === "running",
-        workflowRunning: workflowRunningCount() });
+        ...workflowBusyCounts() });
       if (busy) { ui.warn(`无法分叉：${busy}`); return; }
     }
     const bound = bindAttachments(line, attachments);

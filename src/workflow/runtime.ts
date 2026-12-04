@@ -90,6 +90,20 @@ export function workflowRunningCount(): number {
   return active?.runningCount() ?? 0;
 }
 
+/** /cd 与 /fork 的忙碌文案：暂停与运行中分开数。没有运行时则都是 0。 */
+export function workflowBusyCounts(): {
+  workflowRunning: number;
+  workflowOpen: { running: number; paused: number };
+} {
+  let running = 0;
+  let paused = 0;
+  for (const run of active?.list() ?? []) {
+    if (run.status === "running") running += 1;
+    else if (run.status === "paused") paused += 1;
+  }
+  return { workflowRunning: running + paused, workflowOpen: { running, paused } };
+}
+
 export class WorkflowRuntime {
   /** 打开成功的确认行只打一次。规划态先不打，离开规划后再打。 */
   enableAnnounced = false;

@@ -72,8 +72,16 @@ export function cwdSwitchBusyReason(opts: {
   turnActive?: boolean;
   wikiRunning?: boolean;
   backgroundTasks?: Array<{ status: string; kind?: string }>;
-  /** 运行中的工作流个数。0 / 缺省 = 不拦（开关关掉且没有在跑的 run 时与原来一致）。 */
+  /**
+   * 未结束的工作流个数（运行中与已暂停都算）。0 / 缺省 = 不拦。
+   * 只有个数、分不清状态时，文案说「未结束（暂停也算）」，不说正在运行。
+   */
   workflowRunning?: number;
+  /**
+   * 能分清运行中与已暂停时传入。暂停仍占用，只是不再被说成正在运行。
+   * 与 exitGuard 一样用「运行中 / 已暂停」。
+   */
+  workflowOpen?: { running: number; paused: number };
 }): string | null {
   if (opts.turnActive) return "本轮 turn / 工具循环正在进行，不能切换工作目录（等这一轮结束再 /cd）";
   if (opts.wikiRunning) return "后台 wiki worker 正在运行，不能切换工作目录（等它结束再 /cd）";
@@ -86,9 +94,18 @@ export function cwdSwitchBusyReason(opts: {
     if (wiki > 0) parts.push(`wiki 任务 ${wiki} 个`);
     return `${parts.join("、")}正在运行，不能切换工作目录（/tasks 查看进度，或等它们结束）`;
   }
-  const workflows = opts.workflowRunning ?? 0;
-  if (workflows > 0) {
-    return `工作流 ${workflows} 个正在运行，不能切换工作目录（/workflows 查看，/workflows stop 停止）`;
+  const open = opts.workflowOpen;
+  const wfRunning = open?.running ?? 0;
+  const wfPaused = open?.paused ?? 0;
+  const known = wfRunning + wfPaused;
+  const total = known > 0 ? known : (opts.workflowRunning ?? 0);
+  if (total > 0) {
+    let what: string;
+    if (open && wfRunning > 0 && wfPaused > 0) what = `工作流 ${wfRunning} 个运行中、${wfPaused} 个已暂停`;
+    else if (open && wfPaused > 0) what = `工作流 ${wfPaused} 个已暂停`;
+    else if (open && wfRunning > 0) what = `工作流 ${wfRunning} 个运行中`;
+    else what = `工作流 ${total} 个未结束（暂停也算）`;
+    return `${what}，不能切换工作目录（/workflows 查看，/workflows stop 停止）`;
   }
   return null;
 }

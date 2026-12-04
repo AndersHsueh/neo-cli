@@ -5,7 +5,7 @@ import type { CommandContext } from "./commandContext.ts";
 import { chooseSessionName } from "../sessionName.ts";
 import { mailboxRoot } from "../mailbox/types.ts";
 import { cwdSwitchBusyReason } from "./cdWorkdir.ts";
-import { workflowRunningCount } from "../workflow/runtime.ts";
+import { workflowBusyCounts } from "../workflow/runtime.ts";
 import { composeSessionProjectMemory, settleSessionAdditionalDirs } from "./additionalDirs.ts";
 import { canonicalize } from "../worktree.ts";
 import { forkWorktreeBinding } from "./sessionWorktree.ts";
@@ -18,6 +18,8 @@ export function forkBusyReason(opts: {
   loopRunning?: boolean;
   driveRunning?: boolean;
   workflowRunning?: number;
+  /** 能分清时传入。暂停仍拦截，文案不再说正在运行。 */
+  workflowOpen?: { running: number; paused: number };
 }): string | null {
   const busy = cwdSwitchBusyReason(opts);
   if (busy) {
@@ -69,7 +71,7 @@ export async function handleFork(arg: string, ctx: CommandContext): Promise<void
     wikiRunning: ctx.wikiMaintainer?.running,
     backgroundTasks: ctx.tasks?.list(), shells: ctx.shells?.list(),
     loopRunning: ctx.loopRunning?.(), driveRunning: ctx.driveRunning?.(),
-    workflowRunning: workflowRunningCount(),
+    ...workflowBusyCounts(),
   });
   if (busy) { ui.warn(`无法分叉：${busy}`); return; }
   ctx.prepareFork?.();
