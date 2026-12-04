@@ -6,7 +6,7 @@
  *   ──────── neo · <cwd> ──────────
  *   ❯ 输入（多行 / 折行 / 光标反显）
  *   ──────────────────────────────
- *   model · tier · mode · ⎇ branch · ctx ▓▓░░░ 42% · 0:42 · 12.3k tok
+ *   model · tier · mode · ⎇ branch · ctx ▓▓░░░ 42% · 0:42 · 12.3k tok·主
  *
  * 设计依据：
  *  - M0（scripts/tui-probe.ts）：raw mode + emitKeypressEvents 可用；Ctrl+J 看 sequence("\n")、
@@ -21,7 +21,7 @@
 import { emitKeypressEvents } from "node:readline";
 import { c, displayWidth, truncate } from "../ui/theme.ts";
 import type { CommandEntry } from "../input/completion.ts";
-import { reduce as reduceSelect, type SelectOption, type SelectState } from "../ui/select.ts";
+import { type SelectOption, type SelectState } from "../ui/select.ts";
 import {
   buildAskOptions,
   reduceAskUser,
@@ -114,7 +114,10 @@ import {
   ask,
   askBlocked,
   beginAsk,
+  beginChoose,
+  choose,
   pumpAskQueue,
+  pumpSelectQueue,
   askAbortError,
   type QueuedAsk,
 } from "./composerAsk.ts";
@@ -323,6 +326,8 @@ export class Composer {
   askState: AskState | null = null;
   /** 当前模态还没结束时排进来的审批。界面可标「等待审批」，但不算已回答。 */
   askQueue: QueuedAsk[] = [];
+  /** 可见 ask / ask_user 期间排进来的 select。不盖住正在看的确认。 */
+  selectQueue: Array<() => void> = [];
   askUserState: AskUserSession | null = null;
   /** Ctrl+R 反向检索会话（issue #74）：null = 不在检索态。 */
   search: HistorySearchSession | null = null;
@@ -881,7 +886,10 @@ export class Composer {
   ask = ask;
   askBlocked = askBlocked;
   beginAsk = beginAsk;
+  beginChoose = beginChoose;
+  choose = choose;
   pumpAskQueue = pumpAskQueue;
+  pumpSelectQueue = pumpSelectQueue;
   // ---------------------------------------------------------------- 模态
 
   /**
@@ -896,36 +904,18 @@ export class Composer {
     else ask.resolve("");
   }
 
-  /** 选择菜单：↑↓/Enter/Esc，返回 null = 取消。 */
-  choose<T>(question: string, options: SelectOption<T>[], initial = 0): Promise<T | null> {
-    if (this.select || options.length === 0) return Promise.resolve(null);
-    const viewport = Math.max(1, Math.min(options.length, Math.min(10, this.maxFrameRows() - 7)));
-    const cursor = Math.min(Math.max(0, Math.trunc(initial)), options.length - 1);
-    return new Promise<T | null>((resolve) => {
-      this.select = {
-        question,
-        options: options as SelectOption<unknown>[],
-        // 唯一状态机复用 ui/select.ts 的 reduce（clamp + scroll 跟随），composeSelect 只负责画。
-        state: reduceSelect(
-          { cursor, scroll: 0 },
-          { type: "resize", viewportRows: viewport },
-          options.length,
-          viewport,
-        ),
-        viewport,
-        resolve: (v) => resolve(v as T | null),
-      };
-      this.mode = "select";
-      this.scheduleRender();
-    });
-  }
-
   /**
    * askUser 模态（v0.4.1 B2）：单选 / 多选 / 自由输入。
    * 已有任何模态时返回 canceled（工具层会把它作为「当前不可提问」）。
    */
   askUser(req: AskUserRequest): Promise<AskUserAnswer> {
-    if (this.askUserState || this.select || this.askState) {
+    if (
+      this.askUserState ||
+      this.select ||
+      this.askState ||
+      this.askQueue.length > 0 ||
+      this.selectQueue.length > 0
+    ) {
       return Promise.resolve({ status: "canceled" });
     }
     const options = buildAskOptions(req);

@@ -8,6 +8,7 @@
  */
 import { TextBuffer } from "./buffer.ts";
 import { stripAnsi } from "./ansi.ts";
+import { reduce as reduceSelect, type SelectOption } from "../ui/select.ts";
 import type { Composer } from "./composer.ts";
 
 /** 还没轮到的审批问句。不得提前 resolve。 */
@@ -101,5 +102,62 @@ export function pumpAskQueue(this: Composer): void {
     });
     return;
   }
+  this.pumpSelectQueue();
   this.scheduleRender();
+}
+
+/**
+ * 选择菜单：↑↓/Enter/Esc，返回 null = 取消。
+ * 已有 select 或没有选项：立刻 null。
+ * 可见 ask / ask_user，或还有没弹出的审批：先排队，不把 mode 改成 select。
+ */
+export function choose<T>(this: Composer, question: string, options: SelectOption<T>[], initial = 0): Promise<T | null> {
+  if (this.select || options.length === 0) return Promise.resolve(null);
+  if (this.askState || this.askUserState || this.askQueue.length > 0 || this.selectQueue.length > 0) {
+    return new Promise<T | null>((resolve) => {
+      this.selectQueue.push(() => {
+        void this.beginChoose(question, options, initial).then(resolve);
+      });
+      this.scheduleRender();
+    });
+  }
+  return this.beginChoose(question, options, initial);
+}
+
+/** 真正打开选择菜单。调用方保证此刻没有别的模态。 */
+export function beginChoose<T>(
+  this: Composer,
+  question: string,
+  options: SelectOption<T>[],
+  initial = 0,
+): Promise<T | null> {
+  if (this.select || options.length === 0 || this.askState || this.askUserState) {
+    return Promise.resolve(null);
+  }
+  const viewport = Math.max(1, Math.min(options.length, Math.min(10, this.maxFrameRows() - 7)));
+  const cursor = Math.min(Math.max(0, Math.trunc(initial)), options.length - 1);
+  return new Promise<T | null>((resolve) => {
+    this.select = {
+      question,
+      options: options as SelectOption<unknown>[],
+      state: reduceSelect(
+        { cursor, scroll: 0 },
+        { type: "resize", viewportRows: viewport },
+        options.length,
+        viewport,
+      ),
+      viewport,
+      resolve: (v) => resolve(v as T | null),
+    };
+    this.mode = "select";
+    this.scheduleRender();
+  });
+}
+
+/** 审批都结束之后再打开排队的 select。可见 ask 还在时什么都不做。 */
+export function pumpSelectQueue(this: Composer): void {
+  if (this.askBlocked() || this.askQueue.length > 0 || this.select) return;
+  const start = this.selectQueue.shift();
+  if (!start) return;
+  start();
 }

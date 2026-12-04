@@ -260,6 +260,101 @@ describe("#142 会话级确认排队", () => {
     }
   });
 
+  test("TUI-10 可见 ask 不被 select 盖住；回答后才出现选择", async () => {
+    const h = makeHarness();
+    try {
+      const asked = h.composer.ask("允许写入？");
+      const chosen = h.composer.choose("选一个方案", [
+        { label: "甲", value: "a" },
+        { label: "乙", value: "b" },
+      ]);
+      expect(h.composer.mode).toBe("ask");
+      expect(h.composer.askState).not.toBeNull();
+      expect(frame(h)).toContain("允许写入");
+      expect(frame(h)).not.toContain("选一个方案");
+      await stillPending(asked);
+      await stillPending(chosen);
+      answerYes(h);
+      expect(await asked).toBe("y");
+      expect(h.composer.mode).toBe("select");
+      expect(frame(h)).toContain("选一个方案");
+      expect(frame(h)).not.toContain("允许写入");
+      key(h, "return", { sequence: "\r" });
+      expect(await chosen).toBe("a");
+      expect(h.composer.mode).toBe("normal");
+      expect(h.composer.askState).toBeNull();
+    } finally {
+      h.stop();
+    }
+  });
+
+  test("TUI-10 可见 ask 上 Esc 仍是空串，随后才弹出排队的 select", async () => {
+    const h = makeHarness();
+    try {
+      const asked = h.composer.ask("第一张？");
+      const chosen = h.composer.choose("选一个方案", [{ label: "甲", value: "a" }]);
+      expect(h.composer.mode).toBe("ask");
+      key(h, "escape");
+      expect(await asked).toBe("");
+      expect(h.composer.mode).toBe("select");
+      expect(frame(h)).toContain("选一个方案");
+      await stillPending(chosen);
+      key(h, "escape");
+      expect(await chosen).toBeNull();
+    } finally {
+      h.stop();
+    }
+  });
+
+  test("TUI-10 可见 ask_user 时 choose 不盖住提问", async () => {
+    const h = makeHarness();
+    try {
+      const user = h.composer.askUser({ question: "项目名？", options: [{ label: "是" }] });
+      const chosen = h.composer.choose("选一个方案", [{ label: "甲", value: "a" }]);
+      expect(h.composer.mode).toBe("ask_user");
+      expect(frame(h)).toContain("项目名");
+      expect(frame(h)).not.toContain("选一个方案");
+      key(h, "escape");
+      expect(await user).toEqual({ status: "canceled" });
+      expect(h.composer.mode).toBe("select");
+      key(h, "return", { sequence: "\r" });
+      expect(await chosen).toBe("a");
+    } finally {
+      h.stop();
+    }
+  });
+
+  test("TUI-10 选择结束时若确认还在，回到 ask 而不是把确认留在普通输入下", () => {
+    const h = makeHarness();
+    try {
+      const asked = h.composer.ask("允许写入？");
+      h.composer.mode = "select";
+      h.composer.finishSelect();
+      const mode: string = h.composer.mode;
+      expect(mode).toBe("ask");
+      expect(h.composer.askState).not.toBeNull();
+      expect(frame(h)).toContain("允许写入");
+      void asked;
+    } finally {
+      h.stop();
+    }
+  });
+
+  test("TUI-10 已有 select 时再 choose 仍是取消，不替换当前菜单", async () => {
+    const h = makeHarness();
+    try {
+      const first = h.composer.choose("第一菜单", [{ label: "甲", value: "a" }]);
+      const second = h.composer.choose("第二菜单", [{ label: "乙", value: "b" }]);
+      expect(await second).toBeNull();
+      expect(frame(h)).toContain("第一菜单");
+      expect(frame(h)).not.toContain("第二菜单");
+      key(h, "return", { sequence: "\r" });
+      expect(await first).toBe("a");
+    } finally {
+      h.stop();
+    }
+  });
+
   test("#142 未弹出的 confirm 被 abort 时抛 AbortError，不是 false", async () => {
     const h = makeHarness();
     try {

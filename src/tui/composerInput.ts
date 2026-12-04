@@ -139,7 +139,11 @@ export async function openRewindMenu(this: Composer): Promise<void> {
       this.notice("还没有可回滚的轮次（只算用户轮次）");
       return;
     }
-    const target = await this.choose<number>(REWIND_TURN_QUESTION, turnMenuItems(turns), turns.length - 1);
+    const target = await this.choose<number>(
+      REWIND_TURN_QUESTION,
+      turnMenuItems(turns, { width: this.cols() }),
+      turns.length - 1,
+    );
     if (target === null) {
       this.notice("已取消");
       return;
@@ -164,9 +168,13 @@ export async function openRewindMenu(this: Composer): Promise<void> {
 }
 
 export function finishSelect(this: Composer): void {
-  this.mode = "normal";
   this.select = null;
+  // 选择不该盖住还在的确认。若 ask 还在，回到那张卡，而不是普通输入。
+  if (this.askState) this.mode = "ask";
+  else if (this.askUserState) this.mode = "ask_user";
+  else this.mode = "normal";
   this.pumpAskQueue();
+  this.scheduleRender();
 }
 
 export function handleAskUserKey(this: Composer, action: KeyAction): void {
