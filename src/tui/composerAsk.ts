@@ -1,0 +1,105 @@
+/**
+ * 会话级审批排队（issue #142）。
+ *
+ * 已有 ask / select / ask_user 时，后来的问句不返回空串
+ *（confirm 会把空串当成拒绝），等当前模态结束再弹出。
+ * 还没弹出就 abort 的，reject AbortError，不当成用户说了 No。
+ * Esc 只结束当前可见的那张，仍返回空串。
+ */
+import { TextBuffer } from "./buffer.ts";
+import { stripAnsi } from "./ansi.ts";
+import type { Composer } from "./composer.ts";
+
+/** 还没轮到的审批问句。不得提前 resolve。 */
+export interface QueuedAsk {
+  question: string;
+  signal?: AbortSignal;
+  resolve: (v: string) => void;
+  reject: (err: unknown) => void;
+  onAbort: () => void;
+}
+
+export function askAbortError(): DOMException {
+  return new DOMException("The operation was aborted.", "AbortError");
+}
+
+/**
+ * 审批问句：在帧里显示问题，Enter 返回输入内容、Esc 返回空串。
+ * 已有模态时先排队。
+ */
+export function ask(this: Composer, question: string, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) return Promise.reject(askAbortError());
+  if (!this.askBlocked() && this.askQueue.length > 0) this.pumpAskQueue();
+  if (this.askBlocked() || this.askQueue.length > 0) {
+    return new Promise<string>((resolve, reject) => {
+      const entry: QueuedAsk = { question, signal, resolve, reject, onAbort: () => {} };
+      entry.onAbort = () => {
+        const i = this.askQueue.indexOf(entry);
+        if (i < 0) return;
+        this.askQueue.splice(i, 1);
+        reject(askAbortError());
+        this.scheduleRender();
+        this.pumpAskQueue();
+      };
+      if (signal) signal.addEventListener("abort", entry.onAbort, { once: true });
+      this.askQueue.push(entry);
+      this.scheduleRender();
+    });
+  }
+  return this.beginAsk(question, signal);
+}
+
+/** 当前有模态时，新的审批先排队，不能盖掉正在看的那张。 */
+export function askBlocked(this: Composer): boolean {
+  return this.askState !== null || this.select !== null || this.askUserState !== null;
+}
+
+/** 把队首问句变成当前可见的审批。调用方保证此刻没有别的模态。 */
+export function beginAsk(this: Composer, question: string, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) return Promise.reject(askAbortError());
+  // Console.confirm 的 asker 参数是「已着色 + 带 ?/[y/N]」的整串提示；
+  // 自绘模态自己负责 ? 与占位提示，这里还原成纯问题。
+  const plain = stripAnsi(question)
+    .replace(/^\?\s*/, "")
+    .replace(/\s*\[y\/N\]\s*$/i, "")
+    .trim();
+  return new Promise<string>((resolve, reject) => {
+    const onAbort = (): void => {
+      this.cancelAsk();
+    };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    const settle = (fn: () => void): void => {
+      signal?.removeEventListener("abort", onAbort);
+      fn();
+    };
+    this.askState = {
+      question: plain,
+      buf: new TextBuffer(),
+      resolve: (v) => settle(() => resolve(v)),
+      reject: (err) => settle(() => reject(err)),
+    };
+    this.mode = "ask";
+    this.scheduleRender();
+  });
+}
+
+/** 当前模态结束后弹出下一张。已 abort 的直接拒绝，不当成用户说了 No。 */
+export function pumpAskQueue(this: Composer): void {
+  if (this.askBlocked()) return;
+  while (this.askQueue.length > 0) {
+    const next = this.askQueue.shift();
+    if (!next) return;
+    next.signal?.removeEventListener("abort", next.onAbort);
+    if (next.signal?.aborted) {
+      next.reject(askAbortError());
+      continue;
+    }
+    void this.beginAsk(next.question, next.signal).then(next.resolve, (err) => {
+      next.reject(err);
+      // beginAsk 在弹出前就拒绝时，这一张没有占住模态，继续下一张。
+      this.pumpAskQueue();
+    });
+    return;
+  }
+  this.scheduleRender();
+}

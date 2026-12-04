@@ -34,7 +34,7 @@ import { FrameRenderer } from "./frame.ts";
 import { TextBuffer, InputHistory, layoutBuffer } from "./buffer.ts";
 import { PasteMachine, type RawKey } from "./keys.ts";
 import { renderStatus, type StatusSnapshot, type StatusSegment } from "./status.ts";
-import { stripAnsi, truncateAnsi, wrapAnsi } from "./ansi.ts";
+import { truncateAnsi, wrapAnsi } from "./ansi.ts";
 import { TitleAnimator, type TitleView } from "./title.ts";
 import { EscDoublePress } from "./rewindMenu.ts";
 import type { Message } from "../llm.ts";
@@ -110,6 +110,14 @@ import {
   recordEdit,
   workflowKeyLine,
 } from "./composerEdit.ts";
+import {
+  ask,
+  askBlocked,
+  beginAsk,
+  pumpAskQueue,
+  askAbortError,
+  type QueuedAsk,
+} from "./composerAsk.ts";
 
 /** 状态行数据源（index.ts 提供闭包；width/queueCount 由 Composer 补）。 */
 export type ComposerStatus = Omit<StatusSnapshot, "width" | "queueCount">;
@@ -313,6 +321,8 @@ export class Composer {
   menuDismissedFor: string | null = null;
   select: SelectSession | null = null;
   askState: AskState | null = null;
+  /** 当前模态还没结束时排进来的审批。界面可标「等待审批」，但不算已回答。 */
+  askQueue: QueuedAsk[] = [];
   askUserState: AskUserSession | null = null;
   /** Ctrl+R 反向检索会话（issue #74）：null = 不在检索态。 */
   search: HistorySearchSession | null = null;
@@ -672,6 +682,9 @@ export class Composer {
     }
     if (this.noticeText) extras.push(truncateAnsi(`${c.warn("! ")}${c.warn(this.noticeText)}`, width));
     if (this.activity) extras.push(...wrapAnsi(c.dim(this.activity), width).slice(-1));
+    if (this.askQueue.length > 0) {
+      extras.push(truncateAnsi(c.dim(`等待审批 · ${this.askQueue.length}`), width));
+    }
     // issue #31：`/` 命令菜单画在输入框上方（extras 区），替代旧的单行候选 hint。
     this.syncCommandMenu();
     const workflowFoot = workflowKeyLine(this);
@@ -865,37 +878,11 @@ export class Composer {
   undo = undo;
   recordEdit = recordEdit;
   killBufferRange = killBufferRange;
+  ask = ask;
+  askBlocked = askBlocked;
+  beginAsk = beginAsk;
+  pumpAskQueue = pumpAskQueue;
   // ---------------------------------------------------------------- 模态
-
-  /** 审批问句：在帧里显示问题，Enter 返回输入内容、Esc 返回空串。 */
-  ask(question: string, signal?: AbortSignal): Promise<string> {
-    if (this.askState) return Promise.resolve("");
-    if (signal?.aborted) return Promise.reject(askAbortError());
-    // Console.confirm 的 asker 参数是「已着色 + 带 ?/[y/N]」的整串提示；
-    // 自绘模态自己负责 ? 与占位提示，这里还原成纯问题。
-    const plain = stripAnsi(question)
-      .replace(/^\?\s*/, "")
-      .replace(/\s*\[y\/N\]\s*$/i, "")
-      .trim();
-    return new Promise<string>((resolve, reject) => {
-      const onAbort = (): void => {
-        this.cancelAsk();
-      };
-      if (signal) signal.addEventListener("abort", onAbort, { once: true });
-      const settle = (fn: () => void): void => {
-        signal?.removeEventListener("abort", onAbort);
-        fn();
-      };
-      this.askState = {
-        question: plain,
-        buf: new TextBuffer(),
-        resolve: (v) => settle(() => resolve(v)),
-        reject: (err) => settle(() => reject(err)),
-      };
-      this.mode = "ask";
-      this.scheduleRender();
-    });
-  }
 
   /**
    * 取消进行中的 confirm/`ask` 模态（复用 finishAsk）：关掉 [y/N] 帧、
@@ -988,8 +975,4 @@ function paintRole(role: StatusSegment["role"], text: string): string {
     case "tier": return c.tier(text, text);
     default: return c.text(text);
   }
-}
-
-function askAbortError(): DOMException {
-  return new DOMException("The operation was aborted.", "AbortError");
 }
