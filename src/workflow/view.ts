@@ -29,7 +29,7 @@ export interface WorkflowFooterKey {
 }
 
 /**
- * 页脚 `p` 只在按下去一定能暂停或继续时给出。
+ * 页脚 Alt+P 只在按下去一定能暂停或继续时给出。
  * 多个未结束、开关关掉、已经结束：返回 null，调用方不要画灰键。
  */
 export function visibleWorkflowFooterKey(
@@ -40,10 +40,10 @@ export function visibleWorkflowFooterKey(
   const running = runs.filter((r) => r.status === "running");
   const paused = runs.filter((r) => r.status === "paused");
   if (running.length === 1 && paused.length === 0) {
-    return { id: running[0]!.id, action: "pause", label: "p 暂停" };
+    return { id: running[0]!.id, action: "pause", label: "Alt+P 暂停" };
   }
   if (paused.length === 1 && running.length === 0) {
-    return { id: paused[0]!.id, action: "resume", label: "p 继续" };
+    return { id: paused[0]!.id, action: "resume", label: "Alt+P 继续" };
   }
   return null;
 }

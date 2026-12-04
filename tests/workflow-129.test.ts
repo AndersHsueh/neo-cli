@@ -892,8 +892,16 @@ describe.serial("issue #129 动态工作流", () => {
     const running = footerSnap("running", "wf-1");
     const paused = footerSnap("paused", "wf-2");
     const done = footerSnap("done", "wf-3");
-    expect(visibleWorkflowFooterKey(true, [running])?.label).toBe("p 暂停");
-    expect(visibleWorkflowFooterKey(true, [paused])?.label).toBe("p 继续");
+    expect(visibleWorkflowFooterKey(true, [running])).toEqual({
+      id: "wf-1",
+      action: "pause",
+      label: "Alt+P 暂停",
+    });
+    expect(visibleWorkflowFooterKey(true, [paused])).toEqual({
+      id: "wf-2",
+      action: "resume",
+      label: "Alt+P 继续",
+    });
     expect(visibleWorkflowFooterKey(true, [running, { ...running, id: "wf-9" }])).toBeNull();
     expect(visibleWorkflowFooterKey(true, [paused, { ...paused, id: "wf-8" }])).toBeNull();
     expect(visibleWorkflowFooterKey(true, [running, paused])).toBeNull();
@@ -902,6 +910,8 @@ describe.serial("issue #129 动态工作流", () => {
     expect(visibleWorkflowFooterKey(false, [running])).toBeNull();
     expect(visibleWorkflowFooterKey(false, [paused])).toBeNull();
     expect(formatStatusText([paused])).toContain("已暂停");
+    expect(formatStatusText([paused])).not.toContain("Alt+P 暂停");
+    expect(formatStatusText([paused])).not.toContain("Alt+P 继续");
     expect(formatStatusText([paused])).not.toContain("p 暂停");
     expect(formatStatusText([paused])).not.toContain("p 继续");
     expect(formatWorkflowLines([paused]).join("\n")).not.toContain("/workflows pause");

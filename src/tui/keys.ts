@@ -68,7 +68,9 @@ export type KeyAction =
   | { type: "paste-start" }
   | { type: "paste-end" }
   // issue #97：F8 语音听写切换（禁用时首按仅开启不录音；录音与转写由 voice controller 负责）
-  | { type: "voice-toggle" };
+  | { type: "voice-toggle" }
+  // #140：Alt+P 暂停/继续工作流。只在页脚这一下真能做动作时才由 composer 消费。
+  | { type: "workflow-key" };
 
 /** 控制字符（含 Tab / LF / CR / DEL）；粘贴区间之外一律不可插入。 */
 const CONTROL = /[\x00-\x1f\x7f]/;
@@ -166,6 +168,7 @@ export function mapKey(k: RawKey): KeyAction | null {
 
   // 6) Alt/⌥ 组合键：←/→ 按词移动；B/F/D 是 emacs 同款按词移动/删除；Y 循环 kill ring；
   //    M 循环权限模式（与 Shift+Tab 同义）。
+  //    #140：Alt+P（meta && name==="p"）是工作流暂停/继续。Ctrl+P 已在上面回到 ↑，不要改。
   if (k.meta) {
     switch (k.name) {
       case "left": return { type: "word-left" };
@@ -175,6 +178,7 @@ export function mapKey(k: RawKey): KeyAction | null {
       case "d": return { type: "kill-word-right" };
       case "y": return { type: "yank-pop" };
       case "m": return { type: "cycle-mode" };
+      case "p": return { type: "workflow-key" };
       default: break;
     }
   }
