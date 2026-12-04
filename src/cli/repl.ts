@@ -1,3 +1,4 @@
+import { bindExitGuardSources } from "./exitGuard.ts";
 import { dispatchCommand } from "./commands.ts";
 import { forkBusyReason } from "./forkSession.ts";
 import { workflowRunningCount } from "../workflow/runtime.ts";
@@ -862,5 +863,12 @@ export function createRepl(s: AppSession): ReplState {
 
   s.drive = repl.drive;
   s.loopScheduler = repl.loopScheduler;
+  bindExitGuardSources({
+    tasks: () => s.backgroundTasks?.list() ?? [],
+    shells: () => backgroundShells.list(),
+    monitors: () => sessionMonitors.list(),
+    loopLive: () => repl.loopScheduler.state !== null,
+    driveLive: () => repl.drive.state?.status === "running",
+  });
   return repl;
 }

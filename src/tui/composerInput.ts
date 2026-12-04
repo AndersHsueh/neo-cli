@@ -406,6 +406,8 @@ export function handleCtrlC(this: Composer): void {
   }
   const now = this.now();
   if (this.armedExit && now - this.lastCtrlCAt <= DOUBLE_CTRL_C_MS) {
+    // 这一下本来就会退出。确认被拦住时，从现在重新计算双击窗口。
+    this.lastCtrlCAt = now;
     this.deps.onExit();
     return;
   }

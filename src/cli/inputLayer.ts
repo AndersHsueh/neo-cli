@@ -37,6 +37,7 @@ import { truncateAnsi } from "../tui/ansi.ts";
 import { describeShell, getShell } from "../shell.ts";
 import { bootLines } from "../bootDiagnostics.ts";
 import type { AppSession } from "./sessionStart.ts";
+import { requestProcessExit } from "./exitGuard.ts";
 import { createRepl } from "./repl.ts";
 import { recallQueuedUser } from "./midTurnSteer.ts";
 import { installFatalSignalHandlers } from "../signals.ts";
@@ -225,7 +226,7 @@ export async function runInteractive(s: AppSession): Promise<number> {
         repl.runDrainSafely();
       },
       onExit: () => {
-        void repl.shutdown();
+        requestProcessExit(ui, () => { void repl.shutdown(); });
       },
       onCancelTurn: () => {
         agent.cancel();
