@@ -31,7 +31,7 @@ import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
 import { workflowsEnabled, workflowsExposed } from "../workflow/flag.ts";
 import { workflowMenuEntries } from "../workflow/command.ts";
 import { activeWorkflowRuntime, workflowRunningCount } from "../workflow/runtime.ts";
-import { formatStatusText, visibleWorkflowFooterKey } from "../workflow/view.ts";
+import { formatStatusLines, visibleWorkflowFooterKey } from "../workflow/view.ts";
 import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { truncateAnsi } from "../tui/ansi.ts";
 import { describeShell, getShell } from "../shell.ts";
@@ -176,15 +176,17 @@ export async function runInteractive(s: AppSession): Promise<number> {
         ctxUsage: statusFields.ctxUsage(),
         elapsedMs: repl.turnActive ? Math.max(0, Date.now() - repl.turnStartedAt) : repl.lastTurnMs,
         active: repl.turnActive,
+        // TUI-03：只加主会话 prompt+completion。工作流/子代理不进这个数；状态行用 tok·主 标明。
         tokensTotal: agent.cumulative.prompt + agent.cumulative.completion,
         todosSummary: todosSummary(sess.meta.todos ?? []),
       }),
       getCustomStatusRows: (width) => {
         s.statusLine?.setSize(width, process.stdout.rows ?? 24);
         const rows = s.statusLine?.visibleRows(width) ?? [];
-        const text = formatStatusText(activeWorkflowRuntime()?.list() ?? []);
-        if (!text) return rows;
-        return [...rows, truncateAnsi(c.dim(text), width)];
+        // TUI-04：关键事实各占一行，再按行截断。整段右截断会先丢掉行尾的等待审批 / 另有 N。
+        const lines = formatStatusLines(activeWorkflowRuntime()?.list() ?? []);
+        if (lines.length === 0) return rows;
+        return [...rows, ...lines.map((line) => truncateAnsi(c.dim(line), width))];
       },
       commands: COMMANDS,
       extraCommands: () => [

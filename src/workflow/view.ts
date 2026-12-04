@@ -84,17 +84,43 @@ export function formatWorkflowLines(
   return lines;
 }
 
-/** 输入框下方一行。没有未结束的 run 时返回 null（不画）。暂停也算未结束。 */
-export function formatStatusText(runs: readonly WorkflowSnapshot[]): string | null {
+/**
+ * 输入框下方的工作流摘要。没有未结束的 run 时返回空数组（不画）。暂停也算未结束。
+ *
+ * 已暂停、等待审批、另有 N 个未结束各占一行，并且词在行首。
+ * 调用方按行截断：整段拼成一行再右截断会先丢掉这三件事实。
+ */
+export function formatStatusLines(runs: readonly WorkflowSnapshot[]): string[] {
   const active = runs.filter((r) => r.status === "running" || r.status === "paused");
-  if (active.length === 0) return null;
+  if (active.length === 0) return [];
   const run = active[0]!;
+  const lines: string[] = [];
+  if (run.status === "paused") lines.push(`已暂停 · ${run.id}`);
+  if (run.waitingApproval > 0) lines.push(`${run.waitingApproval} 个等待审批`);
+  if (active.length > 1) lines.push(`另有 ${active.length - 1} 个未结束`);
   const stage = run.currentStage ? `阶段 ${run.currentStage}` : "尚未分阶段";
-  const approval = run.waitingApproval > 0 ? ` · ${run.waitingApproval} 个等待审批` : "";
-  const more = active.length > 1 ? ` · 另有 ${active.length - 1} 个未结束` : "";
-  const paused = run.status === "paused" ? "已暂停 · " : "";
-  return (
-    `工作流 ${run.id} · ${paused}${stage} · 在飞 ${run.inFlight} / 等待 ${run.waiting} / 上限 ${run.cap}` +
-    ` · 本 run ${tokens(run.usage)}${approval}${more} · /workflows 查看或停止`
+  const idPrefix = run.status === "paused" ? "" : `工作流 ${run.id} · `;
+  lines.push(
+    `${idPrefix}${stage} · 在飞 ${run.inFlight} / 等待 ${run.waiting} / 上限 ${run.cap}` +
+      ` · 本 run ${tokens(run.usage)} · /workflows 查看或停止`,
   );
+  return lines;
+}
+
+/** 输入框下方摘要的纯文本。没有未结束的 run 时返回 null（不画）。 */
+export function formatStatusText(runs: readonly WorkflowSnapshot[]): string | null {
+  const lines = formatStatusLines(runs);
+  return lines.length === 0 ? null : lines.join("\n");
+}
+
+/** /cost 另列的工作流本 run 用量。不存在则空。数字来自快照，不新造账。 */
+export function formatWorkflowUsageLines(runs: readonly WorkflowSnapshot[]): string[] {
+  if (runs.length === 0) return [];
+  const lines = ["工作流本 run（另计，未并入主会话累计）："];
+  for (const run of runs) {
+    lines.push(
+      `${run.id} ${statusWord(run.status)}  prompt ${run.usage.prompt} / completion ${run.usage.completion} / thinking ${run.usage.thinking}`,
+    );
+  }
+  return lines;
 }

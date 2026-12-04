@@ -4,7 +4,7 @@
  * 纯函数，无 IO：输入是快照，输出是**可直接写终端的一行**（不折行是硬约束）。
  *
  * 版式（字段顺序固定，与优先级解耦）：
- *   `v0.4.54 · model · tier · mode · Concise · ⎇ branch · ctx ▓▓░░░ 42% · 0:42 · 12k tok`
+ *   `v0.4.54 · model · tier · mode · Concise · ⎇ branch · ctx ▓▓░░░ 42% · 0:42 · 12k tok·主`
  *
  * 输出风格段（issue #73）：仅非 Default 时出现，专名 muted，不加 `style:` 前缀。
  * 位置在 mode 之后、branch 之前。优先级低于 queue/todos/tokens 以及 mode/tier/branch，
@@ -203,7 +203,9 @@ function build(s: StatusSnapshot): Built[] {
   );
 
   add("elapsed", formatElapsed(s.elapsedMs), s.active ? "text" : "muted", 60);
-  add("tokens", `${formatTokens(s.tokensTotal)} tok`, "dim", 40);
+  // TUI-03：数字只来自调用方传入的主会话 tokensTotal（prompt+completion）。
+  // 「·主」表示不含后台子代理与工作流；不把它们加进累计。/cost 用同一句话写明。
+  add("tokens", `${formatTokens(s.tokensTotal)} tok·主`, "dim", 40);
 
   // 待办摘要（issue #10）：priority 35 —— 窄屏时先于 tokens 被丢，后于 queue。
   // 版式上紧挨 tokens 之后、queue 之前，与「进度类字段聚在一起」的直觉一致。

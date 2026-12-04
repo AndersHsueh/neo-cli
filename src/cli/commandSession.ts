@@ -36,6 +36,8 @@ import { c } from "../ui/theme.ts";
 import { SAFE_MODE_NOTICE } from "./safeMode.ts";
 import { helpText } from "./help.ts";
 import { formatContextCacheHit, formatCostCacheLines } from "../prompt/cacheControl.ts";
+import { activeWorkflowRuntime } from "../workflow/runtime.ts";
+import { formatWorkflowUsageLines } from "../workflow/view.ts";
 
 import { handleFork } from "./forkSession.ts";
 import type { CommandContext } from "./commandContext.ts";
@@ -378,6 +380,10 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
             `  ${c.accent(b.provider)}/${b.model}: ${b.prompt} prompt / ${b.completion} completion / ${b.reasoning} thinking`,
           );
         }
+      }
+      ui.line(c.dim("  以上是主会话累计（状态行 tok·主），不含后台子代理与工作流。"));
+      for (const line of formatWorkflowUsageLines(activeWorkflowRuntime()?.list() ?? [])) {
+        ui.line(c.dim(`  ${line}`));
       }
       ui.blank();
       return true;

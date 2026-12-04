@@ -36,18 +36,18 @@ const snap = (over: Partial<StatusSnapshot> = {}): StatusSnapshot => ({
   ...over,
 });
 
-/** 全量字段的纯文本（宽度 83）。 */
+/** 全量字段的纯文本（宽度 86；tok·主 比旧的 tok 多 3 列）。 */
 const FULL =
-  "v0.4.54 · deepseek-flash · balanced · ask · ⎇ main · ctx ▓▓░░░ 42% · 0:42 · 12k tok";
+  "v0.4.54 · deepseek-flash · balanced · ask · ⎇ main · ctx ▓▓░░░ 42% · 0:42 · 12k tok·主";
 
 describe("S1a 字段顺序与精确拼接", () => {
   test("S1a 完整状态行：model · tier · mode · ⎇ branch · ctx bar % · elapsed · tok", () => {
     expect(renderStatus(snap())).toBe(FULL);
   });
 
-  test("S1a 全宽 83 列恰好放下所有字段", () => {
-    expect(displayWidth(FULL)).toBe(83);
-    expect(renderStatus(snap({ width: 83 }))).toBe(FULL);
+  test("S1a 全宽 86 列恰好放下所有字段", () => {
+    expect(displayWidth(FULL)).toBe(86);
+    expect(renderStatus(snap({ width: 86 }))).toBe(FULL);
   });
 
   test("S1a 可选字段缺省：mode/branch 不出现在拼接里", () => {
@@ -55,7 +55,7 @@ describe("S1a 字段顺序与精确拼接", () => {
       renderStatus(
         snap({ mode: undefined, branch: null, elapsedMs: 0, active: false, tokensTotal: 0 }),
       ),
-    ).toBe("v0.4.54 · deepseek-flash · balanced · ctx ▓▓░░░ 42% · 0:00 · 0 tok");
+    ).toBe("v0.4.54 · deepseek-flash · balanced · ctx ▓▓░░░ 42% · 0:00 · 0 tok·主");
   });
 
   test("S1a branch 为 null / 空串 / 纯空白都不显示", () => {
@@ -240,7 +240,7 @@ describe("S1e 优先级与丢弃顺序", () => {
       "⎇ main",
       "ctx ▓▓░░░ 42%",
       "0:42",
-      "12k tok",
+      "12k tok·主",
       "⇥ 2 排队",
     ]);
   });
@@ -266,11 +266,11 @@ describe("S1e 优先级与丢弃顺序", () => {
     expect(statusSegments(snap({ active: false }))[6]?.role).toBe("muted");
   });
 
-  test("S1e 宽度不足按优先级从低到高丢字段（94→90→83→82）", () => {
-    // 94 列：queue 也放得下（83 + 3 + 8）；90 列：queue(30) 先被丢
-    expect(renderStatus(snap({ queueCount: 2, width: 94 }))).toBe(`${FULL} · ⇥ 2 排队`);
+  test("S1e 宽度不足按优先级从低到高丢字段（97→90→86→82）", () => {
+    // 97 列：queue 也放得下（86 + 3 + 8）；90 列：queue(30) 先被丢
+    expect(renderStatus(snap({ queueCount: 2, width: 97 }))).toBe(`${FULL} · ⇥ 2 排队`);
     expect(renderStatus(snap({ queueCount: 2, width: 90 }))).toBe(FULL);
-    // 82 列：tokens(40) 被丢（83 > 82）
+    // 82 列：tokens(40) 被丢（86 > 82）
     expect(renderStatus(snap({ width: 82 }))).toBe(
       "v0.4.54 · deepseek-flash · balanced · ask · ⎇ main · ctx ▓▓░░░ 42% · 0:42",
     );
@@ -306,13 +306,13 @@ describe("S1e 优先级与丢弃顺序", () => {
 
 describe("S1f CJK 宽度", () => {
   test("S1f CJK 分支名按显示宽度参与丢弃（不按 UTF-16 长度）", () => {
-    // 全量显示宽度 = 7+14+8+3+13+13+4+7 + 7*3(分隔) = 90
-    const all = renderStatus(snap({ branch: "功能/状态条", width: 90 }));
-    expect(displayWidth(all)).toBe(90);
+    // 全量显示宽度 = 7+14+8+3+13+13+4+10 + 7*3(分隔) = 93（tok·主 为 10 列）
+    const all = renderStatus(snap({ branch: "功能/状态条", width: 93 }));
+    expect(displayWidth(all)).toBe(93);
     expect(all).toContain("⎇ 功能/状态条");
     expect(all).toContain("tok");
 
-    // 88 列：按显示宽度应丢 tokens（90>88→80）；按 code unit 会误判 85 而保留 tokens（实际 90 超宽）
+    // 88 列：按显示宽度应丢 tokens（93>88→80）；按 code unit 会误判而保留 tokens
     const out = renderStatus(snap({ branch: "功能/状态条", width: 88 }));
     expect(out).toBe(
       "v0.4.54 · deepseek-flash · balanced · ask · ⎇ 功能/状态条 · ctx ▓▓░░░ 42% · 0:42",
@@ -333,7 +333,7 @@ describe("S1g queue", () => {
   });
 
   test("S1g queue 先于 tokens 被丢弃", () => {
-    const out = renderStatus(snap({ queueCount: 9, width: 83 }));
+    const out = renderStatus(snap({ queueCount: 9, width: 86 }));
     expect(out).toBe(FULL);
     expect(out).not.toContain("排队");
   });
@@ -357,9 +357,9 @@ describe("S1i 待办摘要（issue #10）", () => {
   });
 
   test("S1i 窄屏可丢弃：先丢 queue(30)，再丢 todos(35)，再丢 tokens(40)", () => {
-    // 全量 + 待办 = 83 + 3 + 4 = 90 列
-    expect(renderStatus(snap({ todosSummary: "✓2/5", width: 90 }))).toBe(`${FULL} · ✓2/5`);
-    // 93 列：全量+待办+queue = 90+3+8 = 101 > 93 → queue(30) 先丢，待办还在
+    // 全量 + 待办 = 86 + 3 + 4 = 93 列
+    expect(renderStatus(snap({ todosSummary: "✓2/5", width: 93 }))).toBe(`${FULL} · ✓2/5`);
+    // 93 列：全量+待办+queue = 93+3+8 = 104 > 93 → queue(30) 先丢，待办还在
     expect(renderStatus(snap({ todosSummary: "✓2/5", queueCount: 1, width: 93 }))).toBe(
       `${FULL} · ✓2/5`,
     );
