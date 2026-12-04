@@ -695,51 +695,190 @@ describe("issue #57 自定义状态行布局与隐藏", () => {
   });
 });
 
-describe("#133 工作流页脚键只在按下去真能暂停或继续时出现", () => {
-  test("空输入且能暂停时画出 p 并消费按键；有字、帮助、没有动作时不画也不拦截", () => {
+function altP(h: Harness): void {
+  special(h, { name: "p", meta: true, sequence: "\x1bp" });
+}
+
+describe("#133 #140 工作流页脚键只在按下去真能暂停或继续时出现", () => {
+  test("#140 空框小写 p / 大写 P 进输入框；Alt+P 才暂停或继续，页脚为 Alt+P", () => {
     let hits = 0;
-    const h = makeHarness({
-      workflowKey: () => ({ action: "pause", label: "p 暂停" }),
+    const pause = makeHarness({
+      workflowKey: () => ({ action: "pause", label: "Alt+P 暂停" }),
       onWorkflowKey: () => {
         hits += 1;
       },
     });
-    expect(h.composer.compose().rows.join("\n")).toContain("p 暂停");
-    h.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(pause.composer.compose().rows.join("\n")).toContain("Alt+P 暂停");
+    pause.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(0);
+    expect(pause.composer.buf.text).toBe("p");
+    pause.composer.buf.clear();
+    pause.composer.handleKey("P", { ch: "P", name: "p", shift: true });
+    expect(hits).toBe(0);
+    expect(pause.composer.buf.text).toBe("P");
+    pause.composer.buf.clear();
+    altP(pause);
     expect(hits).toBe(1);
-    expect(h.composer.buf.text).toBe("");
+    expect(pause.composer.buf.text).toBe("");
+    pause.composer.stop();
 
-    typeText(h, "x");
-    expect(h.composer.compose().rows.join("\n")).not.toContain("p 暂停");
-    h.composer.handleKey("p", { ch: "p", name: "p" });
+    const resume = makeHarness({
+      workflowKey: () => ({ action: "resume", label: "Alt+P 继续" }),
+      onWorkflowKey: () => {
+        hits += 1;
+      },
+    });
+    expect(resume.composer.compose().rows.join("\n")).toContain("Alt+P 继续");
+    resume.composer.handleKey("p", { ch: "p", name: "p" });
     expect(hits).toBe(1);
-    expect(h.composer.buf.text).toBe("xp");
+    expect(resume.composer.buf.text).toBe("p");
+    resume.composer.buf.clear();
+    altP(resume);
+    expect(hits).toBe(2);
+    expect(resume.composer.buf.text).toBe("");
+    resume.composer.stop();
+  });
+
+  test("#140 空框打 please / push 不被吞首字母", () => {
+    let hits = 0;
+    const h = makeHarness({
+      workflowKey: () => ({ action: "pause", label: "Alt+P 暂停" }),
+      onWorkflowKey: () => {
+        hits += 1;
+      },
+    });
+    typeText(h, "please");
+    expect(hits).toBe(0);
+    expect(h.composer.buf.text).toBe("please");
+    h.composer.buf.clear();
+    typeText(h, "push");
+    expect(hits).toBe(0);
+    expect(h.composer.buf.text).toBe("push");
     h.composer.stop();
+  });
 
+  test("#140 不满足页脚条件时 Alt+P 不触发、不改输入框", () => {
+    let hits = 0;
     const off = makeHarness({
       workflowKey: () => null,
       onWorkflowKey: () => {
         hits += 1;
       },
     });
-    expect(off.composer.compose().rows.join("\n")).not.toContain("p 暂停");
-    expect(off.composer.compose().rows.join("\n")).not.toContain("p 继续");
+    const rows = off.composer.compose().rows.join("\n");
+    expect(rows).not.toContain("Alt+P 暂停");
+    expect(rows).not.toContain("Alt+P 继续");
+    expect(rows).not.toContain("p 暂停");
+    expect(rows).not.toContain("p 继续");
+    altP(off);
+    expect(hits).toBe(0);
+    expect(off.composer.buf.text).toBe("");
     off.composer.handleKey("p", { ch: "p", name: "p" });
-    expect(hits).toBe(1);
+    expect(off.composer.buf.text).toBe("p");
+    altP(off);
+    expect(hits).toBe(0);
     expect(off.composer.buf.text).toBe("p");
     off.composer.stop();
+  });
 
-    const help = makeHarness({
-      workflowKey: () => ({ action: "resume", label: "p 继续" }),
+  test("#133 有字、帮助、shell、菜单、检索、transcript、粘贴中不画也不拦截", () => {
+    let hits = 0;
+    const busy = () => ({
+      workflowKey: () => ({ action: "pause" as const, label: "Alt+P 暂停" }),
       onWorkflowKey: () => {
         hits += 1;
       },
     });
+
+    const typed = makeHarness(busy());
+    typeText(typed, "x");
+    expect(typed.composer.compose().rows.join("\n")).not.toContain("Alt+P 暂停");
+    typed.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(0);
+    expect(typed.composer.buf.text).toBe("xp");
+    altP(typed);
+    expect(hits).toBe(0);
+    expect(typed.composer.buf.text).toBe("xp");
+    typed.composer.stop();
+
+    const help = makeHarness(busy());
     special(help, { ch: "?" });
-    expect(help.composer.compose().rows.join("\n")).not.toContain("p 继续");
+    expect(help.composer.helpOpen).toBe(true);
+    expect(help.composer.compose().rows.join("\n")).not.toContain("Alt+P 暂停");
     help.composer.handleKey("p", { ch: "p", name: "p" });
-    expect(hits).toBe(1);
+    expect(hits).toBe(0);
     expect(help.composer.buf.text).toBe("p");
     help.composer.stop();
+
+    const helpKey = makeHarness(busy());
+    special(helpKey, { ch: "?" });
+    altP(helpKey);
+    expect(hits).toBe(0);
+    expect(helpKey.composer.buf.text).toBe("");
+    helpKey.composer.stop();
+
+    const shell = makeHarness(busy());
+    special(shell, { ch: "!", name: "!" });
+    expect(shell.composer.shellMode).toBe(true);
+    expect(shell.composer.compose().rows.join("\n")).not.toContain("Alt+P 暂停");
+    altP(shell);
+    expect(hits).toBe(0);
+    expect(shell.composer.buf.text).toBe("");
+    expect(shell.composer.shellMode).toBe(true);
+    shell.composer.handleKey("p", { ch: "p", name: "p" });
+    expect(hits).toBe(0);
+    expect(shell.composer.buf.text).toBe("p");
+    shell.composer.stop();
+
+    const menu = makeHarness(busy());
+    typeText(menu, "/he");
+    expect(menu.composer.menu).not.toBeNull();
+    altP(menu);
+    expect(hits).toBe(0);
+    expect(menu.composer.buf.text).toBe("/he");
+    expect(menu.composer.menu).not.toBeNull();
+    menu.composer.stop();
+
+    const search = makeHarness(busy());
+    special(search, { name: "r", ctrl: true, sequence: "\x12" });
+    expect(search.composer.search).not.toBeNull();
+    altP(search);
+    expect(hits).toBe(0);
+    expect(search.composer.search?.query).toBe("");
+    expect(search.composer.buf.text).toBe("");
+    search.composer.stop();
+
+    const transcript = makeHarness(busy());
+    special(transcript, { name: "o", ctrl: true, sequence: "\x0f" });
+    expect(transcript.composer.transcriptView).not.toBeNull();
+    altP(transcript);
+    expect(hits).toBe(0);
+    expect(transcript.composer.buf.text).toBe("");
+    expect(transcript.composer.transcriptView).not.toBeNull();
+    transcript.composer.stop();
+
+    const paste = makeHarness(busy());
+    special(paste, { name: "paste-start" });
+    expect(paste.composer.paste.active).toBe(true);
+    paste.composer.handleKey("p", { ch: "p", name: "p" });
+    altP(paste);
+    special(paste, { name: "paste-end" });
+    expect(hits).toBe(0);
+    expect(paste.composer.buf.text).toBe("p");
+    paste.composer.stop();
+  });
+
+  test("#140 Ctrl+P 仍是上一条，不触发工作流", () => {
+    let hits = 0;
+    const h = makeHarness({
+      workflowKey: () => ({ action: "pause", label: "Alt+P 暂停" }),
+      onWorkflowKey: () => {
+        hits += 1;
+      },
+    });
+    special(h, { name: "p", ctrl: true, sequence: "\x10" });
+    expect(hits).toBe(0);
+    expect(h.composer.buf.text).toBe("");
+    h.composer.stop();
   });
 });

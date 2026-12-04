@@ -327,6 +327,15 @@ describe("issue #79 键位映射（不含 Vim，不改 Ctrl+R/S）", () => {
     expect(act({ name: "return", sequence: "\r", ctrl: true })).toEqual({ type: "newline" });
   });
 
+  test("#140 mapKey：Alt+P 是工作流键；普通 p/P 仍插入；Ctrl+P 仍是上一条", () => {
+    expect(act({ name: "p", meta: true, sequence: "\x1bp" })).toEqual({ type: "workflow-key" });
+    expect(act({ name: "p", ctrl: true, sequence: "\x10" })).toEqual({ type: "up" });
+    expect(act({ name: "p", ctrl: true, meta: true, sequence: "\x10" })).toEqual({ type: "up" });
+    expect(act({ ch: "p", name: "p" })).toEqual({ type: "insert", text: "p" });
+    expect(act({ ch: "P", name: "p", shift: true })).toEqual({ type: "insert", text: "P" });
+    expect(act({ ch: "P", name: "P" })).toEqual({ type: "insert", text: "P" });
+  });
+
   test("#79 mapKey：Shift+Tab / Alt+M 循环权限模式；普通 Tab 不变", () => {
     expect(act({ name: "tab", shift: true, sequence: "\x1b[Z" })).toEqual({ type: "cycle-mode" });
     expect(act({ name: "m", meta: true, sequence: "\x1bm" })).toEqual({ type: "cycle-mode" });

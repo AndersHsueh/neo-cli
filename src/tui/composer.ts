@@ -207,8 +207,8 @@ export interface ComposerDeps {
     cancel: () => boolean;
   };
   /**
-   * #133：空输入时页脚 `p`。返回 null 表示这一下不能暂停也不能继续，调用方不画键。
-   * label 是要画出来的短文案（`p 暂停` / `p 继续`），不是灰掉的占位。
+   * #133 / #140：空输入时页脚 Alt+P。返回 null 表示这一下不能暂停也不能继续，调用方不画键。
+   * label 是要画出来的短文案（`Alt+P 暂停` / `Alt+P 继续`），不是灰掉的占位。
    */
   workflowKey?: () => { action: "pause" | "resume"; label: string } | null;
   onWorkflowKey?: () => void;
