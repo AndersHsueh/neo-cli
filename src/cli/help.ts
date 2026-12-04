@@ -3,6 +3,7 @@
  */
 import { MODEL_TIERS } from "../config.ts";
 import { c } from "../ui/theme.ts";
+import { HELP_CTRL_W, HELP_NEWLINE_KEYS } from "../tui/composerHelp.ts";
 import { VERSION } from "./version.ts";
 
 export function helpText(): string {
@@ -188,7 +189,7 @@ ${c.bold("交互命令")}
                    官方 /branch 的交互，不是官方后台 /fork（#55 本轮不做）；不自动建 worktree
                    在托管 worktree 里 /fork：新会话共用这棵树并带上隔离绑定 —— 两个会话会在同一棵树里写
                    /btw 是临时旁问；/rewind 回滚当前历史/代码；--resume 接回同一 id；/fork 留住原快照再另走一条
-                   当前 turn、/ps、/tasks、wiki worker、/loop、/drive 忙碌时先结束再分叉
+                   当前 turn、/ps、/tasks、wiki worker、工作流（含已暂停）、/loop、/drive 忙碌时先结束再分叉
   /last [n]        回看最近 n 次工具调用（默认 1；紧凑模式的信息找回入口）
   /undo [n]        撤销最近 n 次 write/edit（默认 1；仅工具写，不含 shell）。工作流里多个代理的写混在同一条检查点序列里，/undo 不会按代理拆开。
   /rewind [n|last] 按轮次回滚（默认 both = 代码+对话；可 code / conversation；--resume 后仍可用）
@@ -217,12 +218,12 @@ ${c.bold("交互命令")}
   Ctrl+O           打开/关闭 transcript 视图（视图内 / 搜索，或 Ctrl+F；Esc 关闭）
 
 ${c.bold("输入")}
-  输入框           底部常驻（上下横线 + 状态行）：Enter 提交；Ctrl+J / Shift+Enter /
-                   Alt+Enter 换行；多行超过可视高度时滚动窗口
+  输入框           底部常驻（上下横线 + 状态行）：Enter 提交；${HELP_NEWLINE_KEYS} 换行；
+                   多行超过可视高度时滚动窗口
   Tab              补全：@ 文件路径（模糊匹配，多个候选连按 Tab 循环）/ 命令名
   @path            引用文件内容随消息发送（≤5 个文件，单文件 ≤400 行，总 ≤60KB）
   ← → ↑ ↓          行内移动；↑↓ 在首/末行翻历史（前缀搜索）；Home/End 行首尾
-  Ctrl+A/E/K/U/W   Home / End / 删到行尾 / 删到行首 / 删前一个词
+  Ctrl+A/E/K/U/W   Home / End / 删到行尾 / 删到行首 / ${HELP_CTRL_W}
   Ctrl+V           粘贴剪贴板图片（以 chip 形式进输入框）
   粘贴             小段多行直接进输入框；大段/超长折叠为 [Pasted text #N]
   行尾 \\          多行的等价触发（不支持 Ctrl+J 的终端用这个）
