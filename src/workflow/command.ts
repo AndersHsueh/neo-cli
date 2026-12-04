@@ -8,34 +8,19 @@ import { decidePermission } from "../agent/policy.ts";
 import { discoverSkills, isValidSkillName } from "../skills.ts";
 import { WORKFLOWS_OFF_HINT, workflowsEnabled, workflowsExposed } from "./flag.ts";
 import { saveNamedWorkflow, workflowSavedCommandNames } from "./protocol.ts";
-import { activeWorkflowRuntime, workflowRunningCount } from "./runtime.ts";
+import { blockSessionExit, disarmSessionExit } from "../cli/exitGuard.ts";
+import { activeWorkflowRuntime } from "./runtime.ts";
 import { loadWorkflowFile } from "./store.ts";
 import { WORKFLOW_API_VERSION, WORKFLOW_TOOL_NAME } from "./types.ts";
 import { formatWorkflowLines } from "./view.ts";
 
-let exitArmed = false;
-
 export function disarmWorkflowExit(): void {
-  exitArmed = false;
+  disarmSessionExit();
 }
 
-/** 有运行中的工作流时，第一次 /exit 只提示。没有则与原来一样直接退出。 */
+/** 未结束清单与二次确认在 exitGuard。这里保留原名，给命令分发和已有调用。 */
 export function blockWorkflowExit(ui: { warn: (message: string) => void }): boolean {
-  const n = workflowRunningCount();
-  if (n <= 0) {
-    exitArmed = false;
-    return false;
-  }
-  if (exitArmed) {
-    exitArmed = false;
-    return false;
-  }
-  exitArmed = true;
-  ui.warn(
-    `有 ${n} 个工作流未结束（暂停也算）。再执行一次 /exit 会退出进程并停掉它们。` +
-      "若要先停：/workflows stop。Esc 不会停止或暂停工作流。",
-  );
-  return true;
+  return blockSessionExit(ui);
 }
 
 export function workflowMenuEntries(cfg: CommandContext["cfg"], planning: boolean): { name: string; description: string }[] {

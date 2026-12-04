@@ -10,6 +10,7 @@
  * 开关关掉时不出现暂停/继续入口。
  */
 import { afterEach, describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,19 @@ import { decidePermission } from "../src/agent/policy.ts";
 import { dispatchCommand, handleCommand } from "../src/cli/commands.ts";
 import type { CommandContext } from "../src/cli/commandContext.ts";
 import { cwdSwitchBusyReason } from "../src/cli/cdWorkdir.ts";
-import { blockWorkflowExit } from "../src/workflow/command.ts";
+import { blockWorkflowExit, disarmWorkflowExit } from "../src/workflow/command.ts";
+import { cleanupEphemeral } from "../src/cleanup.ts";
+import {
+  bindExitGuardSources,
+  blockSessionExit,
+  listUnfinishedExit,
+  requestProcessExit,
+} from "../src/cli/exitGuard.ts";
+import { DriveManager } from "../src/drive.ts";
+import { LoopScheduler } from "../src/loop.ts";
+import { MonitorTable } from "../src/monitors.ts";
+import { BackgroundShells, type ShellProc } from "../src/tools/backgroundShell.ts";
+import { Composer, type ComposerDeps, type ComposerStatus } from "../src/tui/composer.ts";
 import { forkBusyReason } from "../src/cli/forkSession.ts";
 import { loadConfig, type Config } from "../src/config.ts";
 import { userSettingsPath } from "../src/config/settingsPath.ts";
@@ -53,7 +66,14 @@ const ENV_KEY = WORKFLOWS_ENV;
 const savedEnv = process.env[ENV_KEY];
 const savedHome = process.env["HOME"];
 
+const exitGuardCleanups: Array<() => void> = [];
+
 afterEach(() => {
+  for (const fn of exitGuardCleanups.splice(0)) {
+    try { fn(); } catch { /* 测试清理失败不掩盖断言 */ }
+  }
+  bindExitGuardSources(null);
+  disarmWorkflowExit();
   bindWorkflowRuntime(null);
   if (savedEnv === undefined) delete process.env[ENV_KEY];
   else process.env[ENV_KEY] = savedEnv;
@@ -132,6 +152,165 @@ function toolCtx(c: Config): ToolCtx {
     approve: async () => true,
     host: { planning: false, opt: { nonInteractive: false, isSubagent: false }, toolSpecsFor: () => [] },
   } as unknown as ToolCtx;
+}
+
+function trackExitCleanup(fn: () => void): void {
+  exitGuardCleanups.push(fn);
+}
+
+function expectExitWarning(ui: { lines: string[] }): string {
+  const text = linesOf(ui);
+  expect(text).toContain("再执行一次同一退出动作");
+  expect(text).toContain("不可恢复");
+  expect(text).toContain("--resume");
+  expect(text).toContain("已中断");
+  return text;
+}
+
+function controllableProc(): { proc: ShellProc; exit: (code: number) => void } {
+  let resolve: (code: number) => void = () => {};
+  const exited = new Promise<number>((r) => { resolve = r; });
+  let settled = false;
+  const finish = (code: number): void => {
+    if (settled) return;
+    settled = true;
+    resolve(code);
+  };
+  const empty = (): ReadableStream<Uint8Array> => new ReadableStream({ start(c) { c.close(); } });
+  return {
+    proc: { stdout: empty(), stderr: empty(), exited, kill: () => finish(9) },
+    exit: finish,
+  };
+}
+
+function controllableTask(): {
+  tasks: BackgroundTasks;
+  finish: (text: string) => void;
+  settled: () => Promise<void>;
+} {
+  let finish: (text: string) => void = () => {};
+  let settled: () => Promise<void> = async () => {};
+  const tasks = new BackgroundTasks({
+    run: () => new Promise<string>((resolve) => {
+      let done = false;
+      settled = async () => {
+        if (done) return;
+        await new Promise((r) => setTimeout(r, 0));
+      };
+      finish = (text: string) => {
+        if (done) return;
+        done = true;
+        resolve(text);
+      };
+    }),
+  });
+  return { tasks, finish: (text) => finish(text), settled: () => settled() };
+}
+
+function startLiveCleanupTargets(): {
+  sources: Parameters<typeof bindExitGuardSources>[0];
+  shells: BackgroundShells;
+  monitors: MonitorTable;
+  loop: LoopScheduler;
+  drive: DriveManager;
+  shellId: string;
+  monitorId: string;
+} {
+  const shells = new BackgroundShells();
+  const adopted = shells.adopt(controllableProc().proc, { command: "dev", cwd: "/tmp" });
+  if (!adopted.ok) throw new Error(adopted.error);
+  const monitors = new MonitorTable({
+    spawn: () => controllableProc().proc,
+    timers: { set: () => 0, clear: () => {} },
+    now: () => 0,
+  });
+  const started = monitors.start({ command: "watch", cwd: "/tmp", timeoutMs: 60_000 });
+  if (!started.ok) throw new Error(started.error);
+  const loop = new LoopScheduler({
+    enqueue: () => false,
+    timers: { set: () => 0, clear: () => {} },
+    now: () => 0,
+  });
+  loop.start({ mode: "interval", intervalMs: 60_000, prompt: "ping" });
+  const drive = new DriveManager({
+    runCheck: async () => ({ ok: false, code: 1, output: "" }),
+    enqueue: () => false,
+  });
+  const driveStarted = drive.start({ check: "true", prompt: "go", maxRounds: 2 });
+  if (!driveStarted.ok) throw new Error(driveStarted.error);
+  trackExitCleanup(() => cleanupEphemeral({ loop, drive, shells, monitors }));
+  return {
+    shells,
+    monitors,
+    loop,
+    drive,
+    shellId: adopted.id,
+    monitorId: started.id,
+    sources: {
+      shells: () => shells.list(),
+      monitors: () => monitors.list(),
+      loopLive: () => loop.state !== null,
+      driveLive: () => drive.state?.status === "running",
+    },
+  };
+}
+
+function makeExitComposer(ui: { warn: (message: string) => void }): {
+  composer: Composer;
+  exits: () => number;
+  cancels: () => number;
+  setNow: (t: number) => void;
+  stop: () => void;
+} {
+  let now = 1_000_000;
+  let exits = 0;
+  let cancels = 0;
+  const stdin = new EventEmitter() as unknown as NodeJS.ReadStream;
+  (stdin as unknown as { isTTY: boolean }).isTTY = true;
+  (stdin as unknown as { setRawMode: (v: boolean) => void }).setRawMode = () => {};
+  (stdin as unknown as { isRaw: boolean }).isRaw = false;
+  const status: ComposerStatus = {
+    version: "0.5.4",
+    model: "m",
+    tier: "balanced",
+    mode: "ask",
+    branch: "main",
+    ctxUsage: 0,
+    elapsedMs: 0,
+    active: true,
+    tokensTotal: 0,
+  };
+  const deps: ComposerDeps = {
+    stdin,
+    stdout: { write: () => {}, columns: 100, rows: 24 },
+    columns: () => 100,
+    rows: () => 24,
+    getStatus: () => status,
+    getTitle: () => "neo",
+    commands: COMMANDS,
+    files: () => [],
+    onSubmit: () => {},
+    onExit: () => requestProcessExit(ui, () => { exits += 1; }),
+    onCancelTurn: () => { cancels += 1; },
+    now: () => now,
+  };
+  const composer = new Composer(deps);
+  composer.start();
+  return {
+    composer,
+    exits: () => exits,
+    cancels: () => cancels,
+    setNow: (t: number) => { now = t; },
+    stop: () => composer.stop(),
+  };
+}
+
+function press(h: { composer: Composer }, key: { name?: string; ctrl?: boolean }): void {
+  h.composer.handleKey(undefined, key);
+}
+
+function typeExitText(h: { composer: Composer }, text: string): void {
+  for (const ch of text) h.composer.handleKey(ch, { name: ch });
 }
 
 describe.serial("issue #129 动态工作流", () => {
@@ -447,7 +626,7 @@ describe.serial("issue #129 动态工作流", () => {
     const hanging = activeWorkflowRuntime()!.start({ source: "await new Promise(() => {})", origin: "t" });
     expect(workflowRunningCount()).toBe(1);
     expect(blockWorkflowExit(ui)).toBe(true);
-    expect(linesOf(ui)).toContain("再执行一次 /exit");
+    expect(linesOf(ui)).toContain("再执行一次同一退出动作");
     expect(blockWorkflowExit(ui)).toBe(false);
     const bg = new BackgroundTasks({ run: async () => "x" });
     bg.launch({ prompt: "p", ctx: {} as ToolCtx });
@@ -853,7 +1032,8 @@ describe.serial("issue #129 动态工作流", () => {
     expect(forkBusyReason({ workflowRunning: rt.runningCount() })).not.toContain("/tasks");
     const exitUi = fakeUi();
     expect(blockWorkflowExit(exitUi)).toBe(true);
-    expect(linesOf(exitUi)).toContain("再执行一次 /exit");
+    expect(linesOf(exitUi)).toContain(`工作流 ${id}（已暂停）`);
+    expect(linesOf(exitUi)).toContain("再执行一次同一退出动作");
     expect(rt.takeInjections()).toEqual([]);
 
     const c = cfg();
@@ -909,6 +1089,244 @@ describe.serial("issue #129 动态工作流", () => {
     expect(formatWorkflowLines([paused], { controls: true }).join("\n")).toContain("/workflows resume");
     expect(formatWorkflowLines([running], { controls: true }).join("\n")).toContain("运行中");
     expect(formatWorkflowLines([paused], { controls: true }).join("\n")).toContain("已暂停");
+  });
+
+  test("#141 只有未结束工作流时第一次拦住并列出，第二次放行；没有则不提示", () => {
+    const idle = fakeUi();
+    expect(listUnfinishedExit()).toEqual([]);
+    expect(blockSessionExit(idle)).toBe(false);
+    expect(idle.lines).toEqual([]);
+    let shutdowns = 0;
+    requestProcessExit(idle, () => { shutdowns += 1; });
+    expect(shutdowns).toBe(1);
+
+    const rt = runtime({ runAgent: () => new Promise<SpawnResult>(() => {}) });
+    const done = rt.start({ source: "return 1", origin: "done" });
+    rt.stop(done.id);
+    const { id } = rt.start({ source: "await new Promise(() => {})", origin: "t" });
+    const ui = fakeUi();
+    expect(blockSessionExit(ui)).toBe(true);
+    const text = expectExitWarning(ui);
+    expect(text).toContain(`工作流 ${id}（运行中）`);
+    expect(text).not.toContain(done.id);
+    const before = ui.lines.length;
+    expect(blockSessionExit(ui)).toBe(false);
+    expect(ui.lines.length).toBe(before);
+  });
+
+  test("#141 paused 仍算未结束", () => {
+    const rt = runtime({ runAgent: () => new Promise<SpawnResult>(() => {}) });
+    const { id } = rt.start({ source: "await new Promise(() => {})", origin: "t" });
+    expect(rt.pause(id).ok).toBe(true);
+    expect(rt.runningCount()).toBe(1);
+    const ui = fakeUi();
+    expect(blockSessionExit(ui)).toBe(true);
+    const text = expectExitWarning(ui);
+    expect(text).toContain(`工作流 ${id}（已暂停）`);
+    expect(blockSessionExit(ui)).toBe(false);
+  });
+
+  test("#141 只有运行中的后台 task 时拦住；已结束的不算", async () => {
+    const done = controllableTask();
+    done.tasks.launch({ prompt: "finished", ctx: {} as ToolCtx });
+    done.finish("ok");
+    await done.settled();
+    const tasks = new BackgroundTasks({ run: () => new Promise<string>(() => {}) });
+    trackExitCleanup(() => tasks.cancelAll());
+    tasks.launch({ prompt: "still", ctx: {} as ToolCtx });
+    tasks.launch({ prompt: "wiki", ctx: {} as ToolCtx, kind: "wiki" });
+    bindExitGuardSources({ tasks: () => [...done.tasks.list(), ...tasks.list()] });
+    const running = listUnfinishedExit().filter((item) => item.kind === "task");
+    expect(running).toHaveLength(2);
+    const ui = fakeUi();
+    expect(blockSessionExit(ui)).toBe(true);
+    const text = expectExitWarning(ui);
+    expect(text).toContain("后台任务 bg-1（/tasks，运行中）");
+    expect(text).toContain("后台任务 bg-2（/tasks，运行中）");
+    expect(text).not.toContain("finished");
+    expect(blockSessionExit(ui)).toBe(false);
+  });
+
+  test("#141 工作流和后台 task 都有时一起列出", () => {
+    const rt = runtime({ runAgent: () => new Promise<SpawnResult>(() => {}) });
+    const wf = rt.start({ source: "await new Promise(() => {})", origin: "t" });
+    const tasks = new BackgroundTasks({ run: () => new Promise<string>(() => {}) });
+    trackExitCleanup(() => tasks.cancelAll());
+    const launched = tasks.launch({ prompt: "p", ctx: {} as ToolCtx });
+    expect(launched.ok).toBe(true);
+    if (!launched.ok) return;
+    bindExitGuardSources({ tasks: () => tasks.list() });
+    const ui = fakeUi();
+    expect(blockSessionExit(ui)).toBe(true);
+    const text = expectExitWarning(ui);
+    expect(text).toContain(`工作流 ${wf.id}（运行中）`);
+    expect(text).toContain(`后台任务 ${launched.job.id}（/tasks，运行中）`);
+    expect(blockSessionExit(ui)).toBe(false);
+  });
+
+  test("#141 活着的 /ps /monitor /loop /drive 列入；cleanupEphemeral 之后不再拦", () => {
+    const live = startLiveCleanupTargets();
+    bindExitGuardSources(live.sources);
+    const listed = listUnfinishedExit();
+    expect(listed.map((item) => item.kind).sort()).toEqual(["drive", "loop", "monitor", "ps"]);
+    const ui = fakeUi();
+    expect(blockSessionExit(ui)).toBe(true);
+    const text = expectExitWarning(ui);
+    expect(text).toContain(`/ps ${live.shellId}`);
+    expect(text).toContain(`/monitor ${live.monitorId}`);
+    expect(text).toContain("/loop（运行中）");
+    expect(text).toContain("/drive（运行中）");
+    cleanupEphemeral({ loop: live.loop, drive: live.drive, shells: live.shells, monitors: live.monitors });
+    expect(listUnfinishedExit()).toEqual([]);
+    expect(blockSessionExit(fakeUi())).toBe(false);
+  });
+
+  test("#141 已退出的 /ps 不列入，超时仍在跑的 /ps 列入", async () => {
+    const shells = new BackgroundShells();
+    trackExitCleanup(() => shells.killAll());
+    const finished = controllableProc();
+    const adopted = shells.adopt(finished.proc, { command: "done", cwd: "/tmp" });
+    expect(adopted.ok).toBe(true);
+    if (!adopted.ok) return;
+    finished.exit(0);
+    const waited = await shells.wait(adopted.id, 1000);
+    expect(waited.exited).toBe(true);
+    const hanging = controllableProc();
+    const promoted = shells.adopt(hanging.proc, { command: "long", cwd: "/tmp" });
+    expect(promoted.ok).toBe(true);
+    if (!promoted.ok) return;
+    const timeout = await shells.wait(promoted.id, 5);
+    expect(timeout).toEqual({ exited: false, code: null });
+    bindExitGuardSources({ shells: () => shells.list() });
+    const lines = listUnfinishedExit().map((item) => item.line);
+    expect(lines.some((line) => line.includes(adopted.id))).toBe(false);
+    expect(lines).toContain(`/ps ${promoted.id}（超时仍在运行）`);
+    const ui = fakeUi();
+    expect(blockSessionExit(ui)).toBe(true);
+    expectExitWarning(ui);
+  });
+
+  test("#141 /exit 与 /quit 走同一确认；其它命令解除武装", async () => {
+    const tasks = new BackgroundTasks({ run: () => new Promise<string>(() => {}) });
+    trackExitCleanup(() => tasks.cancelAll());
+    tasks.launch({ prompt: "p", ctx: {} as ToolCtx });
+    bindExitGuardSources({ tasks: () => tasks.list() });
+    const ui = fakeUi();
+    let shutdowns = 0;
+    const ctx = commandCtx(cfg(), ui);
+    ctx.shutdown = () => { shutdowns += 1; };
+    await handleCommand("/exit", ctx);
+    expect(shutdowns).toBe(0);
+    expectExitWarning(ui);
+    await handleCommand("/help", ctx);
+    const armedLines = ui.lines.length;
+    await handleCommand("/quit", ctx);
+    expect(shutdowns).toBe(0);
+    expect(ui.lines.length).toBeGreaterThan(armedLines);
+    await handleCommand("/quit", ctx);
+    expect(shutdowns).toBe(1);
+  });
+
+  test("#141 空框 Ctrl+D：没有未结束项时一次退出；有项时第二次才退出", () => {
+    const clear = fakeUi();
+    const idle = makeExitComposer(clear);
+    press(idle, { name: "d", ctrl: true });
+    expect(idle.exits()).toBe(1);
+    expect(clear.lines).toEqual([]);
+    idle.stop();
+
+    const tasks = new BackgroundTasks({ run: () => new Promise<string>(() => {}) });
+    trackExitCleanup(() => tasks.cancelAll());
+    tasks.launch({ prompt: "p", ctx: {} as ToolCtx });
+    bindExitGuardSources({ tasks: () => tasks.list() });
+    const ui = fakeUi();
+    const busy = makeExitComposer(ui);
+    press(busy, { name: "d", ctrl: true });
+    expect(busy.exits()).toBe(0);
+    expectExitWarning(ui);
+    press(busy, { name: "d", ctrl: true });
+    expect(busy.exits()).toBe(1);
+    busy.stop();
+  });
+
+  test("#141 双击 Ctrl+C 只有会退出的那一下走确认；第一次语义不变", () => {
+    const tasks = new BackgroundTasks({ run: () => new Promise<string>(() => {}) });
+    trackExitCleanup(() => tasks.cancelAll());
+    tasks.launch({ prompt: "p", ctx: {} as ToolCtx });
+    bindExitGuardSources({ tasks: () => tasks.list() });
+    const ui = fakeUi();
+    const h = makeExitComposer(ui);
+    h.composer.setBusy(true);
+    typeExitText(h, "草稿");
+    h.setNow(10_000);
+    press(h, { name: "c", ctrl: true });
+    expect(h.cancels()).toBe(1);
+    expect(h.exits()).toBe(0);
+    expect(h.composer.text).toBe("");
+    expect(ui.lines).toEqual([]);
+    h.setNow(10_100);
+    press(h, { name: "c", ctrl: true });
+    expect(h.exits()).toBe(0);
+    expectExitWarning(ui);
+    h.setNow(12_100);
+    press(h, { name: "c", ctrl: true });
+    expect(h.exits()).toBe(1);
+    h.stop();
+  });
+
+  test("#141 /exit 与空框 Ctrl+D 共用同一次确认", async () => {
+    const rt = runtime({ runAgent: () => new Promise<SpawnResult>(() => {}) });
+    rt.start({ source: "await new Promise(() => {})", origin: "t" });
+    const ui = fakeUi();
+    let shutdowns = 0;
+    const ctx = commandCtx(cfg(), ui);
+    ctx.shutdown = () => { shutdowns += 1; };
+    await handleCommand("/exit", ctx);
+    expect(shutdowns).toBe(0);
+    expectExitWarning(ui);
+    const before = ui.lines.length;
+    const h = makeExitComposer(ui);
+    press(h, { name: "d", ctrl: true });
+    expect(h.exits()).toBe(1);
+    expect(ui.lines.length).toBe(before);
+    h.stop();
+  });
+
+  test("#141 Esc 只取消当前 turn，不退出也不停止工作流", () => {
+    const rt = runtime({ runAgent: () => new Promise<SpawnResult>(() => {}) });
+    const { id } = rt.start({ source: "await new Promise(() => {})", origin: "t" });
+    const ui = fakeUi();
+    const h = makeExitComposer(ui);
+    h.composer.setBusy(true);
+    press(h, { name: "escape" });
+    expect(h.cancels()).toBe(1);
+    expect(h.exits()).toBe(0);
+    expect(ui.lines).toEqual([]);
+    expect(rt.list().find((run) => run.id === id)?.status).toBe("running");
+    expect(blockSessionExit(ui)).toBe(true);
+    h.stop();
+  });
+
+  test("#141 输入框非空时 Ctrl+D 不退出", () => {
+    const tasks = new BackgroundTasks({ run: () => new Promise<string>(() => {}) });
+    trackExitCleanup(() => tasks.cancelAll());
+    tasks.launch({ prompt: "p", ctx: {} as ToolCtx });
+    bindExitGuardSources({ tasks: () => tasks.list() });
+    const ui = fakeUi();
+    const h = makeExitComposer(ui);
+    typeExitText(h, "ab");
+    press(h, { name: "d", ctrl: true });
+    expect(h.exits()).toBe(0);
+    expect(ui.lines).toEqual([]);
+    expect(h.composer.text).not.toBe("");
+    h.stop();
+  });
+
+  test("#141 /exit 与 composer onExit 都走 requestProcessExit", () => {
+    const workspace = readFileSync(join(import.meta.dir, "../src/cli/commandWorkspace.ts"), "utf8");
+    const input = readFileSync(join(import.meta.dir, "../src/cli/inputLayer.ts"), "utf8");
+    expect(workspace).toContain("requestProcessExit");
+    expect(input).toContain("requestProcessExit");
   });
 });
 

@@ -65,7 +65,7 @@ import {
   cwdSwitchBusyReason,
   formatCwdForDisplay,
 } from "./cdWorkdir.ts";
-import { blockWorkflowExit } from "../workflow/command.ts";
+import { requestProcessExit } from "./exitGuard.ts";
 import { workflowRunningCount } from "../workflow/runtime.ts";
 import { announceWorkflowIfExposed } from "../workflow/session.ts";
 
@@ -950,8 +950,7 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
 
     case "exit":
     case "quit":
-      if (blockWorkflowExit(ui)) return true;
-      void shutdown();
+      requestProcessExit(ui, () => { void shutdown(); });
       return true;
 
     default:
