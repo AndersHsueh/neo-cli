@@ -166,7 +166,7 @@ export async function openRewindMenu(this: Composer): Promise<void> {
 export function finishSelect(this: Composer): void {
   this.mode = "normal";
   this.select = null;
-  this.scheduleRender();
+  this.pumpAskQueue();
 }
 
 export function handleAskUserKey(this: Composer, action: KeyAction): void {
@@ -249,6 +249,7 @@ export function finishAskUser(this: Composer, s: AskUserSession, answer: AskUser
   this.mode = "normal";
   this.askUserState = null;
   this.hint = null;
+  this.pumpAskQueue();
   const width = this.cols();
   const rows = [
     ...wrapAnsi(c.bold(`提问：${s.req.question}`), Math.max(4, width - 2)),
@@ -287,7 +288,7 @@ export function handleAskKey(this: Composer, action: KeyAction): void {
 export function finishAsk(this: Composer): void {
   this.mode = "normal";
   this.askState = null;
-  this.scheduleRender();
+  this.pumpAskQueue();
 }
 
 

@@ -1,9 +1,10 @@
 /**
  * 审批串行队列（issue #129，暂停见 #133）。
  *
- * Composer.ask 在已有 askState 时直接返回空串，Console.confirm 把空串当拒绝。
  * 工作流子代理、主会话工具确认、已保存命令的确认都进这一条队列，
  * 同一时间只调用一次 confirm。还没轮到的不调用 confirm。
+ * 交互会话里后来的 ask 由 Composer 等到当前模态结束再弹（#142），
+ * 不要在这条队列外面再包一层。
  * stop / 脚本失败之后，该 run 尚未弹出的项直接返回 false，不再弹 [y/N]。
  * 一次 No 只结束这一次 request，不表示整次 run 停止。
  *
