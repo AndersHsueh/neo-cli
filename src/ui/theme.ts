@@ -419,3 +419,12 @@ export function truncate(s: string, max: number): string {
   }
   return `${out}…`;
 }
+
+/**
+ * 列表里的 prompt：折成一行，按显示列截断（省略号占 1 列）。
+ * 不按 UTF-16 码元切，避免中文或 emoji 在窄终端里超宽、或切断代理对。
+ */
+export function fitPrompt(prompt: string, maxCols: number): string {
+  const flat = prompt.replace(/\s+/g, " ").trim();
+  return truncate(flat, maxCols);
+}

@@ -85,11 +85,16 @@ describe("B 菜单数据", () => {
     expect(items[1]!.hint).toContain("无文件检查点");
   });
 
-  test("B2 长提示截断到 50 字符 + 省略号", () => {
-    const long = "x".repeat(80);
-    const items = turnMenuItems([turn({ prompt: long })]);
-    expect(items[0]!.label).toContain("…");
-    expect(items[0]!.label).not.toContain("x".repeat(51));
+  test("B2 提示按显示列截断，不按 50 个码元", () => {
+    const ascii = "x".repeat(80);
+    const wide = turnMenuItems([turn({ prompt: ascii })], { width: 160 });
+    expect(wide[0]!.label).toContain(ascii);
+    expect(wide[0]!.label).not.toContain("…");
+    const cjk = "中".repeat(40);
+    const narrow = turnMenuItems([turn({ prompt: cjk })], { width: 52 });
+    expect(narrow[0]!.label).toContain("…");
+    expect(narrow[0]!.label).not.toContain("中".repeat(20));
+    expect(narrow[0]!.label.startsWith("[0]")).toBe(true);
   });
 
   test("B3 已压缩轮次带标记（issue #39 口径可见）", () => {

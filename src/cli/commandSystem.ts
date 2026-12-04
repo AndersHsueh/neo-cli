@@ -34,7 +34,7 @@ import { handleWorkflowsCommand } from "../workflow/command.ts";
 import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { formatTodos } from "../tools/todo.ts";
 import type { ToolCtx } from "../tools/types.ts";
-import { c } from "../ui/theme.ts";
+import { c, displayWidth, fitPrompt } from "../ui/theme.ts";
 import { handleVoiceCommand } from "./voiceCommand.ts";
 
 import type { CommandContext } from "./commandContext.ts";
@@ -649,8 +649,10 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
           ui.blank();
           for (const t of turns) {
             const time = t.at.slice(11, 19);
-            const prompt = t.prompt.length > 50 ? `${t.prompt.slice(0, 50)}…` : t.prompt;
             const files = t.checkpointSeqs.length > 0 ? ` · ${t.checkpointSeqs.length} 个文件检查点` : "";
+            const prefix = `  [${t.index}] ${time}  `;
+            const cols = ui.width > 20 ? ui.width : 80;
+            const prompt = fitPrompt(t.prompt, Math.max(4, cols - displayWidth(prefix) - displayWidth(files)));
             ui.line(`  [${t.index}] ${c.dim(time)}  ${c.text(prompt)}${c.dim(files)}`);
           }
           ui.line(
@@ -872,7 +874,6 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
                   ? c.warn("中断")
                   : c.dim("已取消");
         const secs = Math.max(0, Math.round(t.elapsedMs / 1000));
-        const prompt = t.prompt.length > 50 ? `${t.prompt.slice(0, 50)}…` : t.prompt;
         // issue #53：后台 wiki 维护在任务表里可见，但用 [wiki] 标出它不是用户发起的子代理。
         // #36：命名子代理要带上 agent 名。
         const tags = [
@@ -880,7 +881,10 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
           ...(t.agent ? [`${c.dim("[agent:" + t.agent + "]")}`] : []),
         ].join(" ");
         const tag = tags ? `  ${tags}` : "";
-        ui.line(`  ${c.text(t.id)}${tag}  ${status}  ${c.dim(`${secs}s`)}  ${c.dim(prompt)}`);
+        const prefix = `  ${c.text(t.id)}${tag}  ${status}  ${c.dim(`${secs}s`)}  `;
+        const cols = ui.width > 20 ? ui.width : 80;
+        const prompt = fitPrompt(t.prompt, Math.max(4, cols - displayWidth(prefix)));
+        ui.line(`${prefix}${c.dim(prompt)}`);
         if (t.error) ui.line(`      ${c.warn(t.error)}`);
       }
       ui.line(c.dim("  /tasks cancel 取消全部 · /tasks cancel <id> 取消单个 · /tasks chat <id> <消息> 继续该子代理"));

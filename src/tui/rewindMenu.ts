@@ -11,6 +11,7 @@
  *  - 列表只列用户轮次（issue #42 口径）；选轮次后再选 code / conversation / both。
  */
 import type { RewindMode, RewindTurn } from "../rewind.ts";
+import { displayWidth, fitPrompt } from "../ui/theme.ts";
 
 /** 两次 Esc 的最大间隔（ms）。 */
 export const REWIND_MENU_WINDOW_MS = 400;
@@ -67,14 +68,30 @@ export class EscDoublePress {
   }
 }
 
-/** 轮次菜单项：`[n] HH:MM:SS  提示…  · k 个文件检查点`。 */
-export function turnMenuItems(turns: readonly RewindTurn[]): RewindMenuItem<number>[] {
+/**
+ * 轮次菜单项：`[n] HH:MM:SS  提示…`，hint 是检查点。
+ * 传入终端列宽时，prompt 按显示列放进选择行剩余宽度，不按 50 个码元切。
+ * 不传宽度则保留全文，交给 composeSelect 再按当时的列宽切。
+ */
+export function turnMenuItems(
+  turns: readonly RewindTurn[],
+  opts?: { width?: number },
+): RewindMenuItem<number>[] {
   return turns.map((t) => {
     const time = t.at.slice(11, 19);
-    const prompt = t.prompt.length > 50 ? `${t.prompt.slice(0, 50)}…` : t.prompt;
     const files = t.checkpointSeqs.length > 0 ? `${t.checkpointSeqs.length} 个文件检查点` : "无文件检查点";
     const compacted = t.compacted ? " · 已压缩" : "";
-    return { label: `[${t.index}] ${time}  ${prompt}`, hint: `${files}${compacted}`, value: t.index };
+    const hint = `${files}${compacted}`;
+    const prefix = `[${t.index}] ${time}  `;
+    let prompt = t.prompt;
+    const width = opts?.width;
+    if (typeof width === "number" && Number.isFinite(width) && width > 0) {
+      const hintW = displayWidth(hint);
+      const avail = Math.max(4, Math.floor(width) - 2 - (hintW > 0 ? hintW + 4 : 0));
+      const room = Math.max(1, avail - displayWidth(prefix));
+      prompt = fitPrompt(prompt, room);
+    }
+    return { label: `${prefix}${prompt}`, hint, value: t.index };
   });
 }
 
