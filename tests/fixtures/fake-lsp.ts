@@ -15,7 +15,12 @@
  *    分别返回 2 条 / 1 条；
  *  - textDocument/completion：返回 25 条 item（测截断）+ isIncomplete；
  *  - shutdown：回空结果后退出。
+ *  - `--exit-after-handshake=<ms>`：收到 initialized 后再过这么多毫秒退出。
+ *    只认这条启动参数，不读环境变量，避免并发用例里的其它假服务器一起死。
  */
+const argv = process.argv.slice(2);
+const exitAfterArg = argv.find((a) => a.startsWith("--exit-after-handshake="));
+const EXIT_AFTER_HANDSHAKE_MS = exitAfterArg === undefined ? null : Number(exitAfterArg.slice("--exit-after-handshake=".length));
 type Msg = { jsonrpc?: string; id?: number; method?: string; params?: unknown };
 
 function encode(body: unknown): Buffer {
@@ -68,8 +73,9 @@ function onMessage(msg: Msg): void {
     return;
   }
   if (msg.method === "initialized") {
-    const die = Number(process.env.FAKE_LSP_DIE_MS ?? "");
-    if (Number.isFinite(die) && die >= 0) setTimeout(() => process.exit(0), die);
+    if (EXIT_AFTER_HANDSHAKE_MS !== null && Number.isFinite(EXIT_AFTER_HANDSHAKE_MS) && EXIT_AFTER_HANDSHAKE_MS >= 0) {
+      setTimeout(() => process.exit(0), EXIT_AFTER_HANDSHAKE_MS);
+    }
     return;
   }
   if (msg.method === "textDocument/didOpen" || msg.method === "textDocument/didChange") {

@@ -85,15 +85,23 @@ describe("issue #23 LSP", () => {
 
   test("M05 进程退出后 Manager 不再报 connected，也不自动重启", async () => {
     const cwd = sandbox();
-    process.env.FAKE_LSP_DIE_MS = "60";
-    try {
-      const problems = await lspServers.configure(cfgFor(cwd));
-      expect(problems).toEqual([]);
-      expect(lspServers.configured).toBe(true);
-      expect(lspServers.states()[0]?.status).toBe("connected");
-    } finally {
-      delete process.env.FAKE_LSP_DIE_MS;
-    }
+    // 退出时机写在这一条 server 的 argv 上，不写 process.env。
+    // 同文件并发时，其它用例拉起的假服务器不会带上这个参数。
+    const problems = await lspServers.configure(
+      cfgFor(cwd, {
+        servers: [
+          {
+            name: "fake",
+            command: BUN,
+            args: [FIXTURE, "--exit-after-handshake=60"],
+            extensions: [".ts"],
+          },
+        ],
+      }),
+    );
+    expect(problems).toEqual([]);
+    expect(lspServers.configured).toBe(true);
+    expect(lspServers.states()[0]?.status).toBe("connected");
     const deadline = Date.now() + 2_000;
     while (lspServers.configured && Date.now() < deadline) await Bun.sleep(20);
     expect(lspServers.configured).toBe(false);
