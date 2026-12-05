@@ -17,7 +17,8 @@ import { fitAfterPrefix } from "../ui/theme.ts";
  * 会话内唯一实例：模块级单例（与 TOOLS 注册表同口径），测试用 `resetBackgroundShells()` 隔离。
  */
 
-export type ShellStatus = "running" | "exited" | "killed" | "timeout";
+/** 进程还活着就是 running。前台等过用 `promoted`，不用另一个生命周期态。 */
+export type ShellStatus = "running" | "exited" | "killed";
 
 export interface ShellJobView {
   id: string;
@@ -163,10 +164,8 @@ export class BackgroundShells {
     ]);
     if (timer) clearTimeout(timer);
     if (raced === "timeout") {
-      if (job.status === "running") {
-        job.status = "timeout"; // 语义：前台等待超时，已转后台继续跑
-        job.promoted = true;
-      }
+      // 进程还活着：继续算 running，占着并发名额。promoted 只表示前台等过、已转后台。
+      if (job.status === "running") job.promoted = true;
       return { exited: false, code: null };
     }
     return { exited: true, code: raced.code };
@@ -203,7 +202,7 @@ export class BackgroundShells {
     let n = 0;
     for (const job of [...this.jobs]) {
       if (target !== "all" && job.id !== target) continue;
-      if (job.status === "running" || job.status === "timeout") {
+      if (job.status === "running") {
         terminateProcessGroup(job.proc, { sync: false });
         job.status = "killed";
         n += 1;
@@ -212,7 +211,7 @@ export class BackgroundShells {
     }
     if (target === "all") {
       for (const job of [...this.jobs]) {
-        if (job.status !== "running" && job.status !== "timeout") this.forget(job.id);
+        if (job.status !== "running") this.forget(job.id);
       }
     }
     return n;
@@ -228,7 +227,7 @@ export class BackgroundShells {
   killAll(): void {
     for (const job of this.jobs) {
       terminateProcessGroup(job.proc, { sync: true });
-      if (job.status === "running" || job.status === "timeout") job.status = "killed";
+      if (job.status === "running") job.status = "killed";
     }
     this.jobs = [];
   }
@@ -272,7 +271,7 @@ export class BackgroundShells {
       await Promise.all([outP, errP]);
       job.exitCode = code;
       job.endedAt = this.now();
-      if (job.status === "running" || job.status === "timeout") job.status = "exited";
+      if (job.status === "running") job.status = "exited";
       return { code };
     })();
   }
@@ -292,8 +291,6 @@ export function shellStatusLabel(status: ShellStatus): string {
   switch (status) {
     case "running":
       return "运行中";
-    case "timeout":
-      return "超时已转后台";
     case "exited":
       return "已结束";
     case "killed":

@@ -79,15 +79,17 @@ describe("A BackgroundShells 任务表", () => {
     expect(bg.view(started.id)).toBeNull();
   });
 
-  test("超时：不杀进程，标记 timeout + promoted，之后仍可读输出", async () => {
+  test("超时：不杀进程，promoted 且仍算 running，之后仍可读输出", async () => {
     const bg = backgroundShells;
     const started = bg.start(["sh", "-c", "printf ready; sleep 5"], SANDBOX, {}, jobMeta());
     if (!started.ok) throw new Error("期望成功");
     const waited = await bg.wait(started.id, 50);
     expect(waited.exited).toBe(false);
     const view = bg.view(started.id)!;
-    expect(view.status).toBe("timeout");
+    // 前台等过用 promoted 标记，生命周期仍是 running，所以还占着名额。
+    expect(view.status).toBe("running");
     expect(view.promoted).toBe(true);
+    expect(bg.runningCount).toBe(1);
     await flush();
     expect(bg.output(started.id)).toContain("ready");
     expect(bg.kill(started.id)).toBe(1);
@@ -116,6 +118,26 @@ describe("A BackgroundShells 任务表", () => {
     if (c.ok) throw new Error("期望拒绝");
     expect(c.error).toContain("上限");
     bg.killAll();
+  });
+
+  test("M06 前台等待超时后进程仍占并发名额", async () => {
+    const bg = new BackgroundShells({ max: 1 });
+    try {
+      const started = bg.start(["sh", "-c", "sleep 5"], SANDBOX, {}, jobMeta());
+      expect(started.ok).toBe(true);
+      if (!started.ok) throw new Error("期望成功");
+      const waited = await bg.wait(started.id, 30);
+      expect(waited).toEqual({ exited: false, code: null });
+      const view = bg.view(started.id);
+      expect(view?.status).toBe("running");
+      expect(view?.promoted).toBe(true);
+      expect(bg.runningCount).toBe(1);
+      const second = bg.start(["sh", "-c", "sleep 5"], SANDBOX, {}, jobMeta());
+      expect(second.ok).toBe(false);
+      if (!second.ok) expect(second.error).toContain("上限");
+    } finally {
+      bg.killAll();
+    }
   });
 
   test("接管外部进程（adopt）：输出从接管时刻开始累积", async () => {
@@ -158,7 +180,9 @@ describe("B shell 工具 background / 超时转后台", () => {
     const id = /id=(sh-\d+)/.exec(out)?.[1];
     expect(id).toBeTruthy();
     const view = backgroundShells.view(id!);
-    expect(view?.status).toBe("timeout");
+    expect(view?.status).toBe("running");
+    expect(view?.promoted).toBe(true);
+    expect(backgroundShells.runningCount).toBe(1);
     const read = await tool("shell_output").execute({ id: id! }, ctx());
     expect(String(read)).toContain("超时已转后台");
     backgroundShells.kill(id!);

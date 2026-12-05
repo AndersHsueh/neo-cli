@@ -87,6 +87,8 @@ export class LspClient {
   private pending = new Map<number, Pending>();
   private framer = new LspFramer();
   private closed = false;
+  /** 进程已退出或启动失败。与 closed 分开：不在这里重启。 */
+  private dead = false;
   private diagnostics = new Map<string, LspDiagnostic[]>();
   private dirty = new Set<string>();
   private readonly timeoutMs: number;
@@ -97,7 +99,7 @@ export class LspClient {
   }
 
   get alive(): boolean {
-    return !this.closed && this.proc !== null && this.proc.exitCode === null;
+    return !this.closed && !this.dead && this.proc !== null && this.proc.exitCode === null;
   }
 
   /** 启动并握手。失败抛可读错误（调用方决定是否降级）。 */
@@ -118,11 +120,14 @@ export class LspClient {
     // node 的 spawn 对「命令不存在」是**异步 error 事件**而不是同步抛错：
     // 不挂监听会变成未捕获异常，挂上后转成可读错误（等待 initialize 的调用方会收到）。
     proc.on("error", (e) => {
+      this.dead = true;
       this.failAll(new Error(`无法启动 LSP server ${this.opts.name}（${this.opts.command}）：${e.message}`));
     });
     void this.readStdout();
     void this.readStderr();
     proc.on("exit", (code) => {
+      // 只 failAll 的话 Manager 仍把 entry 当 connected。标记死亡，不自动重启。
+      this.dead = true;
       this.failAll(new Error(`LSP server ${this.opts.name} 已退出（code ${code ?? "?"}）`));
     });
     try {

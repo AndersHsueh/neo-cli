@@ -81,17 +81,20 @@ export class LspManager {
   private timeoutMs = 1_500;
 
   get configured(): boolean {
-    return this.entries.some((e) => e.status === "connected");
+    return this.entries.some((e) => this.stillConnected(e));
   }
 
   states(): LspServerState[] {
-    return this.entries.map((e) => ({
-      name: e.cfg.name,
-      command: e.cfg.command,
-      extensions: [...e.cfg.extensions],
-      status: e.status,
-      ...(e.error ? { error: e.error } : {}),
-    }));
+    return this.entries.map((e) => {
+      this.stillConnected(e);
+      return {
+        name: e.cfg.name,
+        command: e.cfg.command,
+        extensions: [...e.cfg.extensions],
+        status: e.status,
+        ...(e.error ? { error: e.error } : {}),
+      };
+    });
   }
 
   /**
@@ -157,7 +160,7 @@ export class LspManager {
    */
   async navigate(op: LspOperation, ref: PositionRef, query?: string, direction?: CallDirection): Promise<string> {
     if (op === "workspaceSymbol") {
-      const entry = this.entries.find((e) => e.status === "connected");
+      const entry = this.entries.find((e) => this.stillConnected(e));
       if (!entry) throw new Error("没有可用的语言服务器（检查 settings.lsp.servers）");
       const result = await entry.client.request<unknown>("workspace/symbol", { query: query ?? "" });
       return formatNavigation(op, result, this.cwd);
@@ -230,9 +233,18 @@ export class LspManager {
     return rel === "" || rel.startsWith("..") ? abs : rel.split("\\").join("/");
   }
 
+  /** 进程已死就改成 error，调用方不能再把它当 connected。不在这里重启。 */
+  private stillConnected(e: Entry): boolean {
+    if (e.status !== "connected") return false;
+    if (e.client.alive) return true;
+    e.status = "error";
+    if (!e.error) e.error = `LSP server ${e.cfg.name} 已退出（不自动重启）`;
+    return false;
+  }
+
   private forFile(abs: string): Entry | null {
     const ext = extname(abs).toLowerCase();
-    return this.entries.find((e) => e.status === "connected" && e.cfg.extensions.includes(ext)) ?? null;
+    return this.entries.find((e) => this.stillConnected(e) && e.cfg.extensions.includes(ext)) ?? null;
   }
 
   /** didOpen / didChange 同步（每个文件每 server 只 open 一次，之后增量全量同步）。 */

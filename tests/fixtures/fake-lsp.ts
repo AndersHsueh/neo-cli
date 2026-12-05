@@ -67,7 +67,11 @@ function onMessage(msg: Msg): void {
     }
     return;
   }
-  if (msg.method === "initialized") return;
+  if (msg.method === "initialized") {
+    const die = Number(process.env.FAKE_LSP_DIE_MS ?? "");
+    if (Number.isFinite(die) && die >= 0) setTimeout(() => process.exit(0), die);
+    return;
+  }
   if (msg.method === "textDocument/didOpen" || msg.method === "textDocument/didChange") {
     const uri = doc.uri ?? "";
     if (typeof doc.text === "string") texts.set(uri, doc.text);

@@ -9,8 +9,8 @@ import { activeWorkflowRuntime } from "../workflow/runtime.ts";
 export interface ExitGuardSources {
   /** 全部后台任务；只把 status === "running" 算进去。 */
   tasks?: () => readonly { id: string; status: string; kind?: string }[];
-  /** 全部 /ps；running 与 timeout 仍活着。 */
-  shells?: () => readonly { id: string; status: string }[];
+  /** 全部 /ps。仍活着的是 running；promoted 表示前台等过、已转后台。 */
+  shells?: () => readonly { id: string; status: string; promoted?: boolean }[];
   /** /monitor。非 running 的跳过。 */
   monitors?: () => readonly { id: string; status?: string }[];
   loopLive?: () => boolean;
@@ -46,8 +46,8 @@ export function listUnfinishedExit(): UnfinishedExitItem[] {
     items.push({ kind: "task", line: `后台任务 ${task.id}（/tasks，运行中）` });
   }
   for (const shell of sources.shells?.() ?? []) {
-    if (shell.status !== "running" && shell.status !== "timeout") continue;
-    const state = shell.status === "timeout" ? "超时仍在运行" : "运行中";
+    if (shell.status !== "running") continue;
+    const state = shell.promoted ? "超时仍在运行" : "运行中";
     items.push({ kind: "ps", line: `/ps ${shell.id}（${state}）` });
   }
   for (const monitor of sources.monitors?.() ?? []) {

@@ -431,6 +431,34 @@ describe("e. 失败可读、不拖垮主循环", () => {
     await expect(impl.execute({ text: "x" }, makeCtx(true))).rejects.toThrow(/未连接或连接已断开/);
   });
 
+  test("M04 握手成功后进程退出：展示状态跟上传输，调用立刻失败且不重连", async () => {
+    const m = track(
+      new McpManager([server("ghost", "exit-after-handshake")], {
+        connectTimeoutMs: 5_000,
+        requestTimeoutMs: 5_000,
+      }),
+    );
+    const n = await m.connectAll();
+    expect(n).toBe(4);
+    expect(m.statuses()[0]?.status).toBe("connected");
+    expect(m.connectedServerNames()).toContain("ghost");
+    const deadline = Date.now() + 2_000;
+    while (m.connectedServerNames().includes("ghost") && Date.now() < deadline) await Bun.sleep(20);
+    expect(m.connectedServerNames()).not.toContain("ghost");
+    const st = m.statuses()[0];
+    expect(st?.status).toBe("error");
+    expect(st?.error ?? "").not.toBe("");
+    const started = Date.now();
+    const r = await dispatch("mcp__ghost__echo", JSON.stringify({ text: "x" }), makeCtx(true));
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(r.ok).toBe(false);
+    expect(r.output).toContain("未连接或连接已断开");
+    // 不自动重连：再看一次仍然不是 connected。
+    await Bun.sleep(50);
+    expect(m.statuses()[0]?.status).toBe("error");
+    expect(m.connectedServerNames()).not.toContain("ghost");
+  });
+
   test("enabled:false 的 server 不启动，状态为 disabled", async () => {
     const m = track(new McpManager([server("off", "ok", { enabled: false })]));
     const n = await m.connectAll();
@@ -457,6 +485,30 @@ describe("f. JSON-RPC 客户端", () => {
       await expect(rpc.request("tools/call", { name: "nope", arguments: {} })).rejects.toThrow(
         /未知工具: nope/,
       );
+    } finally {
+      rpc.close();
+    }
+  });
+
+  test("M04 进程退出后不再 alive，新请求立刻拒绝", async () => {
+    const rpc = new StdioRpc({
+      command: process.execPath,
+      args: [FIXTURE],
+      env: {},
+      requestTimeoutMs: 5_000,
+    });
+    rpc.start();
+    try {
+      await rpc.request("initialize", {});
+      expect(rpc.alive).toBe(true);
+      expect(rpc.pid).toBeTruthy();
+      process.kill(rpc.pid!, "SIGTERM");
+      const deadline = Date.now() + 2_000;
+      while (rpc.alive && Date.now() < deadline) await Bun.sleep(20);
+      expect(rpc.alive).toBe(false);
+      const started = Date.now();
+      await expect(rpc.request("tools/list", {})).rejects.toThrow(/已关闭|已退出|已断开/);
+      expect(Date.now() - started).toBeLessThan(500);
     } finally {
       rpc.close();
     }

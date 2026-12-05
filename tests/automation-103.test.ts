@@ -291,6 +291,82 @@ describe("H 评审五项", () => {
       expect(r.pid).toBe(process.pid);
     }
   });
+  test("M07 stop 是终态：配置关闭后不再续排，再次 start 才能跑", async () => {
+    // timer===null 不能再兼作「未排 / 拍正在跑 / 已停」。关掉之后不得空转打日志。
+    type Handle = { id: number; fn: () => void; cleared: boolean };
+    const queued: Handle[] = [];
+    let seq = 0;
+    const timers = {
+      set(fn: () => void, _ms: number) {
+        const h: Handle = { id: ++seq, fn, cleared: false };
+        queued.push(h);
+        return h;
+      },
+      clear(t: unknown) {
+        const h = t as Handle;
+        h.cleared = true;
+        const i = queued.findIndex((x) => x.id === h.id);
+        if (i >= 0) queued.splice(i, 1);
+      },
+    };
+    const logs: string[] = [];
+    let enabled = true;
+    let executed = 0;
+    const d = new AutomationDaemon({
+      dir,
+      now: () => 100,
+      pollMs: 1_000,
+      enabled: () => enabled,
+      execute: async () => {
+        executed += 1;
+        return { exitCode: 0, output: "" };
+      },
+      timers,
+      log: (line) => logs.push(line),
+    });
+    const settle = async () => {
+      for (let i = 0; i < 5; i += 1) await Bun.sleep(0);
+    };
+    const fire = async () => {
+      const h = queued.shift();
+      expect(h && !h.cleared).toBeTruthy();
+      h!.fn();
+      await settle();
+    };
+
+    d.start();
+    expect(queued).toHaveLength(1);
+    d.stop();
+    expect(queued).toHaveLength(0);
+
+    d.start();
+    expect(queued).toHaveLength(1);
+    enabled = false;
+    await fire();
+    expect(logs.filter((l) => l.includes("已被配置关闭"))).toHaveLength(1);
+    expect(queued).toHaveLength(0);
+    expect(executed).toBe(0);
+    // 没有新 timer：再等也不会自己打第二句「已被配置关闭」。
+    expect(queued).toHaveLength(0);
+
+    enabled = true;
+    addAutomation(dir, {
+      name: "x",
+      schedule: { kind: "interval", intervalMs: 60_000 },
+      prompt: "p",
+      cwd: dir,
+      now: 0,
+      nextRunAt: 1,
+    });
+    d.start();
+    expect(queued).toHaveLength(1);
+    await fire();
+    await Bun.sleep(30);
+    expect(executed).toBe(1);
+    expect(queued).toHaveLength(1);
+    d.stop();
+    expect(queued).toHaveLength(0);
+  });
   test("H3 总开关：settings.json automations:false 时命令与 daemon 都关", async () => {
     const settings = join(dir, "settings.json");
     writeFileSync(settings, JSON.stringify({ automations: false }), "utf8");

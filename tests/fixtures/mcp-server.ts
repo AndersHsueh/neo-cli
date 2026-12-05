@@ -14,6 +14,7 @@
  *   slow     initialize 前先睡 5 秒（测超时路径）
  *   crash    收到 initialize 直接退出（测「进程退出」路径）
  *   badjson  initialize 回非法 JSON（测解析容错）
+ *   exit-after-handshake  tools/list 应答后退出（测「连上之后进程死了」）
  *
  * 提供的工具：
  *   echo      {text} → 原样回显（用于验证参数透传）
@@ -134,6 +135,10 @@ rl.on("line", (line) => {
 
   if (method === "tools/list") {
     reply(id, { tools: TOOLS });
+    if (MODE === "exit-after-handshake") {
+      // 留给客户端把握手走完并记成 connected，然后再死。
+      setTimeout(() => process.exit(0), 200);
+    }
     return;
   }
 

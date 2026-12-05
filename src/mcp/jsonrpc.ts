@@ -81,6 +81,10 @@ export class StdioRpc implements McpRpc {
   private pending = new Map<number, Pending>();
   private buf = "";
   private closed = false;
+  /** 子进程已经退出。与 closed 分开：close() 是我们关的，dead 是对端自己死的。都不重连。 */
+  private dead = false;
+  /** 进程退出后的人话原因。/mcp 用它，避免展示还停在 connected。 */
+  disconnectReason: string | null = null;
   /** 最近若干行 stderr，连接失败时拼进错误信息（npx 的报错都在这里）。 */
   readonly stderrTail: string[] = [];
   onNotification?: (method: string, params?: unknown) => void;
@@ -88,7 +92,7 @@ export class StdioRpc implements McpRpc {
   constructor(private readonly opts: StdioRpcOptions) {}
 
   get alive(): boolean {
-    return !this.closed && this.proc !== null;
+    return !this.closed && !this.dead && this.proc !== null;
   }
 
   get pid(): number | null {
@@ -117,15 +121,17 @@ export class StdioRpc implements McpRpc {
 
     void this.readStdout();
     void this.readStderr();
-    void this.proc.exited.then((code) => {
-      // 进程退出 = 连接死亡。在途请求立即失败，别让工具调用干等到超时。
-      this.failAll(
-        new Error(
-          `MCP 服务进程已退出（code ${code}）` +
-            (this.stderrTail.length > 0 ? `：${this.stderrTail[this.stderrTail.length - 1]}` : ""),
-        ),
-      );
-    });
+    void this.proc.exited.then(
+      (code) => {
+        // 进程退出 = 连接死亡。只 failAll 不够：alive 还看 proc，新请求会写进死进程再干等。
+        // 不 close()（那是主动关掉）、不重连。
+        const tail = this.stderrTail.length > 0 ? `：${this.stderrTail[this.stderrTail.length - 1]}` : "";
+        this.noteDead(new Error(`MCP 服务进程已退出（code ${code}）${tail}`));
+      },
+      (e: unknown) => {
+        this.noteDead(new Error(`MCP 服务进程已退出：${(e as Error).message}`));
+      },
+    );
   }
 
   private async readStdout(): Promise<void> {
@@ -262,6 +268,15 @@ export class StdioRpc implements McpRpc {
   /** 发通知（无响应）。 */
   async notify(method: string, params?: unknown): Promise<void> {
     this.write({ jsonrpc: "2.0", method, params: params ?? {} });
+  }
+
+  /** 对端死亡：之后 alive 为 false。主动 close() 已经走过就不再改原因。 */
+  private noteDead(err: Error): void {
+    if (!this.closed) {
+      this.dead = true;
+      if (!this.disconnectReason) this.disconnectReason = err.message;
+    }
+    this.failAll(err);
   }
 
   private failAll(err: Error): void {

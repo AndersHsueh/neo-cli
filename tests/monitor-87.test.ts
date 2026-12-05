@@ -554,9 +554,7 @@ describe("E87 生命周期与进程组隔离", () => {
     if (!sh2.ok) throw new Error("期望成功");
     table.stop(mon.id);
     await tick();
-    expect(backgroundShells.view(sh2.id)?.status === "running" || backgroundShells.view(sh2.id)?.status === "timeout").toBe(
-      true,
-    );
+    expect(backgroundShells.view(sh2.id)?.status).toBe("running");
     backgroundShells.kill(sh2.id);
   });
 

@@ -152,7 +152,9 @@ export const shellOutput: ToolImpl = {
     const lines = full === "" ? [] : full.split("\n");
     const body = lines.length > tail ? lines.slice(-tail).join("\n") : full;
     const code = view.exitCode === null ? "" : `（exit ${view.exitCode}）`;
-    const head = `$ ${view.command}\n状态：${shellStatusLabel(view.status)}${code} · 已跑 ${Math.round(view.elapsedMs / 1000)}s · cwd=${view.cwd}`;
+    // promoted 不是生命周期：进程仍是 running，文案单独说明前台等过。
+    const label = view.status === "running" && view.promoted ? "超时已转后台" : shellStatusLabel(view.status);
+    const head = `$ ${view.command}\n状态：${label}${code} · 已跑 ${Math.round(view.elapsedMs / 1000)}s · cwd=${view.cwd}`;
     return body === "" ? `${head}\n（暂无输出）` : `${head}\n${body}`;
   },
 };

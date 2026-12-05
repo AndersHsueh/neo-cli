@@ -5,6 +5,7 @@
  * 真实执行由 daemonMain.ts 注入（spawn `neo -p`，不传 -y，走既有审批）。
  *
  * 评审项 3：每拍检查总开关，关掉后 daemon 不触发任务并自行停止。
+ * stop() 是终态：拍中途把 timer 清掉也不能再续排，只有再次 start() 才会跑。
  * 评审项 4：到期推进与结果落盘全部走 mutateState（同一把跨进程锁）。
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -73,6 +74,13 @@ export class AutomationDaemon {
   private readonly pollMs: number;
   private readonly enabled: () => boolean;
   private timer: unknown = null;
+  /**
+   * 与 timer 分开。timer===null 只表示「当前没有句柄」
+   * （未排，或这一拍正在跑），不能再表示「已经停了」。
+   */
+  private stopped = true;
+  /** tick() 还没返回。这时 timer 已经是 null，start()/stop() 不能靠它判断。 */
+  private inTick = false;
   private readonly inflight = new Set<string>();
 
   constructor(private readonly deps: DaemonDeps) {
@@ -89,29 +97,42 @@ export class AutomationDaemon {
   }
 
   start(): void {
-    if (this.timer !== null) return;
-    const loop = async () => {
-      this.timer = null;
-      try {
-        await this.tick();
-      } catch (e) {
-        this.log(`daemon tick 异常：${(e as Error).message}`);
-      }
-      if (this.timer === null) this.schedule();
-    };
-    this.schedule(loop);
+    if (!this.stopped && (this.timer !== null || this.inTick)) return;
+    this.stopped = false;
+    // 拍还在跑：等这一拍结束再排，避免和 onTimer 各排一次。
+    if (this.inTick || this.timer !== null) return;
+    this.arm();
   }
 
+  /** 终态。进行中的这一拍可以跑完，但不得再 schedule。再次 start() 才会恢复。 */
   stop(): void {
+    this.stopped = true;
     if (this.timer !== null) {
       this.timers.clear(this.timer);
       this.timer = null;
     }
   }
 
-  private schedule(fn?: () => void): void {
-    const loop = fn ?? (() => void this.tick().then(() => this.schedule()));
-    this.timer = this.timers.set(loop, this.pollMs);
+  private arm(): void {
+    if (this.stopped || this.timer !== null) return;
+    this.timer = this.timers.set(() => {
+      this.timer = null;
+      void this.onTimer();
+    }, this.pollMs);
+  }
+
+  private async onTimer(): Promise<void> {
+    if (this.stopped) return;
+    this.inTick = true;
+    try {
+      await this.tick();
+    } catch (e) {
+      this.log(`daemon tick 异常：${(e as Error).message}`);
+    } finally {
+      this.inTick = false;
+    }
+    if (this.stopped) return;
+    this.arm();
   }
 
   /**

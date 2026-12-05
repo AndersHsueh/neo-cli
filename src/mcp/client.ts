@@ -152,6 +152,7 @@ export class McpManager {
 
   /** 全部 server 的状态快照（按配置顺序，含未连接/失败的）。 */
   statuses(): McpServerState[] {
+    this.reflectDeadTransports();
     return this.configs.map(
       (c) =>
         this.states.get(c.name) ?? {
@@ -408,6 +409,22 @@ export class McpManager {
         skills: h.skills,
         ...(h.warnings.length > 0 ? { warnings: h.warnings } : {}),
       });
+    }
+  }
+
+  /**
+   * 传输已经不活，但 states 还写着 connected 时，把展示改成 error。
+   *
+   * 只跟 `rpc.alive` 走，不重连。HTTP 的 alive 就是「没被 close」，这里不另做心跳。
+   */
+  private reflectDeadTransports(): void {
+    for (const [name, live] of this.live) {
+      if (live.rpc.alive) continue;
+      const st = this.states.get(name);
+      if (!st || st.status !== "connected") continue;
+      st.status = "error";
+      const reason = live.rpc instanceof StdioRpc ? live.rpc.disconnectReason : null;
+      st.error = reason && reason.length > 0 ? reason : `MCP server "${name}" 连接已断开（不自动重连）`;
     }
   }
 

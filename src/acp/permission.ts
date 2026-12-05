@@ -6,13 +6,16 @@
  * 绝不因为走 ACP 而放宽。
  *
  * 判定顺序（与 `src/agent/loopSupport.ts` 的 approve 同口径，只是多了一层编辑器）：
- *  1. `decidePermission(mode, tool)` 说 allow（auto-all / auto-edit 的写盘）→ 直接放行，
- *     不问编辑器：settings 已经授权了，再问一遍是噪音；
- *  2. 说 plan → 直接拒绝（只读承诺，编辑器也不能推翻）；
- *  3. 说 needs-confirm → 有编辑器就发 `session/request_permission`；
+ *  1. `decidePermission` 说 plan → 直接拒绝。这是只读承诺，编辑器不能推翻，
+ *     本 session 里记住的 allow_always 也不能推翻。记忆留着，离开 plan 后再生效。
+ *     reject_always 同样是拒绝。
+ *  2. 本 session 的 allow_always / reject_always 记忆（不写 settings，setMode 不清表）；
+ *  3. `decidePermission` 说 allow（auto-all / auto-edit 的写盘）→ 直接放行，不问编辑器；
+ *  4. needs-confirm → 有编辑器就发 `session/request_permission`；
  *     没有/失败/超时 → 回退到 settings 的 ask 语义（非交互宿主下即拒绝）。
  *
- * `allow_always` / `reject_always` 的记忆范围：本 session 内同一工具，不写 settings。
+ * 在途询问可以同时有多个：ask 模式下可并行工具会一起 `ask()`。
+ * `abortPending()` 取消全部在途询问，不把审批串行化，也不缩小可并行工具集。
  *
  * 取消（PRD §2.11）：`session/cancel` 到来时 `abortPending()` 立刻结束在途询问，
  * 以 `cancel` 收尾 —— 用户明确取消，不是客户端失败，因此**不回退 settings**。
@@ -57,7 +60,8 @@ export interface PermissionBridge {
    *
    * 只改桥自己的判定口径；Agent 侧的模式由调用方同步（两者必须一起改，
    * 否则会出现「工具清单按旧档位、审批按新档位」的第二条旁路）。
-   * `always` 记忆不清：它是用户对**某个工具**的明确表态，与档位无关。
+   * `always` 记忆不清：它是用户对**某个工具**的明确表态。
+   * plan 期间 allow_always 不生效，但表还在；离开 plan 后同一条记忆继续放行。
    */
   setMode(mode: PermissionMode): void;
   /** 当前生效的权限模式。 */
@@ -83,8 +87,11 @@ export function createPermissionBridge(opts: PermissionBridgeOptions): Permissio
   const currentMode = (): PermissionMode => mode;
   /** 本 session 内的「总是允许/总是拒绝」记忆（按工具名）。 */
   const always = new Map<string, "allow" | "deny">();
-  /** 在途询问的取消钩子（一次只有一个：工具串行执行，审批不并发）。 */
-  let pendingAbort: (() => void) | null = null;
+  /**
+   * 在途询问的取消钩子。可并行工具会同时 ask()，所以不是单槽。
+   * 每个 ask 只摘掉自己的钩子，避免后一次把前一次的取消入口盖掉。
+   */
+  const pendingAborts = new Set<() => void>();
   /** 已被 abortPending 取消过：之后不再弹新框。 */
   let aborted = false;
 
@@ -103,15 +110,15 @@ export function createPermissionBridge(opts: PermissionBridgeOptions): Permissio
 
   return {
     async ask(tool, toolCall) {
-      const remembered = always.get(tool);
-      if (remembered) return remembered;
-
       const decision = decidePermission(currentMode(), tool);
-      if (decision.allow) return "allow";
-      if (decision.reason === "plan") {
+      if (!decision.allow && decision.reason === "plan") {
         opts.log?.(`settings 权限模式 plan 拒绝 ${tool}`);
         return "deny";
       }
+      const remembered = always.get(tool);
+      if (remembered) return remembered;
+
+      if (decision.allow) return "allow";
       if (!opts.ui) return fallback(tool, "客户端不支持 session/request_permission");
       if (aborted || opts.isCancelled?.()) return "cancel";
 
@@ -132,15 +139,17 @@ export function createPermissionBridge(opts: PermissionBridgeOptions): Permissio
       };
 
       let response: RequestPermissionResponse;
+      let ownAbort: (() => void) | null = null;
       try {
         response = await withTimeout(opts.ui.request(params), timeoutMs, (abort) => {
-          pendingAbort = abort;
+          ownAbort = abort;
+          pendingAborts.add(abort);
         });
       } catch (e) {
         if (e instanceof CancelledError) return "cancel";
         return fallback(tool, `session/request_permission 失败：${(e as Error).message}`);
       } finally {
-        pendingAbort = null;
+        if (ownAbort) pendingAborts.delete(ownAbort);
       }
 
       // 等待期间已经被 cancel：即便迟到的 allow 先落到了 Promise，也按取消处理，不得落盘。
@@ -163,9 +172,9 @@ export function createPermissionBridge(opts: PermissionBridgeOptions): Permissio
     },
     abortPending() {
       aborted = true;
-      const abort = pendingAbort;
-      pendingAbort = null;
-      abort?.();
+      const hooks = [...pendingAborts];
+      pendingAborts.clear();
+      for (const abort of hooks) abort();
     },
     setMode(next: PermissionMode) {
       mode = next;
@@ -173,8 +182,9 @@ export function createPermissionBridge(opts: PermissionBridgeOptions): Permissio
     currentMode,
     resetForTurn() {
       // 只复位「本轮已取消」：`always` 记忆是本 session 级的，不能在这里丢。
+      // 上一轮的取消钩子也丢掉（那一轮应已结束）。不调用它们，避免误取消下一轮。
       aborted = false;
-      pendingAbort = null;
+      pendingAborts.clear();
     },
   };
 }

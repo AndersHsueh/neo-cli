@@ -83,6 +83,35 @@ describe("issue #23 LSP", () => {
     );
   });
 
+  test("M05 进程退出后 Manager 不再报 connected，也不自动重启", async () => {
+    const cwd = sandbox();
+    process.env.FAKE_LSP_DIE_MS = "60";
+    try {
+      const problems = await lspServers.configure(cfgFor(cwd));
+      expect(problems).toEqual([]);
+      expect(lspServers.configured).toBe(true);
+      expect(lspServers.states()[0]?.status).toBe("connected");
+    } finally {
+      delete process.env.FAKE_LSP_DIE_MS;
+    }
+    const deadline = Date.now() + 2_000;
+    while (lspServers.configured && Date.now() < deadline) await Bun.sleep(20);
+    expect(lspServers.configured).toBe(false);
+    const st = lspServers.states()[0];
+    expect(st?.status).toBe("error");
+    expect(st?.error ?? "").not.toBe("");
+    writeFileSync(join(cwd, "a.ts"), "export const x = 1;\n", "utf8");
+    await expect(
+      lspTool().execute({ operation: "definition", file: "a.ts", line: 1 }, ctx(cwd)),
+    ).rejects.toThrow(/没有语言服务器|没有可用/);
+    await expect(
+      lspTool().execute({ operation: "workspaceSymbol", query: "f" }, ctx(cwd)),
+    ).rejects.toThrow(/没有可用的语言服务器/);
+    await Bun.sleep(80);
+    expect(lspServers.configured).toBe(false);
+    expect(lspServers.states()[0]?.status).not.toBe("connected");
+  });
+
   test("configure：启动假 server，状态 connected", async () => {
     const cwd = sandbox();
     const problems = await lspServers.configure(cfgFor(cwd));
