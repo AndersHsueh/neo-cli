@@ -49,6 +49,20 @@ describe("toAnthropicMessages", () => {
     expect(last).toContain("再来");
   });
 
+  test("中途非召回 system（预算 / 转向附加上下文）不带召回结束标记", () => {
+    const r = toAnthropicMessages([
+      { role: "system", content: "S" },
+      { role: "user", content: "hi" },
+      { role: "system", content: "本轮工具调用：第 1 次 / 上限 80" },
+      { role: "user", content: "继续执行" },
+    ]);
+    const last = r.messages[r.messages.length - 1]!.content.map((b) => String(b["text"] ?? "")).join("");
+    expect(last).toContain("[系统消息]");
+    expect(last).toContain("本轮工具调用");
+    expect(last).toContain("继续执行");
+    expect(last).not.toContain("【记忆召回·结束】");
+  });
+
   test("tool_calls → tool_use；连续 tool 结果合并进同一条 user，且 tool_result 排在最前", () => {
     const msgs: Message[] = [
       { role: "user", content: "go" },

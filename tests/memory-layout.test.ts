@@ -4,7 +4,7 @@
  * 规格：docs/001-memory-system-design[done].md §7.5（存储）、§7.5.7（锁与原子写）。
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,7 +18,7 @@ import {
   scopeRoot,
 } from "../src/memory/layout.ts";
 import { acquireLock, releaseLock, tryAcquireLock, withLock } from "../src/memory/locks.ts";
-import { userWikiRoot, resolveUserWikiLayout } from "../src/wiki/paths.ts";
+import { resolveWikiLayout, userWikiRoot, resolveUserWikiLayout } from "../src/wiki/paths.ts";
 import { todayStamp, writeAtomic, writeBack } from "../src/wiki/write.ts";
 import { MemoryError } from "../src/memory/types.ts";
 
@@ -67,6 +67,15 @@ describe("A 作用域路径", () => {
     expect(scopeRoot("project", CWD)).toBe(join(CWD, ".neo", "wiki"));
     expect(scopeRoot("user", CWD)).toBe(USER_ROOT);
     expect(scopeLockDir("user", CWD)).toBe(join(USER_ROOT, ".locks", "user.lock"));
+  });
+
+  test("A4 独立知识库 wiki/ 不是项目记忆，wiki 工具布局仍可解析", () => {
+    mkdirSync(join(CWD, "wiki"), { recursive: true });
+    writeFileSync(join(CWD, "wiki", "环境-Windows驱动卸载.md"), "# 环境\n\n驱动卸载步骤。\n", "utf8");
+    expect(resolveScopeLayout("project", CWD)).toBeNull();
+    const lib = resolveWikiLayout(CWD);
+    expect(lib?.kind).toBe("lib");
+    expect(lib?.pagesDir).toBe(join(CWD, "wiki"));
   });
 });
 

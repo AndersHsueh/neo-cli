@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { WikiLayout } from "../src/wiki/paths.ts";
+import { toAnthropicMessages } from "../src/anthropicWire.ts";
 import {
   buildRecall,
   extractPageSummary,
@@ -17,7 +18,7 @@ import {
   searchScored,
   toTrace,
 } from "../src/memory/recall.ts";
-import { RECALL_MARKER } from "../src/memory/port.ts";
+import { RECALL_CLOSER, RECALL_MARKER } from "../src/memory/port.ts";
 import { todayStamp } from "../src/wiki/write.ts";
 
 let SANDBOX = "";
@@ -198,6 +199,9 @@ describe("C buildRecall 双桶召回（项目级优先）", () => {
     expect(r.tokens).toBeLessThanOrEqual(900);
     expect(r.text).toContain("[[踩坑-热键系统]]");
     expect(r.text).toContain("含推断内容");
+    expect(r.text!.endsWith(RECALL_CLOSER)).toBe(true);
+    // 短行不该被标成截断；省略号只出现在超过 120 字的片段上。
+    expect(r.text).not.toMatch(/\n {2}L\d+:[^\n]*…/);
   });
 
   test("C7 渲染含页面绝对路径（模型可直接 read_file 读全文）", () => {
@@ -212,6 +216,57 @@ describe("C buildRecall 双桶召回（项目级优先）", () => {
     expect(trace.terms.length).toBeGreaterThan(0);
     expect(trace.hits.every((h) => h.page.endsWith(".md"))).toBe(true);
     expect(typeof trace.tokens).toBe("number");
+  });
+
+  test("C9 2026-12-07 Anthropic 合并后截断片段不得吞掉用户指令", () => {
+    // 实报：snippet 在 120 字处切断且无省略号，召回 system 与下一条 user
+    // 被 toAnthropicMessages 合成同一条 user。网关或模型把相邻 text 块直接拼接时，
+    // 用户指令粘在 L 行末尾，模型把它当成召回文档、拒绝执行。
+    const user = "先执行一次 git pull 拉最新回来";
+    const fragment = "不引入第三个魔数；";
+    const page = writePage(
+      PROJECT,
+      "环境-Windows驱动卸载.md",
+      "环境-Windows驱动卸载",
+      "片段截断回归用的短摘要",
+      `${fragment}${"甲".repeat(130)} git pull 约定保留在行尾`,
+    );
+    try {
+      const r = buildRecall({ project: PROJECT, user: null }, user, { projectOnly: true });
+      expect(r.text).not.toBeNull();
+      const recall = r.text!;
+      expect(recall.startsWith(RECALL_MARKER)).toBe(true);
+      expect(recall.endsWith(RECALL_CLOSER)).toBe(true);
+      expect(RECALL_CLOSER).toContain("当前指令");
+      expect(RECALL_CLOSER).toContain("必须执行");
+
+      const wire = toAnthropicMessages([
+        { role: "system", content: "系统提示" },
+        { role: "user", content: "上一轮" },
+        { role: "assistant", content: "好" },
+        { role: "system", content: recall },
+        { role: "user", content: user },
+      ]);
+      const last = wire.messages[wire.messages.length - 1]!;
+      expect(last.role).toBe("user");
+      const flat = last.content
+        .map((b) => (typeof b["text"] === "string" ? b["text"] : ""))
+        .join("");
+      const closerAt = flat.indexOf(RECALL_CLOSER);
+      const userAt = flat.indexOf(user);
+      expect(closerAt).toBeGreaterThanOrEqual(0);
+      expect(userAt).toBeGreaterThanOrEqual(closerAt + RECALL_CLOSER.length);
+      const between = flat.slice(closerAt, userAt);
+      expect(between).toContain("当前指令");
+      expect(between).toContain("必须执行");
+
+      const snippetLine = flat.split("\n").find((l) => l.includes(fragment));
+      expect(snippetLine).toBeDefined();
+      expect(snippetLine).not.toContain(user);
+      expect(snippetLine!.trimEnd().endsWith("…")).toBe(true);
+    } finally {
+      rmSync(page);
+    }
   });
 });
 

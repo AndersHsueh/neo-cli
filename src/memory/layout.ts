@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { WikiLayout } from "../wiki/paths.ts";
-import { resolveUserWikiLayout, resolveWikiLayout, userWikiRoot } from "../wiki/paths.ts";
+import { resolveProjectMemoryLayout, resolveUserWikiLayout, userWikiRoot } from "../wiki/paths.ts";
 import { todayStamp, writeAtomic } from "../wiki/write.ts";
 import { MemoryError } from "./types.ts";
 
@@ -40,14 +40,17 @@ export function scopeLockDir(scope: MemoryScope, cwd: string, userRoot?: string)
 /* 解析                                                                */
 /* ------------------------------------------------------------------ */
 
-/** 只读解析：已存在则返回布局，不存在返回 null（读路径不建目录）。 */
+/**
+ * 只读解析：已存在则返回布局，不存在返回 null（读路径不建目录）。
+ * 项目级只认 `.neo/wiki`。独立知识库 `wiki/` 不是项目记忆。
+ */
 export function resolveScopeLayout(
   scope: MemoryScope,
   cwd: string,
   userRoot?: string,
 ): WikiLayout | null {
   if (scope === "user") return resolveUserWikiLayout(userRoot);
-  return resolveWikiLayout(cwd);
+  return resolveProjectMemoryLayout(cwd);
 }
 
 /** 读路径用：两库都可能不存在，返回 null 表示该作用域不可用。 */

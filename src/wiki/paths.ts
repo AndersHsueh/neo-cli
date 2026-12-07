@@ -24,17 +24,26 @@ export interface WikiLayout {
   scope?: "project" | "user";
 }
 
-/** 解析项目 wiki 布局；都不是有效布局返回 null。 */
-export function resolveWikiLayout(cwd: string): WikiLayout | null {
+/**
+ * 项目记忆的读路径。只认 `<cwd>/.neo/wiki/wiki`。
+ * 独立知识库 `<cwd>/wiki/` 仍由 `resolveWikiLayout` 交给 lint / wiki 工具，
+ * 但不算项目记忆——否则已有的 Karpathy wiki 会被自动召回当成项目记忆。
+ */
+export function resolveProjectMemoryLayout(cwd: string): WikiLayout | null {
   const neoPages = join(cwd, ".neo", "wiki", "wiki");
-  if (existsSync(neoPages)) {
-    return {
-      pagesDir: neoPages,
-      rawDir: join(cwd, ".neo", "wiki", "raw"),
-      kind: "neo",
-      scope: "project",
-    };
-  }
+  if (!existsSync(neoPages)) return null;
+  return {
+    pagesDir: neoPages,
+    rawDir: join(cwd, ".neo", "wiki", "raw"),
+    kind: "neo",
+    scope: "project",
+  };
+}
+
+/** 解析项目 wiki 布局；都不是有效布局返回 null。记忆读路径用 resolveProjectMemoryLayout。 */
+export function resolveWikiLayout(cwd: string): WikiLayout | null {
+  const project = resolveProjectMemoryLayout(cwd);
+  if (project) return project;
   const libPages = join(cwd, "wiki");
   if (existsSync(libPages)) {
     return {

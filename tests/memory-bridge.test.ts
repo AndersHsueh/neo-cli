@@ -521,6 +521,30 @@ describe("E 工具与系统提示", () => {
     expect(userIdx).toBeGreaterThan(projIdx);
     expect(prompt).toContain("先查项目级");
   });
+
+  test("E3 独立 wiki/ 不进召回与项目记忆索引，wiki_search 仍可读", async () => {
+    mkdirSync(join(CWD, "wiki"), { recursive: true });
+    writeFileSync(
+      join(CWD, "wiki", "环境-Windows驱动卸载.md"),
+      `# 环境-Windows驱动卸载\n\n## 摘要\n\nWindows 驱动卸载步骤。\n\n> 最后更新:${todayStamp()}\n\n## 正文\n\n卸载驱动前先备份。\n`,
+      "utf8",
+    );
+    writeFileSync(join(CWD, "wiki", "INDEX.md"), "# 索引\n\n- [[环境-Windows驱动卸载]]\n", "utf8");
+
+    const prompt = buildSystemPrompt(makeCfg(CWD));
+    expect(prompt).not.toContain("项目记忆（");
+
+    expect(await bridge(CWD).recall("Windows 驱动卸载")).toBeNull();
+
+    ensureWikiTools();
+    const searched = await dispatch(
+      "wiki_search",
+      JSON.stringify({ query: "驱动卸载", scope: "project" }),
+      { cfg: makeCfg(CWD), approve: async () => true },
+    );
+    expect(searched.ok).toBe(true);
+    expect(searched.output).toContain("环境-Windows驱动卸载");
+  });
 });
 
 /* ------------------------------------------------------------------ */

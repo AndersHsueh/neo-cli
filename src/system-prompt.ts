@@ -13,7 +13,7 @@ import { WORKFLOW_TOOL_NAME } from "./workflow/types.ts";
 import { buildMcpCatalogSection } from "./mcp/toolSearch.ts";
 import { buildSkillIndex, discoverSkills, isRealDir } from "./skills.ts";
 import { buildAgentIndex, discoverAgents } from "./agents.ts";
-import { resolveUserWikiLayout, resolveWikiLayout } from "./wiki/paths.ts";
+import { resolveProjectMemoryLayout, resolveUserWikiLayout } from "./wiki/paths.ts";
 import { getEnvForPrompt } from "./env/probe.ts";
 import { formatEnvPrompt } from "./env/render.ts";
 import { formatModelLine } from "./prompt/modelLine.ts";
@@ -219,12 +219,12 @@ ${envText ? `${envText}\n` : ""}${treeText}${repoMapText}
  * 记忆库索引节（v0.2 记忆激活 §7.7.1 R0）。
  *
  * 注入双库主题清单（不是全文）：
- *  - 项目级：<cwd>/.neo/wiki/wiki/INDEX.md，最多 40 条；
+ *  - 项目级：<cwd>/.neo/wiki/wiki/INDEX.md，最多 40 条（不把独立知识库 <cwd>/wiki/ 当成项目记忆）；
  *  - 用户级：~/.neo/wiki/wiki/INDEX.md，最多 20 条。
  * 两库都不存在时返回空串（不输出该节）。零 LLM、纯文件读。
  */
 export function buildWikiIndexSection(cfg: Config): string {
-  const project = readTopics(resolveWikiLayout(cfg.cwd), 40);
+  const project = readTopics(resolveProjectMemoryLayout(cfg.cwd), 40);
   // 兼容测试里的部分 Config（无 memory 段）：无配置即视为无用户库
   const userRoot = cfg.memory?.scopeMode === "project" ? undefined : cfg.memory?.userWikiDir;
   const user = userRoot ? readTopics(resolveUserWikiLayout(userRoot), 20) : null;
