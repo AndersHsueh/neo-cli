@@ -72,13 +72,15 @@ describe("D1 流式状态", () => {
     expect(out()).toBe(before);
   });
 
-  test("kind 由 Console 记录：推理块收尾补 └─，不依赖调用方传对 kind", () => {
+  test("kind 由 Console 记录：推理块是弱头 ✦，收尾不补 └─ 框", () => {
     const { ui, out } = captureConsole();
     ui.beginStream("reasoning");
     ui.writeStream("思考中", "reasoning");
     ui.ensureStreamClosed(); // 无参
-    expect(out()).toContain("┌ think");
-    expect(out()).toContain("└─");
+    expect(out()).toContain("✦");
+    expect(out()).toContain("思考中");
+    expect(out()).not.toContain("┌");
+    expect(out()).not.toContain("└─");
   });
 
   test("正文与 ● 前缀相邻（真实路径：StreamFormatter 经 writeRaw 复用 Console 通道）", () => {

@@ -174,7 +174,10 @@ describe("D3c Console 缓存与紧凑失败展示", () => {
     expect(text).toContain("✗");
     expect(text).toContain("boom");
     expect(text).toContain("/last");
-    expect(text.split("\n").length).toBeLessThanOrEqual(6);
+    expect(text).not.toContain("fourth");
+    // 卡片头/路径/效果之外，失败正文仍是 ≤3 行 + /last。
+    const detail = text.split("\n").filter((l) => l.includes("│") || l.includes("/last"));
+    expect(detail.length).toBeLessThanOrEqual(4);
   });
 
   test("缓存按时间顺序保存，recentToolCalls 返回最新在前", () => {

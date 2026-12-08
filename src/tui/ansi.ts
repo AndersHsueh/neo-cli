@@ -174,7 +174,18 @@ export function wrapAnsi(text: string, width: number): string[] {
       // 只有断点前有「非空白内容」时才按词折行；纯缩进开头一律硬折，
       // 否则 `"  （长行）"` 会被拆成只有空格的残行。
       const breakable = spaceAt > 0 && row.slice(0, spaceAt).some((x) => x.kind === "char" && x.s !== " ");
+      // ● / ❯ / ✦ / │ 这类单列标记后面的空格不能当词边界，
+      // 否则后面是无空格长中文时，标记会被单独挤成一行。
+      let markerSpace = false;
       if (breakable) {
+        let prefixW = 0;
+        for (let k = 0; k < spaceAt; k++) {
+          const tok = row[k]!;
+          if (tok.kind === "char") prefixW += tok.w;
+        }
+        markerSpace = prefixW > 0 && prefixW <= 1;
+      }
+      if (breakable && !markerSpace) {
         // 断点空格留在上一行行尾；断点后的连续空格是「行首空白」，一并丢弃。
         // 与 buffer.ts 的 wrapSegment 同口径 —— 否则 `"ab   cd"` 宽 3 会折出
         // `["ab ", " cd"]`（下一行以空格开头），而输入框给出 `["ab ", "cd"]`。

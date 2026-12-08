@@ -32,7 +32,7 @@ import { listModels } from "../llm.ts";
 import type { PromptSelection } from "../prompt/select.ts";
 import type { ToolVisibility } from "../prompt/visibility.ts";
 import { select } from "../ui/select.ts";
-import { c } from "../ui/theme.ts";
+import { c, hostOf } from "../ui/theme.ts";
 import { SAFE_MODE_NOTICE } from "./safeMode.ts";
 import { helpText } from "./help.ts";
 import { formatContextCacheHit, formatCostCacheLines } from "../prompt/cacheControl.ts";
@@ -61,6 +61,21 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
     case "?":
       ui.line(helpText());
       return true;
+
+    case "status": {
+      const tools = agent.toolSpecsFor().length;
+      const mcp = (cfg.mcpServers ?? []).length;
+      ui.blank();
+      ui.kv("provider", cfg.providerName);
+      ui.kv("model", cfg.model);
+      ui.kv("tier", tierDisplayName(cfg.modelTier));
+      ui.kv("endpoint", hostOf(cfg.baseUrl));
+      ui.kv("cwd", cfg.cwd);
+      ui.kv("tools", `${tools} tools · ${mcp} MCP`);
+      ui.line(c.dim("  banner 默认不展示 endpoint / tools·MCP；banner_verbose=true 时写回开场卡片。"));
+      ui.blank();
+      return true;
+    }
 
     case "output-style":
       await handleOutputStyleCommand(arg, ctx);

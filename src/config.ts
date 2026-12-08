@@ -695,10 +695,8 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     showReasoning: bool(raw["show_reasoning"], bool(dflt["show_reasoning"], true)),
     promptCache: bool(raw["prompt_cache"], bool(dflt["prompt_cache"], true)),
     // 兼容用户手写的连字符键名；项目惯例仍是 snake_case。
-    toolcallInfoDetails: bool(
-      raw["toolcall_info_details"],
-      bool(raw["toolcall-info-details"], false),
-    ),
+    toolcallInfoDetails: bool(raw["toolcall_info_details"], bool(raw["toolcall-info-details"], false)),
+    bannerVerbose: bool(raw["banner_verbose"], bool(raw["banner-verbose"], bool(dflt["banner_verbose"], false))),
     cwd: here,
     settingsPath: found,
     skillsStore: str(raw["skills_store"], join(homedir(), ".neo", "skills")),

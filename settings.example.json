@@ -133,6 +133,8 @@
   "theme": "matrix",
   "show_reasoning": true,
   "toolcall_info_details": false,
+  "banner_verbose": false,
+  "banner_verbose_note": "true 时启动 banner 展开 provider / endpoint / tools·MCP。默认 false，这些字段用 /status 查看。",
 
   "cross_session_inbound": "auto",
   "cross_session_auto_turn_limit": 20,

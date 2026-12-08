@@ -125,6 +125,7 @@ export async function runInteractive(s: AppSession): Promise<number> {
       cwd: cfg.cwd,
       toolCount: visibleToolCountForBanner(agent, cfg),
       mcpServerCount: (cfg.mcpServers ?? []).length,
+      verbose: cfg.bannerVerbose === true,
     }));
     // v0.4.0 平台适配层：一眼可见实际使用的 shell，解析告警不静默。
     const bootShell = getShell(cfg);

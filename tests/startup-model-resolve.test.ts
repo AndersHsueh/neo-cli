@@ -81,9 +81,9 @@ describe("启动配置：provider / model / endpoint 同源", () => {
     expect(cfg.model).not.toBe("glm-5.3-flash");
   });
 
-  test("启动屏三字段与 cfg 一致，不会显示 minimax + glm-5.3-flash", () => {
+  test("启动屏默认只带当前模型；verbose 三字段与 cfg 一致，不会混拼另一家", () => {
     const cfg = loadFrom(twoProviders);
-    const text = banner({
+    const opts = {
       model: cfg.model,
       baseUrl: cfg.baseUrl,
       providerName: cfg.providerName,
@@ -92,11 +92,16 @@ describe("启动配置：provider / model / endpoint 同源", () => {
       cwd: cfg.cwd,
       toolCount: 0,
       mcpServerCount: 0,
-    });
-    expect(text).toContain("minimax");
+    };
+    const text = banner(opts);
     expect(text).toContain("MiniMax-M2.7");
-    expect(text).toContain("api.minimaxi.com");
     expect(text).not.toContain("glm-5.3-flash");
+    expect(text).not.toContain("api.minimaxi.com");
+    const verbose = banner({ ...opts, verbose: true });
+    expect(verbose).toContain("minimax");
+    expect(verbose).toContain("MiniMax-M2.7");
+    expect(verbose).toContain("api.minimaxi.com");
+    expect(verbose).not.toContain("glm-5.3-flash");
   });
 
   test("未写 default_provider 时，按当前档位的 model_routes 整组绑定", () => {

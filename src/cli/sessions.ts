@@ -40,6 +40,29 @@ export function replayTranscript(ui: Console, messages: Message[], turns = 3): v
   ui.blank();
 }
 
+/**
+ * 回合结束的纵向节奏（E1）。
+ *
+ * 有 live dock 时：stats 前后各恰好一行空行，避免助手→stats 双空行、stats→下一 ❯ 贴住。
+ * 没有 dock 时保持原先的双空行再交 statusBar（statusBar 自己还有分隔线）。
+ */
+export function closeTurnSpacing(
+  ui: Console,
+  agent: Agent,
+  cfg: Config,
+  stats: Parameters<typeof showStats>[3],
+): void {
+  if (ui.hasLiveDock) {
+    ui.blank();
+    showStats(ui, agent, cfg, stats);
+    ui.blank();
+    return;
+  }
+  ui.blank();
+  ui.blank();
+  showStats(ui, agent, cfg, stats);
+}
+
 export function showStats(
   ui: Console,
   agent: Agent,

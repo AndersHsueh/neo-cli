@@ -32,8 +32,11 @@ export const palette = {
   red: [255, 85, 85] as const,          // 错误
   cyan: [0, 220, 220] as const,         // 工具名
   magenta: [200, 120, 255] as const,     // 强调
-  white: [230, 255, 235] as const,
+  /** 工作面正文：接近中性的亮色，不再带一抹磷光绿（E3）。 */
+  white: [236, 237, 236] as const,
   grey: [130, 165, 140] as const,
+  /** 成功色：青绿，与品牌磷光绿 #00FF41 分开（E3）。 */
+  okTeal: [64, 196, 170] as const,
   /** v0.4.2 tier 语义色：深思亮红 / 快速亮蓝 / 默认冰绿（平衡沿用 phosphor）。 */
   tierDeep: [255, 59, 48] as const,
   tierFast: [0, 200, 255] as const,
@@ -78,7 +81,7 @@ export const c = {
   muted: wrap("grey"),
   text: wrap("white"),
 
-  ok: wrap("phosphor"),
+  ok: wrap("okTeal"),
   warn: wrap("amber"),
   err: wrap("red"),
   tool: wrap("cyan"),
@@ -140,7 +143,10 @@ const BANNER_BOX_MIN_WIDTH = 40;
 /** 卡片内左右留白（框线以内各 1 列）。 */
 const BANNER_PAD = 1;
 
-/** 一行轻提示，文案固定。 */
+/** 默认开场的短提示（E2）。诊断字段不进这张卡片。 */
+const BANNER_HINT_SHORT = "/help · ? · Shift+Tab";
+
+/** verbose 卡片里的完整提示，文案固定。 */
 const BANNER_HINT = "/help 查看命令 · ? 快捷键 · Shift+Tab 切换模式";
 
 /** 启动横幅的输入。列数 / cwd / 工具数 / MCP server 数都由组合根给。 */
@@ -161,6 +167,11 @@ export type BannerOptions = {
   mcpServerCount?: number;
   /** `~` 缩写用的 home；缺省 `os.homedir()`。 */
   home?: string;
+  /**
+   * true = 展开 provider / endpoint / tools·MCP（诊断卡）。
+   * 缺省 false：只留标题、`model〔tier〕· cwd`、短提示（E2）。
+   */
+  verbose?: boolean;
 };
 
 /** 终端列数 → 卡片外宽。口径与 `Console.width` 一致：`n > 20` 才采信。 */
@@ -243,9 +254,50 @@ function wrapByWidth(s: string, max: number, sep = " · "): string[] {
 }
 
 /**
+ * 默认开场（E2）：标题 + 版本、一行 `model〔tier〕· cwd`、短提示。
+ * endpoint / provider / tools·MCP 不进卡片（`/status` 或 `verbose`）。
+ *
+ * 外宽与 `< 40` 无框退化跟诊断卡相同。有效信息行不超过 6。
+ * 底部仍是一个空格行，让 dock 把输入框顶线隔开。
+ */
+function bannerSlim(opts: BannerOptions): string {
+  const width = bannerOuterWidth(opts.columns);
+  const home = opts.home ?? homedir();
+  const cwdFull = opts.cwd ?? process.cwd();
+  const tier = opts.modelTier ? `〔${opts.modelTier}〕` : "";
+  const lines: string[] = [];
+  if (width < BANNER_BOX_MIN_WIDTH) {
+    const cwd = shortenHomePath(cwdFull, home, 1024);
+    lines.push(bannerTitle());
+    lines.push(c.text(`${opts.model}${tier} · ${cwd}`));
+    lines.push(c.muted(BANNER_HINT_SHORT));
+  } else {
+    const room = width - 2 - BANNER_PAD * 2;
+    const inner = room + BANNER_PAD * 2;
+    const row = (body: string): string => {
+      const fitted = displayWidth(body) <= room ? body : truncate(body, room);
+      return `${c.dim("│")}${" ".repeat(BANNER_PAD)}${padEndW(fitted, room)}${" ".repeat(BANNER_PAD)}${c.dim("│")}`;
+    };
+    const fixed = `${opts.model}${tier} · `;
+    const cwdRoom = Math.max(1, room - displayWidth(fixed));
+    let identity = `${fixed}${shortenHomePath(cwdFull, home, cwdRoom)}`;
+    if (displayWidth(identity) > room) identity = truncate(identity, room);
+    lines.push(c.dim(`╭${"─".repeat(inner)}╮`));
+    lines.push(row(bannerTitle()));
+    lines.push(row(c.text(identity)));
+    lines.push(row(c.muted(BANNER_HINT_SHORT)));
+    lines.push(c.dim(`╰${"─".repeat(inner)}╯`));
+  }
+  lines.push(" ");
+  return lines.join("\n");
+}
+
+/**
  * 启动横幅（issue #83）：圆角框线卡片。
  *
- * 外宽 = `min(终端列数, 80)`；`< 40` 列退化为无框纯文本（仍含全部信息）。
+ * 默认是安静身份卡（`bannerSlim`）。`verbose: true` 才展开诊断字段。
+ *
+ * 外宽 = `min(终端列数, 80)`；`< 40` 列退化为无框纯文本。
  * 框线行去掉 ANSI 后的显示宽度恒等于外宽，右边框永远落在最后一列 ——
  * 内容一律先按 `displayWidth` 收敛到内宽再补空格，中文/emoji 不会把框顶歪。
  *
@@ -253,6 +305,7 @@ function wrapByWidth(s: string, max: number, sep = " · "): string[] {
  * 空格行才能稳定落成空行，把输入框顶线隔开。
  */
 export function banner(opts: BannerOptions): string {
+  if (!opts.verbose) return bannerSlim(opts);
   const width = bannerOuterWidth(opts.columns);
   const home = opts.home ?? homedir();
   const fields = bannerFields(opts);

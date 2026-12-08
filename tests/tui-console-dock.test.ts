@@ -44,19 +44,23 @@ describe("F2 Console dock 接线", () => {
     expect(texts).toContain("\n");
   });
 
-  test("F2l 紧凑工具行：header 起活动行，成功保留 ✓，失败走 failTool", () => {
+  test("F2l 紧凑工具行：header 起活动行，成功提交 ✓，失败详情随卡片提交", () => {
     const dock = new FakeDock();
     const c = makeConsole(dock);
     c.toolHeader("read_file", '{"path":"a.txt"}');
     const started = dock.find("tool").at(-1)?.arg as string;
     expect(started).toContain("read_file");
     c.toolResult("ok", 2, true);
-    expect((dock.find("tool").at(-1)?.arg as string)).toContain("✓");
-    c.toolHeader("shell", "false");
+    const okRows = dock.find("commitLines").at(-1)?.arg as string[];
+    expect(okRows.join("\n")).toContain("✓");
+    expect(okRows.join("\n")).toContain("read_file");
+    expect(okRows.join("\n")).not.toContain("ok");
+    c.toolHeader("shell", '{"command":"false"}');
     c.toolResult("$ false\n[stderr] boom\n[exit 1]", 2, false);
-    const failed = dock.find("failTool");
-    expect(failed.length).toBe(1);
-    expect((failed[0]?.arg as string[]).join("\n")).toContain("boom");
+    const failed = dock.find("commitLines").at(-1)?.arg as string[];
+    expect(failed.join("\n")).toContain("boom");
+    expect(failed.join("\n")).toContain("/last");
+    expect(dock.find("commitLines").length).toBe(2);
   });
 
   test("F2m 详情模式：工具输出批量 commitLines（不是逐行）", () => {

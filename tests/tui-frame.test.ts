@@ -119,6 +119,16 @@ describe("A1 wrapAnsi / truncateAnsi", () => {
     expect(wrapAnsi("     ", 2)).toEqual(["  ", "  ", " "]);
   });
 
+  test("A1b3 单列标记后的空格不把 ● / ✦ 单独折成一行", () => {
+    const bullet = wrapAnsi(`● ${"这".repeat(30)}`, 20);
+    expect(bullet[0]?.startsWith("● 这")).toBe(true);
+    expect(bullet[0]).not.toBe("● ");
+    expect(bullet.every((r) => displayWidth(r) <= 20)).toBe(true);
+    const spark = wrapAnsi(`✦ ${"想".repeat(20)}`, 16);
+    expect(spark[0]?.startsWith("✦ 想")).toBe(true);
+    expect(spark[0]).not.toBe("✦ ");
+  });
+
   test("A1c 单字符超宽时独占一行", () => {
     const rows = wrapAnsi("中中中", 1);
     expect(rows).toEqual(["中", "中", "中"]);

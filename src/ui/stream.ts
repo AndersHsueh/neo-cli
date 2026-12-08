@@ -10,6 +10,7 @@
  *  3. **无换行的长行**：模型偶尔输出超长单行。故缓冲超过阈值时强制断行输出，
  *     避免整段内容憋到结束才出现。
  */
+import { fenceBodyLine, fenceCloseLine, fenceOpenLine } from "./fence.ts";
 import { c } from "./theme.ts";
 
 const FLUSH_THRESHOLD = 240;
@@ -21,11 +22,17 @@ export class StreamFormatter {
   private pending = "";
   private inFence = false;
   private fenceMarker = "";
+  private fenceLang = "";
   private wroteAny = false;
   /** 最后一次输出后是否处于行首。 */
   private atLineStart = true;
 
-  constructor(private readonly opts: { colorize: boolean; write?: (s: string) => void }) {}
+  constructor(private readonly opts: {
+    colorize: boolean;
+    write?: (s: string) => void;
+    /** 围栏底边宽度。缺省 80，与事后渲染同一上限。 */
+    width?: () => number;
+  }) {}
 
   /** 所有输出都经这里 —— 默认 stdout，测试/上层可注入（v0.2.3 simplify 审查）。 */
   private out(s: string): void {
@@ -82,14 +89,16 @@ export class StreamFormatter {
     } else {
       const m = new RegExp(`^\\s{0,3}${this.fenceMarker[0] === "`" ? "`" : "~"}{${this.fenceMarker.length},}\\s*$`).exec(line);
       if (m) {
-        this.out(c.dim("└" + "─".repeat(44)) + "\n");
+        const width = this.opts.width?.() ?? 80;
+        this.out(fenceCloseLine(width) + "\n");
         this.inFence = false;
         this.fenceMarker = "";
+        this.fenceLang = "";
         this.atLineStart = true;
         this.wroteAny = true;
         return;
       }
-      this.out(c.dim("│ ") + (this.opts.colorize ? c.mid(line) : line) + "\n");
+      this.out(fenceBodyLine(line, this.fenceLang, this.opts.colorize) + "\n");
       this.atLineStart = true;
       this.wroteAny = true;
       return;
@@ -97,7 +106,9 @@ export class StreamFormatter {
 
     // --- 文本行 ---
     if (line.trim() === "") {
+      // 段落空行要留下来，和事后 renderMarkdown 一样。软断行时先收当前行。
       if (!this.atLineStart) this.out("\n");
+      this.out("\n");
       this.atLineStart = true;
       this.wroteAny = true;
       return;
@@ -119,8 +130,8 @@ export class StreamFormatter {
     if (!this.atLineStart) this.out("\n");
     this.inFence = true;
     this.fenceMarker = marker;
-    const label = lang ? c.dim(` ${lang} `) : c.dim(" code ");
-    this.out(c.dim("┌─") + label + "\n");
+    this.fenceLang = lang;
+    this.out(fenceOpenLine(lang) + "\n");
     this.atLineStart = true;
     this.wroteAny = true;
   }

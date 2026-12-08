@@ -292,6 +292,7 @@ export async function sendTurn(
     const writeRaw = this.opt.console.writeRaw?.bind(this.opt.console);
     const answerFmt = new StreamFormatter({
       colorize: colorEnabled(),
+      width: () => this.opt.console.width,
       ...(writeRaw ? { write: writeRaw } : {}),
     });
     let answerOpen = false;
@@ -363,9 +364,10 @@ export async function sendTurn(
       if (!interactive) {
         // 块级：思维链与正文各渲染一次
         if (blockReasoning.trim() && this.opt.cfg.showReasoning) {
-          this.opt.console.line(c.dim("┌ think"));
-          this.opt.console.line(c.dim(this.opt.console.indent(blockReasoning.trim())));
-          this.opt.console.line(c.dim("└─"));
+          this.opt.console.line(c.think("✦"));
+          for (const line of blockReasoning.trim().split("\n")) {
+            this.opt.console.line(c.dim(`  ${line}`));
+          }
         }
         if (blockAnswer.trim()) {
           this.opt.console.line(renderMarkdown(blockAnswer.trim(), this.opt.console.width));
@@ -665,9 +667,10 @@ export async function sendTurn(
       // 直接丢掉等于让用户误以为模型什么都没说。
       if (!interactive) {
         if (blockReasoning.trim() && this.opt.cfg.showReasoning) {
-          this.opt.console.line(c.dim("┌ think"));
-          this.opt.console.line(c.dim(this.opt.console.indent(blockReasoning.trim())));
-          this.opt.console.line(c.dim("└─"));
+          this.opt.console.line(c.think("✦"));
+          for (const line of blockReasoning.trim().split("\n")) {
+            this.opt.console.line(c.dim(`  ${line}`));
+          }
         }
         if (blockAnswer.trim()) {
           this.opt.console.line(renderMarkdown(blockAnswer.trim(), this.opt.console.width));

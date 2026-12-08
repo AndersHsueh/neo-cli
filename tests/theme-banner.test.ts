@@ -5,8 +5,8 @@
  *  - 外宽 = min(终端列数, 80)；去掉 ANSI 后，框线行的 displayWidth 等于外宽；
  *  - 40 列是有框阈值（含 40）；< 40 列退化为无框纯文本，不画对不齐的 ╭╮╰╯；
  *  - 首行含 neo 标识与 package.json 版本；Matrix 绿作强调色，但不再用字符雨 / M.A.T.R.I.X / wake up, neo...；
- *  - 运行信息含 provider（name [tier]）、model、endpoint host、cwd（home 缩成 ~，过长中间省略）；
- *  - 提示原文钉死；tools 只出数量摘要 `N tools · M MCP`，不整行平铺工具名；
+ *  - 默认只留标题+版本、一行 model〔tier〕· cwd、短提示；有效信息 ≤6 行；
+ *  - endpoint / provider / tools·MCP 只在 verbose 里出现；verbose 提示原文钉死；
  *  - 底部以空格行结束（不是空串），方便 dock 把输入框顶线隔开；
  *  - NO_COLOR 下无颜色转义，框线仍对齐。
  *
@@ -29,12 +29,14 @@ export type BannerInput = {
   toolCount?: number;
   mcpServerCount?: number;
   home?: string;
+  verbose?: boolean;
 };
 
 const banner = (opts: BannerInput): string =>
   (bannerImpl as unknown as (opts: BannerInput) => string)(opts);
 
 const HINT = "/help 查看命令 · ? 快捷键 · Shift+Tab 切换模式";
+const HINT_SHORT = "/help · ? · Shift+Tab";
 const RAIN = new Set<string>(GLYPHS);
 
 const BASE: BannerInput = {
@@ -102,12 +104,35 @@ function expectPinnedHint(plain: string): void {
   expect(compact(plain)).toContain(compact(HINT));
 }
 
+/** E2 默认卡片：标题、model〔tier〕· cwd、短提示。有效信息不超过 6 行。 */
 function expectSharedContract(plain: string, opts: BannerInput): void {
   expect(plain).toContain("neo");
   expect(plain).toContain(VERSION);
   expect(plain).not.toContain("M.A.T.R.I.X");
   expect(plain).not.toContain("wake up, neo");
   expect(plain).not.toContain("N E O");
+  expect(plain).toContain(opts.model);
+  if (opts.modelTier) expect(plain).toContain(`〔${opts.modelTier}〕`);
+  expect(plain).not.toContain(hostOf(opts.baseUrl));
+  expect(plain).not.toContain("endpoint");
+  expect(plain).not.toContain("tools ·");
+  expect(plain).not.toContain(" MCP");
+  if (opts.providerName) expect(plain).not.toContain(opts.providerName);
+  expect(plain).toContain(HINT_SHORT);
+  expect(plain.endsWith("\n ")).toBe(true);
+  expect(linesOf(plain).at(-1)?.trim()).toBe("");
+  expect(linesOf(plain).some((l) => looksLikeRain(l))).toBe(false);
+  expect(plain).not.toContain("read_file");
+  expect(plain).not.toContain("write_file");
+  expect(plain).not.toContain("edit_file");
+  const useful = linesOf(plain).filter((l) => l.trim() !== "");
+  expect(useful.length).toBeLessThanOrEqual(6);
+}
+
+/** verbose 诊断卡：旧字段都在。 */
+function expectVerboseContract(plain: string, opts: BannerInput): void {
+  expect(plain).toContain("neo");
+  expect(plain).toContain(VERSION);
   if (opts.providerName) {
     expect(plain).toContain(opts.providerName);
     if (opts.modelTier) expect(plain).toContain(`[${opts.modelTier}]`);
@@ -117,11 +142,6 @@ function expectSharedContract(plain: string, opts: BannerInput): void {
   expectPinnedHint(plain);
   expect(plain).toContain(`${opts.toolCount ?? 0} tools · ${opts.mcpServerCount ?? 0} MCP`);
   expect(plain.endsWith("\n ")).toBe(true);
-  expect(linesOf(plain).at(-1)?.trim()).toBe("");
-  expect(linesOf(plain).some((l) => looksLikeRain(l))).toBe(false);
-  expect(plain).not.toContain("read_file");
-  expect(plain).not.toContain("write_file");
-  expect(plain).not.toContain("edit_file");
 }
 
 function expectBoxWidth(plain: string, width: number): void {
@@ -156,7 +176,7 @@ describe("B1 启动 banner 圆角卡片（issue #83）", () => {
     expect(boxRows(plain).every((l) => displayWidth(l) === 80)).toBe(true);
   });
 
-  test("B1c 40 列：仍有框且右边框对齐（40 是阈值，不退化；提示按 · 折行）", () => {
+  test("B1c 40 列：仍有框且右边框对齐（40 是阈值，不退化；短提示不折行）", () => {
     const opts = { ...BASE, columns: 40 };
     const plain = plainOf(opts);
     expectSharedContract(plain, opts);
@@ -198,10 +218,10 @@ describe("B1 启动 banner 圆角卡片（issue #83）", () => {
     expectBoxWidth(plain, 80);
   });
 
-  test("B1h 工具摘要随可见工具数与 MCP server 数变化，M=0 仍写出 0 MCP", () => {
-    const a = plainOf({ ...BASE, toolCount: 12, mcpServerCount: 0 });
-    const b = plainOf({ ...BASE, toolCount: 15, mcpServerCount: 3 });
-    const c = plainOf({ ...BASE, toolCount: 8, mcpServerCount: 1 });
+  test("B1h verbose 工具摘要随可见工具数与 MCP server 数变化，M=0 仍写出 0 MCP", () => {
+    const a = plainOf({ ...BASE, verbose: true, toolCount: 12, mcpServerCount: 0 });
+    const b = plainOf({ ...BASE, verbose: true, toolCount: 15, mcpServerCount: 3 });
+    const c = plainOf({ ...BASE, verbose: true, toolCount: 8, mcpServerCount: 1 });
     expect(a).toContain("12 tools · 0 MCP");
     expect(b).toContain("15 tools · 3 MCP");
     expect(c).toContain("8 tools · 1 MCP");
@@ -324,7 +344,7 @@ describe("B1 40 列超长运行信息按内宽截断（issue #83 P2）", () => {
   }
 
   test("B1p 40 列超长 model：每行宽 40，标签仍在，值截断为可识别前缀 + …", () => {
-    const opts = { ...BASE, columns: 40, model: LONG_MODEL };
+    const opts = { ...BASE, verbose: true, columns: 40, model: LONG_MODEL };
     const plain = plainOf(opts);
     expectBoxWidth(plain, 40);
     expectPinnedHint(plain);
@@ -336,6 +356,7 @@ describe("B1 40 列超长运行信息按内宽截断（issue #83 P2）", () => {
   test("B1q 40 列超长 provider（含 tier）：每行宽 40，标签仍在，值截断为可识别前缀 + …", () => {
     const opts = {
       ...BASE,
+      verbose: true,
       columns: 40,
       providerName: LONG_PROVIDER,
       modelTier: LONG_TIER,
@@ -347,7 +368,7 @@ describe("B1 40 列超长运行信息按内宽截断（issue #83 P2）", () => {
   });
 
   test("B1r 40 列超长 endpoint host：每行宽 40，标签仍在，值截断为可识别前缀 + …", () => {
-    const opts = { ...BASE, columns: 40, baseUrl: LONG_ENDPOINT };
+    const opts = { ...BASE, verbose: true, columns: 40, baseUrl: LONG_ENDPOINT };
     const plain = plainOf(opts);
     expectBoxWidth(plain, 40);
     expectPinnedHint(plain);
@@ -356,7 +377,7 @@ describe("B1 40 列超长运行信息按内宽截断（issue #83 P2）", () => {
   });
 
   test("B1s 40 列超长工具摘要：每行宽 40，摘要按内宽截断", () => {
-    const opts = { ...BASE, columns: 40, toolCount: HUGE_TOOL_COUNT, mcpServerCount: HUGE_MCP_COUNT };
+    const opts = { ...BASE, verbose: true, columns: 40, toolCount: HUGE_TOOL_COUNT, mcpServerCount: HUGE_MCP_COUNT };
     const summary = `${HUGE_TOOL_COUNT} tools · ${HUGE_MCP_COUNT} MCP`;
     const plain = plainOf(opts);
     expectBoxWidth(plain, 40);
@@ -372,9 +393,9 @@ describe("B1 40 列超长运行信息按内宽截断（issue #83 P2）", () => {
   });
 
   test("B1t 80 列下同一长 model 完整显示、不截断，且每行宽 80", () => {
-    const opts = { ...BASE, columns: 80, model: LONG_MODEL };
+    const opts = { ...BASE, verbose: true, columns: 80, model: LONG_MODEL };
     const plain = plainOf(opts);
-    expectSharedContract(plain, opts);
+    expectVerboseContract(plain, opts);
     expectBoxWidth(plain, 80);
     const row = labeledRow(plain, "model");
     expect(row).toContain(LONG_MODEL);

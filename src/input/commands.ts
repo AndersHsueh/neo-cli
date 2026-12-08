@@ -19,6 +19,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "compact", description: "压缩上下文：/compact · /compact --from <轮次|last> 只压该轮往后" },
   { name: "cost", description: "token 与 provider 统计" },
   { name: "context", description: "上下文窗口/用量/最近压缩" },
+  { name: "status", description: "会话诊断：provider / model / endpoint / cwd / tools·MCP" },
   { name: "export", description: "导出会话 Markdown（/export <session-id>）" },
   { name: "provider", description: "切换 provider" },
   { name: "tier", description: "切换模型档位" },

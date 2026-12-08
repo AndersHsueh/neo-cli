@@ -14,6 +14,7 @@
  */
 import { c, displayWidth, padEndW, truncate, glyph } from "./theme.ts";
 import {
+  dotsText,
   nextDots,
   paintTail,
   toolLineSegments,
@@ -21,11 +22,9 @@ import {
   type ToolLineStatus,
 } from "./toolLine.ts";
 import {
-  FAILURE_DETAIL_LINES,
   MAX_TOOL_HISTORY,
+  compactToolResultRows,
   formatOutputLines,
-  failureDetailRows,
-  summarizeFailure,
   type ToolCallRecord,
 } from "./toolLog.ts";
 
@@ -92,8 +91,16 @@ export class Console {
   private toolDots = 0;
   private toolStatus: ToolLineStatus = "running";
   private toolError = "";
-  /** 当前工具开始时间（toolResult 用它算耗时）。 */
+  /** 当前工具开始时间（无队列槽位时的回退）。 */
   private toolStartedAt = 0;
+  /**
+   * 已开始、尚未 toolResult 的工具实例（FIFO）。
+   * 并行段会连续 toolHeader 再按原序 toolResult；名字必须跟实例走，
+   * 不能记在唯一的 toolName 上（E0）。
+   */
+  private liveTools: Array<{ name: string; args: string; startedAt: number }> = [];
+  /** 流式写入是否停在行首。推理块收尾用它避免多空一行。 */
+  private streamAtBol = true;
   /** 最近工具调用（含完整输出），供 /last 回看。 */
   private toolHistory: ToolCallRecord[] = [];
   /** 提示符重绘回调（由持有 readline 的一方注入；D5）。 */
@@ -130,6 +137,7 @@ export class Console {
 
   /** 供 StreamFormatter 复用同一输出通道（正文/代码块也走注入点）。 */
   writeRaw(s: string): void {
+    if (s.length > 0) this.streamAtBol = s.endsWith("\n");
     if (this.dock) { this.dock.writeStream(s); return; }
     this.write(s);
   }
@@ -198,13 +206,37 @@ export class Console {
     );
   }
 
+  /**
+   * 进行中的活动行。单个工具保持 `⚡ name args …`；
+   * 多个在飞时只显示数量，避免活动槽把失败安到最后一个工具名上。
+   */
+  private activityText(): string {
+    if (this.liveTools.length > 1) {
+      const tier = this.currentTier();
+      const label = `${this.liveTools.length} 个工具进行中 ${dotsText(this.toolDots)}`;
+      return ` ${c.tier(tier, "⚡")} ${c.dim(label)}`;
+    }
+    return this.toolLineNow();
+  }
+
   private renderToolLine(): void {
     if (!this.toolLineActive) return;
+    const text = this.activityText();
     if (this.dock) {
-      this.dock.tool(this.toolLineNow());
+      this.dock.tool(text);
       return;
     }
-    this.write(`\r\x1b[2K${this.toolLineNow()}`);
+    this.write(`\r\x1b[2K${text}`);
+  }
+
+  private ensureToolTimer(): void {
+    if (this.toolLineTimer) return;
+    this.toolLineTimer = setInterval(() => {
+      if (!this.toolLineActive || this.toolStatus !== "running") return;
+      this.toolDots = nextDots(this.toolDots);
+      this.renderToolLine();
+    }, 350);
+    this.toolLineTimer.unref?.();
   }
 
   /** 清掉当前工具行（下一个工具调用覆盖同一行时用，不留换行）。 */
@@ -298,6 +330,13 @@ export class Console {
   }
 
   stopSpinner(finalLine?: string): void {
+    // 还有未收尾的工具：活动行只是进行中快照。先丢掉，结果卡片再落历史，
+    // 避免审批问句把半截 running 行和最终卡片各写一遍，或挂错名字。
+    if (this.liveTools.length > 0 && this.toolLineActive) {
+      this.clearToolLine();
+      this.stopSpinnerOnly(finalLine);
+      return;
+    }
     if (this.dock) {
       // dock 里工具行/spinner 都归一个活动行：finishActivity 会按 persist 决定提交/丢弃。
       if (this.spinnerTimer) {
@@ -344,7 +383,7 @@ export class Console {
     this.streamKind = kind;
     switch (kind) {
       case "reasoning":
-        this.writeRaw(c.dim("┌ think "));
+        this.writeRaw(c.think("✦ "));
         break;
       case "answer":
         this.writeRaw(c.tier(this.currentTier(), "● "));
@@ -366,12 +405,16 @@ export class Console {
    * `newline=false` 用于正文：换行由 StreamFormatter 自己收尾，避免双空行。
    * kind 省略时按 beginStream 记录的块类型收尾（推理块补 `└─`）。
    */
-  endStream(kind?: StreamKind, newline = true): void {
+  endStream(_kind?: StreamKind, newline = true): void {
     if (!this.streamKind) return;
-    const current = kind ?? this.streamKind;
+    const recorded = this.streamKind;
     this.streamKind = null;
+    // 推理块：弱头 ✦，不再补 └─ 框。已在行首就不再多空一行，好接 ●。
+    if (recorded === "reasoning") {
+      if (!this.streamAtBol) this.writeRaw("\n");
+      return;
+    }
     if (newline) this.writeRaw("\n");
-    if (current === "reasoning") this.writeRaw(c.dim("└─\n"));
   }
 
   /** 无输出时也要收尾：按当前打开的块类型关闭，避免「关了 answer、reasoning 的 └─ 丢了」。 */
@@ -411,71 +454,61 @@ export class Console {
 
   // ---------- 结构化区块 ----------
 
-  /** 大标题块，例如工具调用。紧凑模式下只维护一行并用 . / .. / ... 动画。 */
+  /** 大标题块，例如工具调用。紧凑模式下进行中只占活动行，结束时另落历史。 */
   toolHeader(name: string, argsPreview: string): void {
+    const startedAt = Date.now();
     if (!this.toolCompact) {
+      this.liveTools.push({ name, args: argsPreview, startedAt });
       this.stopSpinner();
       const w = this.cols();
       const head = ` ${c.tier(this.currentTier(), "⚡")} ${c.bright(name)}`;
       const room = w - displayWidth(name) - 6;
       const tail = room > 12 ? c.dim(truncate(argsPreview, room)) : "";
       this.line(head + (tail ? " " + tail : ""));
-      this.toolStartedAt = Date.now();
+      this.toolStartedAt = startedAt;
       this.toolName = name;
       this.toolArgs = argsPreview;
       return;
     }
 
-    // 下一个工具调用覆盖同一行：先清掉上一行（不留换行），再停 spinner。
+    // 只丢掉尚未提交的活动行（并行段里上一把还在跑）。已经进历史的卡片不动。
     this.clearToolLine();
     this.stopSpinnerOnly();
+    this.liveTools.push({ name, args: argsPreview, startedAt });
     this.toolName = name;
     this.toolArgs = argsPreview;
     this.toolDots = 0;
     this.toolStatus = "running";
     this.toolError = "";
-    this.toolStartedAt = Date.now();
+    this.toolStartedAt = startedAt;
     this.toolLineActive = true;
     this.renderToolLine();
-    this.toolLineTimer = setInterval(() => {
-      if (!this.toolLineActive || this.toolStatus !== "running") return;
-      this.toolDots = nextDots(this.toolDots);
-      this.renderToolLine();
-    }, 350);
-    this.toolLineTimer.unref?.();
+    this.ensureToolTimer();
   }
 
   /**
    * 工具结果块。
    *
    * 详情模式：缩进 + 限高打印正文。
-   * 紧凑模式：成功只把当前行尾标改成 ✓（下一条覆盖）；失败把行收尾后补
-   * ≤3 行错误正文 + `/last` 提示 —— 失败罕见但信息量最大，值得多占几行。
+   * 紧凑模式：按工具实例把结果写入历史。写/执行类是短卡片；只读成功也留一行。
+   * 成功不刷全文。失败仍补摘要和 `/last`。下一工具不能擦掉已经落下的行。
    *
-   * 注意 maxLines 只在**详情模式**生效；紧凑模式的失败详情固定
-   * FAILURE_DETAIL_LINES 行，避免把「一行覆盖」的清爽变成刷屏。
+   * maxLines 只在详情模式生效。
    */
   toolResult(body: string, maxLines = 18, ok = true): void {
+    const slot = this.liveTools.shift();
+    const name = slot?.name || this.toolName || "tool";
+    const args = slot?.args ?? this.toolArgs;
+    const startedAt = slot?.startedAt ?? this.toolStartedAt;
     const record: ToolCallRecord = {
-      name: this.toolName || "tool",
-      args: this.toolArgs,
+      name,
+      args,
       ok,
-      ms: this.toolStartedAt > 0 ? Date.now() - this.toolStartedAt : 0,
+      ms: startedAt > 0 ? Date.now() - startedAt : 0,
       output: body,
       at: Date.now(),
     };
     this.pushToolCall(record);
-
-    if (this.dock && this.toolCompact) {
-      const summary = ok ? null : summarizeFailure(body, { maxLines: FAILURE_DETAIL_LINES });
-      this.toolStatus = ok ? "ok" : "error";
-      this.toolError = summary?.tail ?? "";
-      if (this.toolLineTimer) { clearInterval(this.toolLineTimer); this.toolLineTimer = null; }
-      this.dock.tool(this.toolLineNow());
-      this.toolLineActive = false;
-      if (!ok && summary) this.dock.failTool(failureDetailRows(summary, this.cols()));
-      return;
-    }
 
     if (!this.toolCompact) {
       this.stopSpinner();
@@ -488,30 +521,43 @@ export class Console {
       return;
     }
 
-    const summary = ok ? null : summarizeFailure(body, { maxLines: FAILURE_DETAIL_LINES });
-    this.toolStatus = ok ? "ok" : "error";
-    this.toolError = summary?.tail ?? "";
-    this.stopSpinnerOnly();
+    const rows = compactToolResultRows({
+      name,
+      args,
+      output: body,
+      ok,
+      width: this.cols(),
+      tier: this.currentTier(),
+    });
+    this.commitCompactResult(rows);
+  }
 
-    if (this.toolLineActive) {
-      if (this.toolLineTimer) {
-        clearInterval(this.toolLineTimer);
-        this.toolLineTimer = null;
-      }
-      this.renderToolLine();
-      // 失败行要留痕（失败信息比「一行覆盖」重要）；成功仍属于可覆盖的动画行
-      if (!ok) {
-        this.toolLineActive = false;
-        this.write("\n");
-      }
+  /** 把紧凑结果写进历史，并按剩余在飞工具重画活动行。 */
+  private commitCompactResult(rows: string[]): void {
+    const more = this.liveTools.length > 0;
+    if (!more) {
+      if (this.toolLineTimer) { clearInterval(this.toolLineTimer); this.toolLineTimer = null; }
+      this.toolLineActive = false;
+      this.toolStatus = "ok";
     } else {
-      // 行已被其它输出收尾（例如审批问句 / resize）：用独立一行显示最终状态。
-      this.line(this.toolLineNow(false));
+      const head = this.liveTools[0]!;
+      this.toolName = head.name;
+      this.toolArgs = head.args;
+      this.toolStatus = "running";
+      this.toolError = "";
+      this.toolLineActive = true;
+      this.ensureToolTimer();
     }
-
-    if (!ok && summary) {
-      for (const l of failureDetailRows(summary, this.cols())) this.line(l);
+    if (this.dock) {
+      // 活动槽不是结果的归属。先丢掉，再按本实例的名字提交。
+      this.dock.dropActivity();
+      this.dock.commitLines(rows);
+      if (more) this.renderToolLine();
+      return;
     }
+    this.write("\r\x1b[2K");
+    for (const l of rows) this.write(l + "\n");
+    if (more) this.renderToolLine();
   }
 
   /** 键值对，例如 usage 统计。 */

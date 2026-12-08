@@ -4,7 +4,7 @@ import { forkBusyReason } from "./forkSession.ts";
 import { workflowBusyCounts } from "../workflow/runtime.ts";
 import { makePreviousCwdSlot } from "./cdWorkdir.ts";
 import { lspServers } from "../lsp/index.ts";
-import { persist, showStats } from "./sessions.ts";
+import { closeTurnSpacing, persist } from "./sessions.ts";
 import { authorizeShell, executeShell, runShell } from "./shell.ts";
 import { bindAttachments, type Attachment, type QueuedLine } from "../attachments.ts";
 import type { SelectDeps } from "../ui/select.ts";
@@ -685,9 +685,7 @@ export function createRepl(s: AppSession): ReplState {
               ui.error(`本轮未完成：${turnStats.errorMessage ?? "模型未产出正文"}`);
               ui.line(c.dim("  诊断日志：~/.neo/logs/turns/（可用 NEO_LOG_DIR 覆盖）"));
             }
-            ui.blank();
-            ui.blank();
-            showStats(ui, agent, cfg, turnStats);
+            closeTurnSpacing(ui, agent, cfg, turnStats);
             const last: LastTurnMeta = {
               at: new Date().toISOString(),
               outcome,
@@ -710,6 +708,7 @@ export function createRepl(s: AppSession): ReplState {
             // C9：本轮带图且请求失败 → 追加一行软提示（无法可靠区分「服务端拒绝图片」
             // 与其他 4xx，用软提示近似 PRD 要求，不误导为确定结论）
             if (resolved.images.length > 0) ui.line(c.dim("  当前 provider 可能不支持图片输入"));
+            if (ui.hasLiveDock) ui.blank();
             if (process.env["NEO_DEBUG"]) console.error(e);
           } finally {
             // 每次持久化前摘除临时上下文，但保留额度对象供同链内部轮复用。

@@ -3,9 +3,8 @@
  * 目标不是完整 CommonMark，而是让终端输出「像样」：
  * 代码块加边框、行内代码着色、标题加粗、列表符号化。
  */
+import { fenceBodyLine, fenceCloseLine, fenceOpenLine } from "./fence.ts";
 import { c } from "./theme.ts";
-
-const fence = "─";
 
 function isFence(line: string): boolean {
   return /^\s{0,3}(```|~~~)/.test(line);
@@ -56,10 +55,9 @@ function renderBlock(lines: string[], width: number): string[] {
         i++;
       }
       i++; // 跳过结束围栏
-      const label = lang ? c.dim(` ${lang} `) : c.dim(" ");
-      out.push(c.dim(fence.repeat(2)) + label);
-      for (const b of body) out.push(c.dim("│ ") + c.mid(b));
-      out.push(c.dim(fence.repeat(Math.max(2, width))));
+      out.push(fenceOpenLine(lang));
+      for (const b of body) out.push(fenceBodyLine(b, lang, true));
+      out.push(fenceCloseLine(width));
       continue;
     }
 

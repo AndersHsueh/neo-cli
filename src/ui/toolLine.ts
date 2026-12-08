@@ -1,9 +1,9 @@
 /**
  * ui/toolLine.ts — 紧凑工具调用行的纯格式化逻辑（可单测，无 IO）。
  *
- * 交互模式下默认只显示一行：` ⚡ name args .`，`.`/`..`/`...` 循环表示运行中；
- * 下一个工具调用覆盖同一行；完成后尾标变为 ✓ / ✗。详情显示由
- * settings.json 的 `toolcall_info_details` 控制（默认 false）。
+ * 交互模式下进行中只显示一行：` ⚡ name args .`，`.`/`..`/`...` 循环表示运行中。
+ * 结束后写入历史：写/执行类是短卡片，只读成功也留一行，下一刀不能擦掉。
+ * 详情显示由 settings.json 的 `toolcall_info_details` 控制（默认 false）。
  *
  * v0.2.3：单行文本的拼装与尾标着色收敛到这里（`toolLineText` / `paintTail`），
  * console 的原地刷新与 `/last` 的回看共享同一份实现，避免三处各写一遍。

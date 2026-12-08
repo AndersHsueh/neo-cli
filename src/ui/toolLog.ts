@@ -11,7 +11,16 @@
 import { clock, fixed1Raw } from "./format.ts";
 import { shellMarks } from "../tools/shellMarks.ts";
 import { c, displayWidth, truncate } from "./theme.ts";
-import { isCardTool, oneLine, paintTail, toolCardRows, toolLineSegments, toolLineText } from "./toolLine.ts";
+import {
+  cardSubject,
+  isCardTool,
+  oneLine,
+  paintTail,
+  toolCardRows,
+  toolLineSegments,
+  toolLineText,
+  type ToolLineStatus,
+} from "./toolLine.ts";
 
 /** 内存里保留的调用条数（只存引用，不复制正文；20 条 × 上游限流后的输出）。 */
 export const MAX_TOOL_HISTORY = 20;
@@ -155,10 +164,16 @@ export function failureDetailRows(
 
 // ---------- 工具卡片效果行（v0.4.59 P0） ----------
 
-/** `已创建 /path（12 字符，3 行）` / `已覆盖 …` —— write_file 的返回格式。 */
-const WRITE_FILE_RE = /^(已创建|已覆盖)\s+(.+?)（(\d+) 字符，(\d+) 行）$/;
-/** `已修改 /path（N 处）` —— edit_file 的返回格式。 */
-const EDIT_FILE_RE = /^已修改\s+(.+?)（(\d+) 处）$/;
+/** `已创建 /path（12 字符，3 行）` / `已覆盖 …` —— write_file 的返回格式。允许行尾附注。 */
+const WRITE_FILE_RE = /^(已创建|已覆盖)\s+(.+?)（(\d+) 字符，(\d+) 行）/;
+/** `已修改 /path（N 处）` —— edit_file 的返回格式。允许行尾附注。 */
+const EDIT_FILE_RE = /^已修改\s+(.+?)（(\d+) 处）/;
+
+/** 效果行只看协议所在的第一行，后面的 LSP 诊断不能把匹配冲掉。 */
+function effectSource(text: string): string {
+  const line = text.split("\n").find((l) => l.trim() !== "") ?? "";
+  return oneLine(line);
+}
 
 /**
  * 从工具结果里提炼卡片的「效果行」——**只读真实输出，解析不到就返回空串**。
@@ -181,12 +196,12 @@ export function toolCardEffect(name: string, output: string, ok: boolean): strin
     return ok ? `退出码 ${code}` : `退出码 ${code}（非零）`;
   }
   if (name === "write_file") {
-    const m = WRITE_FILE_RE.exec(oneLine(text));
+    const m = WRITE_FILE_RE.exec(effectSource(text));
     if (!m) return "";
     return `${m[1]} · ${m[3]} 字符 · ${m[4]} 行`;
   }
   if (name === "edit_file") {
-    const m = EDIT_FILE_RE.exec(oneLine(text));
+    const m = EDIT_FILE_RE.exec(effectSource(text));
     if (!m) return "";
     return `替换 ${m[2]} 处`;
   }
@@ -219,8 +234,49 @@ export function formatToolCall(
     errorText: summary?.tail ?? "",
   });
   const head = toolLineText(seg, paintTail(seg, rec.ok ? "ok" : "error") + c.dim(` ${duration}`));
-  // v0.4.59：写/执行类工具在 /last 里也先给卡片效果行（与实时卡片同口径）
+  // 与实时卡片同一套 subject / effect。没有效果数据就不出效果行，不编 +a -b。
+  const subject = isCardTool(rec.name) ? cardSubject(rec.name, rec.args) : "";
   const effect = isCardTool(rec.name) ? toolCardEffect(rec.name, rec.output, rec.ok) : "";
-  const card = effect === "" ? [] : toolCardRows({ name: rec.name, subject: "", effect, width: w, status: rec.ok ? "ok" : "error" });
+  const card = toolCardRows({ name: rec.name, subject, effect, width: w, status: rec.ok ? "ok" : "error" });
   return [head, ...card, ...formatOutputLines(rec.output, { maxLines, width: w, margin: "  │ ", totalHint: true })];
+}
+
+/**
+ * 紧凑模式结束后写入 scrollback 的行（E0）。
+ *
+ * 写/执行类：头行（有路径/命令时不再重复 JSON）+ subject + effect。
+ * 只读类：只有头行。成功不附全文。失败在卡片后追加 ≤3 行详情和 /last 提示。
+ * 协议里没有效果数据时省略效果行。
+ */
+export function compactToolResultRows(opts: {
+  name: string;
+  args: string;
+  output: string;
+  ok: boolean;
+  width: number;
+  tier?: string;
+}): string[] {
+  const summary = opts.ok ? null : summarizeFailure(opts.output, { maxLines: FAILURE_DETAIL_LINES });
+  const status: ToolLineStatus = opts.ok ? "ok" : "error";
+  const card = isCardTool(opts.name);
+  const subject = card ? cardSubject(opts.name, opts.args) : "";
+  const effect = card ? toolCardEffect(opts.name, opts.output, opts.ok) : "";
+  const seg = toolLineSegments({
+    name: opts.name,
+    args: card && subject !== "" ? "" : opts.args,
+    width: opts.width,
+    status,
+    errorText: summary?.tail ?? "",
+  });
+  const head = toolLineText(seg, paintTail(seg, status, opts.tier), opts.tier);
+  const rows = [head, ...toolCardRows({
+    name: opts.name,
+    subject,
+    effect,
+    width: opts.width,
+    status,
+    tier: opts.tier,
+  })];
+  if (!opts.ok && summary) rows.push(...failureDetailRows(summary, opts.width));
+  return rows;
 }

@@ -518,6 +518,11 @@ export interface Config {
    * true = 旧版 header + 缩进结果块。
    */
   toolcallInfoDetails: boolean;
+  /**
+   * 启动 banner 是否展开 endpoint / provider / tools·MCP（E2）。
+   * 缺省 false：卡片只留标题、model〔tier〕· cwd、短提示。诊断走 /status。
+   */
+  bannerVerbose?: boolean;
   /** 粘贴增强配置（PRD docs/paste-enhancement-prd[done].md §5.7）。 */
   paste: PasteConfig;
   /** 跨会话消息配置（docs/cross-session-messaging-prd[done].md v1.2 §4.6 / §4.10）。 */

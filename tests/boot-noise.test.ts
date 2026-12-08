@@ -338,13 +338,13 @@ describe("issue #18-4 占位样式更暗但仍可读", () => {
     });
   });
 
-  test("正文与光标样式不受影响：仍是 c.text + 反显", () => {
+  test("正文与光标仍是 c.text + 反显", () => {
     withColor(() => {
       const h = makeComposer();
       try {
         h.composer.handleKey("a", { ch: "a", name: "a" });
         const row = h.composer.compose().rows.find((r) => r.includes("❯")) ?? "";
-        expect(row).toContain("\x1b[38;2;230;255;235m"); // c.text(white)
+        expect(row).toContain("\x1b[38;2;236;237;236m"); // c.text：中性亮色，不跟品牌绿
         expect(row).toContain("\x1b[7m"); // 光标反显
         expect(row).not.toContain("\x1b[2m"); // 正文不带 faint
       } finally {
