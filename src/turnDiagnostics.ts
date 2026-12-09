@@ -70,7 +70,8 @@ export interface TurnLogInput {
 }
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const RETENTION_DAYS = 30;
+/** 轮次日志与启动日志共用的保留期（天）。按文件 mtime 清理，不看文件名。 */
+export const LOG_RETENTION_DAYS = 30;
 
 /** 日志根目录：NEO_LOG_DIR 可覆盖（测试/多环境隔离）。 */
 export function turnLogRoot(env: NodeJS.ProcessEnv = process.env): string {
@@ -87,11 +88,16 @@ export function dayKey(now: Date): string {
 
 let prunedForRoot: string | null = null;
 
-function pruneOldFiles(dir: string): void {
+/**
+ * 清理目录里超过保留期的 jsonl（含滚动产物 `.jsonl.1`）。
+ * 同一目录连续调用只扫一次；单个文件或目录失败不影响调用方。
+ * 启动日志（boot/）与轮次日志（turns/）共用这一份，避免两套保留期。
+ */
+export function pruneOldLogFiles(dir: string): void {
   if (prunedForRoot === dir) return;
   prunedForRoot = dir;
   try {
-    const cutoff = Date.now() - RETENTION_DAYS * 86_400_000;
+    const cutoff = Date.now() - LOG_RETENTION_DAYS * 86_400_000;
     for (const name of readdirSync(dir)) {
       if (!name.includes(".jsonl")) continue; // 含滚动产物 .jsonl.1
       const file = join(dir, name);
@@ -134,7 +140,7 @@ export function appendTurnLog(
       /* 滚动失败不阻塞写入 */
     }
     appendFileSync(file, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
-    pruneOldFiles(dir);
+    pruneOldLogFiles(dir);
     return file;
   } catch {
     return null;

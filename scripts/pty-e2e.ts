@@ -3952,6 +3952,90 @@ async function scenarioS50(tmpRoot: string): Promise<void> {
   }
 }
 
+/**
+ * 启动期配置告警不进 TUI：max_tokens、子代理未知 model、以及同一段的
+ * lsp / output-style / voice / statusLine / hooks。banner 与 shell 行仍在。
+ * `/agents` 是主动查询，发现告警照常打印。
+ */
+async function scenarioS51(tmpRoot: string): Promise<void> {
+  const dirs = await makeDirs(tmpRoot, "s51-boot-config-warn");
+  const agents = join(dirs.work, ".claude", "agents");
+  await mkdir(agents, { recursive: true });
+  const agentFile = (name: string, model: string): string =>
+    `---\nname: ${name}\ndescription: 启动告警验收\nmodel: ${model}\n---\n\n正文\n`;
+  await writeFile(join(agents, "ai-engineer.md"), agentFile("ai-engineer", "opus"));
+  await writeFile(join(agents, "reviewer.md"), agentFile("reviewer", "sonnet"));
+  const fake = await startFake("narration");
+  const base = PTY_SETTINGS.providers[0] as Record<string, unknown>;
+  const badProvider = (name: string): Record<string, unknown> => ({
+    provider_name: name,
+    provider_type: "openai",
+    base_url: "http://127.0.0.1:1/v1",
+    api_key: "k",
+    default_model_name: "m",
+    max_tokens: 512000,
+    context_window: 512000,
+  });
+  const run = await startNeo({
+    fake,
+    dirs,
+    name: "s51",
+    args: BASE_ARGS,
+    cols: DEFAULT_COLS,
+    rows: DEFAULT_ROWS,
+    settings: {
+      ...PTY_SETTINGS,
+      providers: [base, badProvider("magpie"), badProvider("ipsa")],
+      lsp: "bad",
+      voice: { backend: { kind: "nope" } },
+      statusLine: { type: "widget", command: "true" },
+      outputStyle: "NotAStyle",
+      hooks: { SessionStart: "nope" },
+    },
+  });
+  try {
+    await waitPrompt(run);
+    const text = run.screen.text();
+    check(text.includes(`v${VERSION}`), "banner 应仍在", run.screen);
+    check(/shell \//.test(text), "shell 状态行应仍在", run.screen);
+    for (const needle of [
+      "max_tokens 配置告警",
+      "未知 model/tier",
+      "hooks 配置",
+      "lsp 段必须是对象",
+      "voice.backend.kind",
+      "statusLine.type",
+      "未知的 outputStyle",
+    ]) {
+      check(!text.includes(needle), `启动屏幕不应出现「${needle}」`, run.screen);
+    }
+    const bootLog = readBootLog(dirs);
+    const messages = bootLog
+      .filter((e) => e.kind === "config-warning")
+      .map((e) => e.message)
+      .join("\n");
+    check(messages.includes('provider "magpie"') && messages.includes('provider "ipsa"'), "日志应有两个 provider 的 max_tokens 告警", run.screen);
+    check(messages.includes('"opus"') && messages.includes('"sonnet"'), "日志应有两个子代理的未知 model", run.screen);
+    check(messages.includes("hooks 配置"), "日志应有 hooks 配置告警", run.screen);
+    check(!bootLog.some((e) => e.message.includes("\x1b")), "启动诊断日志不应含 ANSI", run.screen);
+
+    await run.type("/agents");
+    await waitFor(() => run.screen.text().includes("未知 model/tier"), {
+      label: "/agents 打印子代理发现告警",
+      run,
+    });
+    check(!run.screen.text().includes("max_tokens 配置告警"), "/agents 不应把 max_tokens 告警补打出来", run.screen);
+    maybeDumpScreen(run.screen);
+    await run.type("/exit");
+    await run.waitExit();
+  } catch (e) {
+    throw attachScreen(e, run.screen, run.stderr);
+  } finally {
+    await run.close();
+    await fake.stop();
+  }
+}
+
 const SCENARIOS: Scenario[] = [
   {id:"s50", title:"#99 /debug 进入/阶段推进/取消：状态行 debugging、埋点处置说明",fn:scenarioS50,focus:["已进入 Debug 模式","debugging","证据与定点修复","没有被自动删除"]},
   {id:"s49", title:"#57 自定义状态行出现在内置状态行上方",fn:scenarioS49,focus:["CUSTOM-SL-57"]},
@@ -4180,6 +4264,12 @@ const SCENARIOS: Scenario[] = [
     title: "#64 Stop 续跑一次：TurnEnd/Notification 各一次",
     fn: scenarioS33,
     focus: ["读完了：内容是 hello。", "Stop", "TurnEnd"],
+  },
+  {
+    id: "s51",
+    title: "启动配置告警只进 boot 日志；/agents 仍打印发现告警",
+    fn: scenarioS51,
+    focus: ["未知 model/tier", "v" + VERSION],
   },
 ];
 
