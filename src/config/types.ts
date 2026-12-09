@@ -470,7 +470,7 @@ export interface Config {
   /**
    * max_tokens 配置体检结果（issue #21 A）。加载时逐 provider 判定：
    * 输出预算 ≥ 上下文窗口 / 超过已声明的单次输出上限。空数组 = 无告警。
-   * 只告警不改配置；由启动块逐条打印（交互与 -p 共用）。
+   * 只告警不改配置；启动时写入 boot 日志（交互与 -p 都不打印）。
    */
   maxTokensWarnings: string[];
 
@@ -598,7 +598,7 @@ export interface Config {
    * null / 缺省 = 未配置，只显示内置状态行。解析见 src/tui/statusLine.ts。
    */
   statusLine?: StatusLineConfig | null;
-  /** statusLine 配置告警（启动时打印一次）。 */
+  /** statusLine 配置告警（启动时写入 boot 日志，不打印）。 */
   statusLineWarnings?: string[];
   /** 环境探测/注入配置（v0.4.0；不填=默认开启、TTL 12h、注入+写 wiki 页）。 */
   env?: EnvConfig;
@@ -608,20 +608,20 @@ export interface Config {
   repoMap: RepoMapConfig;
   /** 语言服务器（issue #23）：编辑后诊断 + 只读符号导航；未配置 = 零开销。 */
   lsp: LspConfig;
-  /** lsp 配置告警（启动时打印一次）。 */
+  /** lsp 配置告警（启动时写入 boot 日志，不打印）。 */
   lspWarnings: string[];
   /**
    * 输出风格（issue #73）。展示和配置用 PascalCase 专名；Default 表示不加 style 段。
    * `/output-style` 只改本会话，不写回配置文件。
    */
   outputStyle: string;
-  /** 启动时未知 outputStyle 的告警；空数组 = 无告警。 */
+  /** 未知 outputStyle 的告警；启动时写入 boot 日志。空数组 = 无告警。 */
   outputStyleWarnings: string[];
   /** #59 有序模型备用链；缺省空数组 = 禁用。与 model_routes.*.fallback_allowed 无关。 */
   modelFallback: ModelTarget[];
   /** issue #97：语音输入配置（默认关闭）。解析见 voice/config.ts，不在本模块导出面。 */
   voice?: VoiceConfig;
-  /** 启动时 voice 段配置告警；空数组 = 无告警。 */
+  /** voice 段配置告警；启动时写入 boot 日志。空数组 = 无告警。 */
   voiceWarnings?: string[];
   /**
    * 实验性开关（issue #71）。settings.json 顶层 `experimental` 段。

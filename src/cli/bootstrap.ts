@@ -36,7 +36,15 @@ import { cleanupRuntime } from "../maintenance.ts";
 import { RewindLog } from "../rewind.ts";
 import { lspServers } from "../lsp/index.ts";
 import { CheckpointStore } from "../checkpoint.ts";
-import { formatGapLogLine, formatProbeIntent, makeOverBudgetReporter, formatWindowNotice, formatWritebackNotice, logBootDiagnostic } from "../bootDiagnostics.ts";
+import {
+  formatGapLogLine,
+  formatProbeIntent,
+  formatWindowNotice,
+  formatWritebackNotice,
+  logBootDiagnostic,
+  logStartupConfigWarnings,
+  makeOverBudgetReporter,
+} from "../bootDiagnostics.ts";
 import type { PromptSelection } from "../prompt/select.ts";
 import { parseArgs, HELP, streamJsonUsageError } from "./args.ts";
 import { runDoctorCli } from "./doctor.ts";
@@ -541,19 +549,21 @@ export async function bootstrap() {
     return 2;
   }
 
-  if (cfg.legacyFormat) {
-    ui.warn("检测到旧版扁平配置（api-key / OpenAI / model_name），已自动折算为 provider \"legacy\"。");
-    ui.line(c.dim("  新格式见 settings.example.json。"));
-  }
-
-  // issue #21 A：max_tokens 配置体检。加载时已逐 provider 判定，这里逐条摆出来 ——
-  // 输出预算 ≥ 上下文窗口这类配置几乎必然 400，启动时说清楚，别让用户对着不透明报错猜。
-  for (const w of cfg.maxTokensWarnings) ui.warn(w);
-  for (const w of cfg.lspWarnings) ui.warn(w);
-  for (const w of cfg.outputStyleWarnings) ui.warn(w);
-// issue #97：voice 段配置告警（拼错的后端/参数只告警，不影响启动）。
-for (const w of cfg.voiceWarnings ?? []) ui.warn(w);
-  for (const w of cfg.statusLineWarnings ?? []) ui.warn(w);
+  // 配置类告警不阻断会话：写入当日 boot 日志。交互、-p、管道都不打印。
+  // 要看时用 /hooks、/agents，或 grep `<NEO_LOG_DIR>/boot/<日期>.jsonl`。
+  logStartupConfigWarnings([
+    ...(cfg.legacyFormat
+      ? [
+          "检测到旧版扁平配置（api-key / OpenAI / model_name），已自动折算为 provider \"legacy\"。",
+          "新格式见 settings.example.json。",
+        ]
+      : []),
+    ...cfg.maxTokensWarnings,
+    ...cfg.lspWarnings,
+    ...cfg.outputStyleWarnings,
+    ...(cfg.voiceWarnings ?? []),
+    ...(cfg.statusLineWarnings ?? []),
+  ]);
 
   // issue #9：让用户一眼看出「这次会话在 worktree 里」，而不是在主仓库里改文件。
   if (worktreeInfo) {
@@ -645,7 +655,7 @@ for (const w of cfg.voiceWarnings ?? []) ui.warn(w);
   }
   if (meta?.outputStyle !== undefined) {
     const style = applyOutputStyle(cfg, meta.outputStyle);
-    if (!style.ok) ui.warn(style.error);
+    if (!style.ok) logStartupConfigWarnings([style.error]);
   }
 
   // resume 命中时：读旧信箱 profile 的名字（真续接保证 id 一致；读不到则当无旧名）。

@@ -28,6 +28,7 @@ import { makeTaskTool, runSubagent } from "../tools/task.ts";
 import { makeWorktreeTools } from "./sessionWorktree.ts";
 import { makePreviousCwdSlot } from "./cdWorkdir.ts";
 import { discoverAgents } from "../agents.ts";
+import { logStartupConfigWarnings } from "../bootDiagnostics.ts";
 import { BackgroundTasks, serializeJobs, restoreJobs } from "../tools/background.ts";
 import { saveSubagentTranscript } from "../tools/transcript.ts";
 import { installSessionWorkflows } from "../workflow/session.ts";
@@ -630,16 +631,16 @@ export async function startSession(s: BootstrapSession) {
     }
   }
 
-  // 生命周期 hooks（issue #3）：启动时把加载结果与配置告警摆出来。
-  // 写错的条目已在解析期丢弃 —— 这里必须说清楚，不能让用户以为 hook 生效了。
+  // 生命周期 hooks（issue #3）：已加载条数仍留在终端（这是结果）。
+  // 写错的条目与子代理发现告警不阻断会话，启动时只写 boot 日志；/hooks、/agents 仍逐条打印。
   if (cfg.hooks.enabled) {
     const n = Object.values(cfg.hooks.hooks).reduce((total, hooks) => total + hooks.length, 0);
     if (n > 0) ui.info(`hooks：已加载 ${n} 条生命周期 hook（/hooks 查看）`);
   }
-  for (const w of cfg.hooks.warnings) ui.warn(`hooks 配置：${w}`);
-  if (!cfg.safeMode) {
-    for (const w of discoverAgents(cfg).warnings) ui.warn(w);
-  }
+  logStartupConfigWarnings([
+    ...cfg.hooks.warnings.map((w) => `hooks 配置：${w}`),
+    ...(cfg.safeMode ? [] : discoverAgents(cfg).warnings),
+  ]);
 
   // 运行时工具注册完成后再刷新系统提示：`可用工具` 行由 toolNames() 现取，
   // 首次构造时运行时工具（task/wiki/remember/send_message/list_peers）尚未注册。

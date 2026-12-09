@@ -5,8 +5,9 @@
  * 探测写回结果。它们对排障有用，但每次启动都刷在输入框上方，用户读到的是噪音。
  *
  * 分流规则（本模块是唯一实现，index.ts 只调用，不自己拼文案）：
- *  - 诊断 → **日志**：`<NEO_LOG_DIR 或 ~/.neo/logs>/boot/<YYYY-MM-DD>.jsonl`，
- *    一行一条 JSON（与 turnDiagnostics 的 turns/*.jsonl 同根、同保留期口径）；
+ *  - 诊断与启动期配置告警 → **日志**：`<NEO_LOG_DIR 或 ~/.neo/logs>/boot/<YYYY-MM-DD>.jsonl`，
+ *    一行一条 JSON（与 turnDiagnostics 的 turns/*.jsonl 同根）。boot 目录按同一
+ *    30 天保留期清理过期 jsonl；写失败不抛、不回落终端。
  *  - TUI 只保留**结果**：真正写进 settings.json 的字段（「已补进 …」）和
  *    生效的上下文窗口（「模型上下文窗口：…」）—— 这两句是「我替你改了什么」，
  *    属于结果而不是诊断，留在 TUI 有价值。
@@ -16,7 +17,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { dayKey, turnLogRoot } from "./turnDiagnostics.ts";
+import { dayKey, pruneOldLogFiles, turnLogRoot } from "./turnDiagnostics.ts";
 
 /** 一条启动诊断。`kind` 是稳定枚举，日志消费方按它过滤。 */
 export interface BootDiagnostic {
@@ -28,7 +29,8 @@ export interface BootDiagnostic {
     | "model-window"
     | "output-limit-learned"
     | "output-probe"
-    | "prompt-budget";
+    | "prompt-budget"
+    | "config-warning";
   /** 纯文本（不含 ANSI）：日志要能 grep，不能带颜色转义。 */
   message: string;
 }
@@ -54,13 +56,43 @@ export function logBootDiagnostic(
   const root = opts.root ?? bootLogRoot();
   const file = bootLogFile(now, root);
   try {
-    mkdirSync(join(root, "boot"), { recursive: true, mode: 0o700 });
-    const entry = { version: 1, ts: now.toISOString(), kind: d.kind, message: d.message };
+    const dir = join(root, "boot");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const entry = {
+      version: 1,
+      ts: now.toISOString(),
+      kind: d.kind,
+      message: withoutAnsi(d.message),
+    };
     appendFileSync(file, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
+    pruneOldLogFiles(dir);
     return file;
   } catch {
     return null;
   }
+}
+
+/** 日志要能 grep：去掉 SGR / OSC，不改其余正文。 */
+function withoutAnsi(message: string): string {
+  return message
+    .replace(/\x1b\[[0-9;]*m/g, "")
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, "");
+}
+
+/**
+ * 启动期配置告警只写 boot 日志。
+ * 没有新告警时也按保留期扫一次 boot 目录，安静启动仍能清掉过期文件。
+ * 写失败不抛、不回落终端。
+ */
+export function logStartupConfigWarnings(
+  messages: readonly string[],
+  opts: { now?: Date; root?: string } = {},
+): void {
+  for (const message of messages) {
+    if (message === "") continue;
+    logBootDiagnostic({ kind: "config-warning", message }, opts);
+  }
+  pruneOldLogFiles(join(opts.root ?? bootLogRoot(), "boot"));
 }
 
 /** 前置探测提示的文案（首次使用 / 仍有未声明能力）。纯函数，便于单测。 */

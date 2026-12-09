@@ -677,7 +677,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     classifierModel,
     classifierProvider,
     legacyFormat,
-    /** max_tokens 配置体检结果（issue #21 A）；启动块逐条 ui.warn，空数组 = 无告警。 */
+    /** max_tokens 配置体检（issue #21 A）。启动时写入 boot 日志，不打印到终端。 */
     maxTokensWarnings: auditMaxTokens(providers),
 
     maxTokens: picked.maxTokens ?? gMax,
