@@ -3995,7 +3995,11 @@ async function scenarioS51(tmpRoot: string): Promise<void> {
   });
   try {
     await waitPrompt(run);
+    // 折行会在词中间断开，行尾空格又被屏幕缓冲去掉，screen.text() 用换行拼接后
+    // 连续子串对不上。比较喷屏文案前先去掉全部空白（含换行）。
+    const flat = (s: string): string => s.replace(/\s+/g, "");
     const text = run.screen.text();
+    const bootFlat = flat(text);
     check(text.includes(`v${VERSION}`), "banner 应仍在", run.screen);
     check(/shell \//.test(text), "shell 状态行应仍在", run.screen);
     for (const needle of [
@@ -4007,7 +4011,7 @@ async function scenarioS51(tmpRoot: string): Promise<void> {
       "statusLine.type",
       "未知的 outputStyle",
     ]) {
-      check(!text.includes(needle), `启动屏幕不应出现「${needle}」`, run.screen);
+      check(!bootFlat.includes(flat(needle)), `启动屏幕不应出现「${needle}」`, run.screen);
     }
     const bootLog = readBootLog(dirs);
     const messages = bootLog
@@ -4020,11 +4024,15 @@ async function scenarioS51(tmpRoot: string): Promise<void> {
     check(!bootLog.some((e) => e.message.includes("\x1b")), "启动诊断日志不应含 ANSI", run.screen);
 
     await run.type("/agents");
-    await waitFor(() => run.screen.text().includes("未知 model/tier"), {
+    await waitFor(() => flat(run.screen.text()).includes(flat("未知 model/tier")), {
       label: "/agents 打印子代理发现告警",
       run,
     });
-    check(!run.screen.text().includes("max_tokens 配置告警"), "/agents 不应把 max_tokens 告警补打出来", run.screen);
+    check(
+      !flat(run.screen.text()).includes(flat("max_tokens 配置告警")),
+      "/agents 不应把 max_tokens 告警补打出来",
+      run.screen,
+    );
     maybeDumpScreen(run.screen);
     await run.type("/exit");
     await run.waitExit();
