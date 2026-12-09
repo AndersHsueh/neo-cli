@@ -328,7 +328,15 @@ export interface TurnStats {
   /** 轮末上下文使用率 0..1（估算值），写诊断日志用。 */
   contextUsage: number;
   /** 本轮因分类而发生的档位切换，无则 null。 */
-  tierSwitch: { from: ModelTier; to: ModelTier; reason: string; degraded?: string } | null;
+  tierSwitch: {
+    from: ModelTier;
+    to: ModelTier;
+    reason: string;
+    /** 路由降级（目标协议未接入，落到 default）。 */
+    degraded?: string;
+    /** 档位已改、但模型没换成该档配置（例如手动供应商的这一档是空的）。不是降级。 */
+    note?: string;
+  } | null;
   /** 本轮 cache write（未收到字段则为 0，是否出现过见 cacheFieldsSeen）。 */
   cacheCreationTokens: number;
   /** 本轮 cache read。 */

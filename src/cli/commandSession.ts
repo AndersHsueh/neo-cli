@@ -15,6 +15,8 @@ import {
   applyTier,
   tierChoiceLabel,
   tierDisplayName,
+  type Config,
+  type ModelTier,
 } from "../config.ts";
 import {
   currentModelCapabilityView,
@@ -50,6 +52,37 @@ const DESC: Record<string, string> = {
   llm: "用 classifier_model_name 判定，多一次调用",
 };
 
+/** 路由表描述是否就是当前正在用的 provider / model。不一致时不能再叫「生效路由」。 */
+function routeDescribesCurrent(cfg: Config): boolean {
+  const described = describeRoute(cfg, cfg.modelTier);
+  const active = `${cfg.providerName} / ${cfg.model}`;
+  return described === active || described === `${active} (未接入)`;
+}
+
+/** 切档结果里的说明：协议降级用警告，手动供应商缺档用普通提示。 */
+function showTierNote(
+  ui: { warn(msg: string): void; info(msg: string): void },
+  r: { ok: true; degraded: boolean; note?: string },
+): void {
+  if (!r.note) return;
+  if (r.degraded) ui.warn(r.note);
+  else ui.info(r.note);
+}
+
+/**
+ * /tier 列表与选择器里，这一档切过去之后实际会用的模型。
+ * 手动指定过供应商时，列出的是该供应商自己的档位模型，不是路由表。
+ */
+function tierListing(cfg: Config, tier: ModelTier): string {
+  const pinned = cfg.manualProvider;
+  if (!pinned) return describeRoute(cfg, tier);
+  const p = cfg.providers.find((x) => x.name === pinned);
+  if (!p) return describeRoute(cfg, tier);
+  const model = p.models[tier];
+  if (!model) return `${pinned} / （该档无模型，保持 ${cfg.model || "当前模型"}）`;
+  const okTag = isImplemented(p.type) ? "" : " (未接入)";
+  return `${pinned} / ${model}${okTag}`;
+}
 
 export async function handleSessionCommands(cmd: string, arg: string, rest: string[], ctx: CommandContext): Promise<boolean> {
   const {
@@ -432,7 +465,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
             ui.info("已取消。");
             return true;
           }
-          const r = switchProvider(cfg, picked);
+          const r = switchProvider(cfg, picked, { manual: true });
           if (!r.ok) {
             ui.warn(r.error);
             return true;
@@ -464,7 +497,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
         ui.blank();
         return true;
       }
-      const r = switchProvider(cfg, arg);
+      const r = switchProvider(cfg, arg, { manual: true });
       if (!r.ok) {
         ui.warn(r.error);
         return true;
@@ -500,15 +533,25 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       if (cmd === "tier" && rawTarget === "") {
         ui.blank();
         ui.kv("当前档位", c.accent(tierChoiceLabel(cfg.modelTier)));
-        ui.kv("生效路由", `${c.accent(describeRoute(cfg, cfg.modelTier))}`);
+        // 路由表与当前模型不一致时（手动 /provider 之后最常见），不要把路由表叫做「生效路由」。
+        if (routeDescribesCurrent(cfg)) {
+          ui.kv("生效路由", `${c.accent(describeRoute(cfg, cfg.modelTier))}`);
+        } else {
+          ui.kv("当前模型", `${c.accent(`${cfg.providerName} / ${cfg.model}`)}`);
+          ui.kv("路由表", `${c.muted(describeRoute(cfg, cfg.modelTier))}`);
+          ui.line(c.dim("  路由表不是当前正在使用的供应商与模型。"));
+        }
+        if (cfg.manualProvider) {
+          ui.line(c.dim(`  已手动指定供应商 ${cfg.manualProvider}，切换档位不会改到路由表里的另一家。`));
+        }
         ui.blank();
-        // TTY：选择器接入（与 /model 同款）；hint = 该档位生效路由，initial 定位当前档位
+        // TTY：选择器接入（与 /model 同款）；hint = 切到该档后实际会用的模型，initial 定位当前档位
         if (process.stdin.isTTY) {
           ui.stopSpinner(); // C1
           ui.blank();
           const options = MODEL_TIERS.map((t) => ({
             label: tierDisplayName(t),
-            hint: t === cfg.modelTier ? `当前 · ${describeRoute(cfg, t)}` : describeRoute(cfg, t),
+            hint: t === cfg.modelTier ? `当前 · ${tierListing(cfg, t)}` : tierListing(cfg, t),
             value: t,
           }));
           const picked = await select("切换到哪个档位？", options, {
@@ -520,7 +563,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
             if (r.ok) {
               agent.noteModelChange(cfg);
               refreshCapabilitiesAfterModelSwitch(cfg);
-              if (r.degraded && r.note) ui.warn(r.note);
+              showTierNote(ui, r);
               ui.success(
                 `档位 → ${tierChoiceLabel(cfg.modelTier)}（${cfg.providerName} / ${cfg.model}）`,
               );
@@ -538,7 +581,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
           const label = tierChoiceLabel(tier);
           ui.line(
             `${on ? c.accent("●") : c.dim("○")} ${on ? c.bright(label.padEnd(20)) : c.muted(label.padEnd(20))} ` +
-              `${c.dim("→")} ${c.muted(describeRoute(cfg, tier))}`,
+              `${c.dim("→")} ${c.muted(tierListing(cfg, tier))}`,
           );
         }
         ui.line(c.dim("  用 /tier <name> 切换"));
@@ -559,7 +602,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       }
       agent.noteModelChange(cfg);
       refreshCapabilitiesAfterModelSwitch(cfg);
-      if (r.degraded && r.note) ui.warn(r.note);
+      showTierNote(ui, r);
       ui.success(
         `档位 → ${tierChoiceLabel(cfg.modelTier)}（${cfg.providerName} / ${cfg.model}）`,
       );

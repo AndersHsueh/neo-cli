@@ -359,6 +359,7 @@ export async function startSession(s: BootstrapSession) {
             to: string;
             reason: string;
             degraded?: string;
+            note?: string;
           };
           ui.blank();
           ui.line(
@@ -367,6 +368,7 @@ export async function startSession(s: BootstrapSession) {
           );
           ui.line(`  ${c.dim("理由:")} ${c.muted(ts.reason)}`);
           if (ts.degraded) ui.line(`  ${c.warn("降级:")} ${c.warn(ts.degraded)}`);
+          if (ts.note) ui.line(`  ${c.dim(ts.note)}`);
           ui.blank();
           s.composerRef?.rerender();
         }

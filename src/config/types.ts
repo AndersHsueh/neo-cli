@@ -456,6 +456,12 @@ export interface Config {
    * 与 provider 内的 models 正交 —— 档位可以指向任意 provider 的任意模型。
    */
   routes: Record<ModelTier, RouteConfig>;
+  /**
+   * 本进程里用户明确指定的供应商（/provider 或 CLI --provider）。
+   * 有值时，档位变化只改档位和该供应商在新档位下的模型，不按 model_routes 换供应商。
+   * 不写回 settings；进程结束即失效。未指定时为 null/undefined，路由表照常决定供应商。
+   */
+  manualProvider?: string | null;
   /** 分类器自己用的模型与 provider（固定外部指定，避免循环依赖）。 */
   classifierModel: string;
   classifierProvider: string;

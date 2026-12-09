@@ -294,7 +294,7 @@ export async function bootstrap() {
       }
     }
     if (args.provider) {
-      const r = switchProvider(cfg, args.provider);
+      const r = switchProvider(cfg, args.provider, { manual: true });
       if (!r.ok) {
         console.error(c.err(`✖ ${r.error}`));
         return 2;
