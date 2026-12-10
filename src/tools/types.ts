@@ -145,7 +145,7 @@ export interface ToolCtx {
    * 每次 wiki_write 都 withLock(dir) 包住写回，超时调 onTimeout 并抛 ToolError。
    * 不传 = 主会话路径，行为完全不变。
    */
-  wikiWriteLock?: { dir: string; timeoutMs: number; onTimeout?: () => void };
+  wikiWriteLock?: { dir: string; timeoutMs: number; staleMs?: number; onTimeout?: () => void };
   /**
    * 生命周期 hooks（issue #3）：PreToolUse 检查。
    *

@@ -35,7 +35,7 @@ import {
 } from "./distill.ts";
 import { applyOps, collectInventory, isWritten, type MergeApplied } from "./merge.ts";
 import { ensureScopeLayout } from "./layout.ts";
-import { releaseLock, tryAcquireLock } from "./locks.ts";
+import { DEFAULT_LOCK_STALE_MS, releaseLock, tryAcquireLock } from "./locks.ts";
 import { redactPII } from "./pii.ts";
 
 /* ------------------------------------------------------------------ */
@@ -443,11 +443,11 @@ export class CaptureEngine {
     // 跨进程写锁（journalDir 下全局一把）：拿不到就留 journal 下次再试。
     // staleMs=2min：持锁进程崩溃/被退出时留下的锁会被自动清理，否则记忆写入会永久卡死。
     const lockDir = join(mem.journalDir, ".write.lock");
-    const lock = tryAcquireLock(lockDir, { staleMs: 120_000 });
+    const lock = tryAcquireLock(lockDir, { staleMs: DEFAULT_LOCK_STALE_MS });
     if (!lock) {
       // 留 journal 下次 flush/启动再试；但必须写一条审计让 remember 的同步回执
       // 立刻拿到「稍后再试」，而不是干等 15s（B3 审计修复）。
-      this.debug("记忆写锁被占用，本轮回退到 journal 等待下次处理");
+      this.debug("记忆写锁被占用（锁忙跳过，未等待），本轮回退到 journal 等待下次处理");
       this.audit({
         rec,
         status: "deferred",
