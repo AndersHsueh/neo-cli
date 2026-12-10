@@ -698,6 +698,16 @@ export class Agent {
   }
 
   reset(keepSystem = true): void {
+    // issue #156：/clear 回到普通会话。先走正式退出路径（恢复权限模式、摘 Debug 入口消息）再截断历史；
+    // 派生会话态（触达/注入/计数）一并清空，usage 累计保留（/cost 需要）。
+    this.cancelPlan();
+    this.exitDebug();
+    this.planSession = this.debugSession = this.debugEntryMsg = null;
+    this.touchedPaths.clear();
+    this.loadedRules = [];
+    this.loadedNestedAgents = [];
+    this.scopedRulesMsg = this.nestedAgentsMsg = null;
+    this.capabilityStreak = this.consecutiveFailures = 0;
     const sys = this.messages[0];
     this.messages = keepSystem && sys?.role === "system" ? [sys] : [];
     // issue #68：/clear 是一次真实的会话重来 —— 已装入的 MCP 工具跟着丢，
