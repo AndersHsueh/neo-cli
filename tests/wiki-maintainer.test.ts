@@ -17,7 +17,7 @@
  *  W13 配置：memory.auto_maintain 默认 true，可关
  */
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -927,5 +927,64 @@ describe("W13 memory.auto_maintain（#53）", () => {
     expect(loadConfig({}, { settingsDir: dir }).memory.autoMaintain).toBe(true);
     writeFileSync(join(dir, "settings.json"), JSON.stringify({ ...example, memory: { auto_maintain: false } }), "utf8");
     expect(loadConfig({}, { settingsDir: dir }).memory.autoMaintain).toBe(false);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* #157 残留写锁自愈 + 日志区分「锁超时」与「锁忙跳过」                    */
+/* ------------------------------------------------------------------ */
+
+describe("#157 worker 写锁 stale 自愈与日志", () => {
+  test("#157 W1 worker 的 wiki_write 遇到 10 分钟前的残留锁：自愈后正常写入", async () => {
+    const p = newProject();
+    const lockDir = join(p.journal, ".write.lock");
+    mkdirSync(lockDir, { recursive: true });
+    const old = new Date(Date.now() - 10 * 60_000);
+    utimesSync(lockDir, old, old);
+    let timedOut = 0;
+    const ctx: ToolCtx = {
+      cfg: makeCfg(p),
+      approve: async () => false,
+      wikiWriteLock: { dir: lockDir, timeoutMs: 200, staleMs: 120_000, onTimeout: () => (timedOut += 1) },
+    };
+    const out = await Promise.resolve(
+      wikiWriteTool.execute(
+        { action: "create", page: "残留锁.md", content: GOOD_PAGE("残留锁"), log_title: "残留锁自愈后写入" },
+        ctx,
+      ),
+    );
+    expect(String(out)).toContain("残留锁");
+    expect(timedOut).toBe(0);
+    expect(existsSync(lockDir)).toBe(false);
+  });
+
+  test("#157 W2 锁超时放弃本轮：log.md 记「锁超时」跳过（不记失败、不记锁忙）", async () => {
+    const p = newProject();
+    writeFileSync(join(p.layout.pagesDir, "决策-锁.md"), NO_SUMMARY_PAGE("决策-锁"), "utf8");
+    const h = harness(p);
+    h.memory.touched = ["决策-锁.md"];
+    await h.maint.onTurnSettled({ aborted: false, planning: false });
+    await until(() => h.workers.length === 1);
+    h.workers[0]!.reject(new WikiLockBusyError("记忆写锁等待超时（5000ms）", "timeout"));
+    await h.maint.idle();
+    const log = readFileSync(join(p.layout.pagesDir, "log.md"), "utf8");
+    expect(log).toContain("锁超时");
+    expect(log).not.toContain("锁忙");
+    expect(log).not.toContain("自动维护失败");
+    expect(h.notices.some((n) => n.includes("失败"))).toBe(false);
+  });
+
+  test("#157 W3 锁忙跳过（未等待）：log.md 记「锁忙」跳过，与锁超时分开", async () => {
+    const p = newProject();
+    writeFileSync(join(p.layout.pagesDir, "决策-忙.md"), NO_SUMMARY_PAGE("决策-忙"), "utf8");
+    const h = harness(p);
+    h.memory.touched = ["决策-忙.md"];
+    await h.maint.onTurnSettled({ aborted: false, planning: false });
+    await until(() => h.workers.length === 1);
+    h.workers[0]!.reject(new WikiLockBusyError("记忆写锁被占用"));
+    await h.maint.idle();
+    const log = readFileSync(join(p.layout.pagesDir, "log.md"), "utf8");
+    expect(log).toContain("锁忙");
+    expect(log).not.toContain("锁超时");
   });
 });
