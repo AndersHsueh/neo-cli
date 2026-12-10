@@ -11,6 +11,12 @@ import { mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { MemoryError } from "./types.ts";
 
+/**
+ * 残留锁判定阈值的默认值（issue #157）：与 CaptureEngine 取 journalDir/.write.lock 时一致。
+ * 锁目录 mtime 早于 now - staleMs 视为持锁进程崩溃/被杀留下的残留，可删除后重抢。
+ */
+export const DEFAULT_LOCK_STALE_MS = 120_000;
+
 /** 取锁（严格）：被占用抛 MemoryError(raw_concurrent_modify)。 */
 export function acquireLock(lockDir: string): string {
   mkdirSync(dirname(lockDir), { recursive: true });
@@ -73,17 +79,23 @@ export function releaseLock(lockDir: string | null): void {
   }
 }
 
-/** 带超时重试的加锁（跨进程写同一页时排队，而不是立刻失败）。 */
+/**
+ * 带超时重试的加锁（跨进程写同一页时排队，而不是立刻失败）。
+ *
+ * staleMs（issue #157）：残留锁自愈阈值，缺省 DEFAULT_LOCK_STALE_MS。没有这层，
+ * 持锁进程崩溃后每次 withLock 都会等满 timeoutMs 再抛错，永远取不到锁。
+ */
 export async function withLock<T>(
   lockDir: string,
   fn: () => T | Promise<T>,
-  opts: { timeoutMs?: number; retryMs?: number } = {},
+  opts: { timeoutMs?: number; retryMs?: number; staleMs?: number } = {},
 ): Promise<T> {
   const timeoutMs = opts.timeoutMs ?? 2_000;
   const retryMs = opts.retryMs ?? 25;
+  const staleMs = opts.staleMs ?? DEFAULT_LOCK_STALE_MS;
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const lock = tryAcquireLock(lockDir);
+    const lock = tryAcquireLock(lockDir, { staleMs });
     if (lock) {
       try {
         return await fn();
@@ -92,7 +104,7 @@ export async function withLock<T>(
       }
     }
     if (Date.now() >= deadline) {
-      throw new MemoryError("raw_concurrent_modify", `等待锁超时：${lockDir}`);
+      throw new MemoryError("raw_concurrent_modify", `等待锁超时（${timeoutMs}ms）：${lockDir}`);
     }
     await new Promise((r) => setTimeout(r, retryMs));
   }
@@ -106,7 +118,13 @@ export async function withLock<T>(
  */
 export class WikiLockBusyError extends Error {
   override name = "WikiLockBusyError";
-  constructor(message = "wiki 写锁被占用") {
+  /**
+   * issue #157：日志上区分两种放弃 —— "timeout" = 等满写锁超时仍取不到（锁超时）；
+   * "busy" = 发现锁被占用、未等待直接跳过（锁忙跳过）。
+   */
+  readonly reason: "timeout" | "busy";
+  constructor(message = "wiki 写锁被占用", reason: "timeout" | "busy" = "busy") {
     super(message);
+    this.reason = reason;
   }
 }

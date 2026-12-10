@@ -239,7 +239,8 @@ export const wikiWriteTool: ToolImpl = {
         throw e;
       }
     }
-    return withLock(lock.dir, write, { timeoutMs: lock.timeoutMs }).catch((e: unknown) => {
+    const lockOpts = { timeoutMs: lock.timeoutMs, ...(lock.staleMs !== undefined ? { staleMs: lock.staleMs } : {}) };
+    return withLock(lock.dir, write, lockOpts).catch((e: unknown) => {
       if (e instanceof WikiWriteError) throw new ToolError(e.message);
       if (e instanceof MemoryError && e.code === "raw_concurrent_modify") {
         lock.onTimeout?.();

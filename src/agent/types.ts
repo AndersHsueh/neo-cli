@@ -283,7 +283,7 @@ export interface AgentOptions {
    * wiki_write 的跨进程写锁（issue #53）：只有后台 wiki 维护 worker 传，
    * 由 makeCtx 透传进 ToolCtx。不传 = 主会话路径行为不变。
    */
-  wikiWriteLock?: { dir: string; timeoutMs: number; onTimeout?: () => void };
+  wikiWriteLock?: { dir: string; timeoutMs: number; staleMs?: number; onTimeout?: () => void };
   /**
    * 生命周期 hooks（issue #3）。会话启动时由组合根从 settings.hooks 解析一次。
    *

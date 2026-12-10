@@ -19,7 +19,7 @@
 import { join } from "node:path";
 
 import type { Config } from "../config.ts";
-import { WikiLockBusyError } from "./locks.ts";
+import { DEFAULT_LOCK_STALE_MS, WikiLockBusyError } from "./locks.ts";
 import { lintWiki, type LintIssue, type LintResult } from "../wiki/lint.ts";
 import { resolveWikiLayout, type WikiLayout } from "../wiki/paths.ts";
 import {
@@ -58,6 +58,9 @@ export const WIKI_WORKER_TIMEOUT_MS = 300_000;
 
 /** worker 内 wiki_write 的写锁等待上限：超时放弃这一轮，下一轮再判。 */
 export const WIKI_WORKER_LOCK_TIMEOUT_MS = 5_000;
+
+/** worker 写锁的残留判定阈值（issue #157）：显式与捕获路径一致，崩溃留下的锁能自愈。 */
+export const WIKI_WORKER_LOCK_STALE_MS = DEFAULT_LOCK_STALE_MS;
 
 /** 交给 worker 修的问题类型（orphan / lowlinks 不是「修一页」能解决的，永不派）。 */
 const FIXABLE_KINDS = new Set<LintIssue["kind"]>(["broken", "nosummary", "nostamp"]);
@@ -367,8 +370,15 @@ export class WikiMaintainer {
     } catch (e) {
       if (e instanceof WikiLockBusyError) {
         // 锁忙不是失败：静默放弃本轮，落页留到下一轮再判（任务记为 done）。
+        // issue #157：不 notice，但在 log.md 留痕，并区分「锁超时」与「锁忙跳过」。
         this.carryPages = pages;
-        return "wiki 维护已跳过（写锁被占用，下一轮再判）";
+        const label = e.reason === "timeout" ? "锁超时" : "锁忙跳过";
+        try {
+          appendLog(layout, "wiki", `自动维护跳过（${label}，下一轮再判）：${e.message}`);
+        } catch {
+          /* log 写不进去也不能再抛 */
+        }
+        return `wiki 维护已跳过（${label}，下一轮再判）`;
       }
       const reason = timedOut ? "超时" : aborted ? "取消" : ((e as Error)?.message ?? String(e));
       this.deps.notice(`· wiki 维护失败（已降级）：${reason}`);

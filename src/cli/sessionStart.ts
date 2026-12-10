@@ -43,6 +43,7 @@ import { writeBackContextLimit, writeBackOutputLimit } from "../env/modelCaps.ts
 import { syncEnvPage } from "../env/wiki.ts";
 import { ensureScopeLayout } from "../memory/layout.ts";
 import {
+  WIKI_WORKER_LOCK_STALE_MS,
   WIKI_WORKER_LOCK_TIMEOUT_MS,
   WIKI_WORKER_TOOLS,
   WikiMaintainer,
@@ -93,6 +94,7 @@ async function runWikiWorker(
         wikiWriteLock: {
           dir: wikiWorkerLockDir(cfg),
           timeoutMs: WIKI_WORKER_LOCK_TIMEOUT_MS,
+          staleMs: WIKI_WORKER_LOCK_STALE_MS,
           onTimeout: () => {
             lockBusy = true;
             ctrl.abort();
@@ -104,7 +106,12 @@ async function runWikiWorker(
       },
     );
   } catch (e) {
-    if (lockBusy) throw new WikiLockBusyError(`记忆写锁被占用（${wikiWorkerLockDir(cfg)}）`);
+    if (lockBusy) {
+      throw new WikiLockBusyError(
+        `记忆写锁等待超时（${WIKI_WORKER_LOCK_TIMEOUT_MS}ms，${wikiWorkerLockDir(cfg)}）`,
+        "timeout",
+      );
+    }
     throw e;
   } finally {
     signal.removeEventListener("abort", onAbort);
