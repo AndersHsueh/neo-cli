@@ -31,8 +31,9 @@ import {
   parseDistillJson,
   repairMessage,
   validateDistillOps,
+  type DistillOp,
 } from "./distill.ts";
-import { applyOps, collectInventory } from "./merge.ts";
+import { applyOps, collectInventory, isWritten, type MergeApplied } from "./merge.ts";
 import { ensureScopeLayout } from "./layout.ts";
 import { releaseLock, tryAcquireLock } from "./locks.ts";
 import { redactPII } from "./pii.ts";
@@ -509,27 +510,32 @@ export class CaptureEngine {
         date: localDate(new Date(rec.ts)),
         journalDir,
       });
-      for (const a of merged.applied) this.pagesTouched.add(`${a.scope}/${a.page}`);
+      // issue #155：只有真正落盘（created/appended/split）才算写入；deduped 单独计数。
+      const written = merged.applied.filter(isWritten);
+      const deduped = merged.applied.length - written.length;
+      for (const a of written) this.pagesTouched.add(`${a.scope}/${a.page}`);
       // issue #53：把本次落页交给观察者（记忆桥据此累计「本阶段落页」）。
-      if (merged.applied.length > 0) {
+      if (written.length > 0) {
         try {
-          this.deps.onApplied?.(rec, merged.applied);
+          this.deps.onApplied?.(rec, written);
         } catch (e) {
           this.debug(`onApplied 回调失败（已忽略）：${(e as Error).message}`);
         }
       }
       const reasons = merged.dropped.slice(0, 10).map((d) => `merge#${d.index}: ${d.reason}`);
-      const status = merged.applied.length === 0 ? "dropped" : merged.dropped.length > 0 ? "partial" : "applied";
+      if (written.length === 0 && deduped > 0) reasons.unshift(`重复内容已去重，未写入（${deduped} 条）`);
+      const status = written.length === 0 ? "dropped" : merged.dropped.length > 0 ? "partial" : "applied";
       this.audit({
         rec,
         status,
-        applied: merged.applied.length,
+        applied: written.length,
+        deduped,
         dropped: dropped.length + merged.dropped.length,
         reasons,
         ms: Date.now() - started,
       });
 
-      if (merged.applied.length > 0) this.notice(rec, merged.applied);
+      if (written.length > 0) this.notice(rec, written, ops);
     } catch (e) {
       this.debug(`捕获处理失败：${(e as Error).message}`);
       this.audit({
@@ -570,7 +576,7 @@ export class CaptureEngine {
     return null;
   }
 
-  private notice(rec: TurnRecord, applied: { scope: string; page: string; status: string }[]): void {
+  private notice(rec: TurnRecord, applied: MergeApplied[], ops: DistillOp[]): void {
     const cfg = this.deps.cfg;
     if (cfg.memory.quiet || !this.deps.onNotice) return;
     const project = applied.filter((a) => a.scope === "project");
@@ -580,7 +586,8 @@ export class CaptureEngine {
       parts.push(`项目 +${project.length}（${project.map((a) => a.page.replace(/\.md$/, "")).join("、")}）`);
     }
     if (user.length > 0) {
-      const hasInfer = rec.kind === "turn" && user.length > 0;
+      // issue #155：只看本次真正写入的 user ops 是否含 inferred。
+      const hasInfer = rec.kind === "turn" && user.some((a) => ops[a.index]?.inferred === true);
       parts.push(`用户 +${user.length}${hasInfer ? "（含推断）" : ""}（${user.map((a) => a.page.replace(/\.md$/, "")).join("、")}）`);
     }
     if (parts.length === 0) return;
@@ -592,6 +599,7 @@ export class CaptureEngine {
     rec: TurnRecord;
     status: AuditEntry["status"];
     applied: number;
+    deduped?: number;
     dropped: number;
     reasons: string[];
     ms: number;
@@ -604,6 +612,7 @@ export class CaptureEngine {
       kind: input.rec.kind,
       status: input.status,
       applied: input.applied,
+      ...(input.deduped ? { deduped: input.deduped } : {}),
       dropped: input.dropped,
       reasons: input.reasons.slice(0, 10),
       ms: input.ms,

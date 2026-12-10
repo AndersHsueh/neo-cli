@@ -51,8 +51,10 @@ export interface AuditEntry {
   turn: number;
   kind: TurnRecord["kind"];
   status: AuditStatus;
-  /** 实际落页 op 数。 */
+  /** 实际落页 op 数（只算 created / appended / split，issue #155）。 */
   applied: number;
+  /** 去重命中、未写入的 op 数（issue #155）；旧审计行没有此字段。 */
+  deduped?: number;
   /** 被规则丢弃的 op 数。 */
   dropped: number;
   /** 丢因/失败原因（≤10 条）。 */

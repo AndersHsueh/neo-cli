@@ -204,9 +204,15 @@ export class MemoryBridge implements MemoryPort {
       return "已登记到记忆队列，但 15s 内未确认落页（可用 /memory status 查看审计）。";
     }
     const scopeLabel = hintScope === "user" ? "用户" : hintScope === "project" ? "项目" : "项目/用户";
-    if (audit.status === "applied" || audit.status === "partial") {
+    const deduped = audit.deduped ?? 0;
+    if ((audit.status === "applied" || audit.status === "partial") && audit.applied > 0) {
+      const dup = deduped > 0 ? `；另有 ${deduped} 条重复，未写入` : "";
       const dropped = audit.dropped > 0 ? `；另有 ${audit.dropped} 条被规则丢弃：${audit.reasons[0] ?? ""}` : "";
-      return `已写入${scopeLabel}记忆（${audit.applied} 条落页${dropped}）。`;
+      return `已写入${scopeLabel}记忆（${audit.applied} 条落页${dup}${dropped}）。`;
+    }
+    // issue #155：内容已在记忆里（去重命中），明确告知没有写入。
+    if (audit.applied === 0 && deduped > 0) {
+      return `重复，未写入：该内容已在${scopeLabel}记忆中（去重 ${deduped} 条）。`;
     }
     return `记忆未写入（${audit.status}）：${audit.reasons[0] ?? "未知原因"}`;
   }
@@ -238,6 +244,7 @@ export class MemoryBridge implements MemoryPort {
       const reason = audit.reasons.length > 0 ? ` · ${audit.reasons[0]}` : "";
       lines.push(
         `最近写入：turn ${audit.turn} ${audit.status} +${audit.applied}` +
+          `${audit.deduped ? ` =${audit.deduped}（去重）` : ""}` +
           `${audit.dropped ? ` -${audit.dropped}` : ""}${reason}` +
           `（${audit.ts.slice(0, 19).replace("T", " ")}）`,
       );
@@ -296,7 +303,7 @@ export class MemoryBridge implements MemoryPort {
       lines.push("最近写入：");
       for (const a of audits) {
         lines.push(
-          `  #${a.turn} ${a.kind} → ${a.status}（写入 ${a.applied} / 丢弃 ${a.dropped}，${a.ms}ms）` +
+          `  #${a.turn} ${a.kind} → ${a.status}（写入 ${a.applied}${a.deduped ? ` / 去重 ${a.deduped}` : ""} / 丢弃 ${a.dropped}，${a.ms}ms）` +
             (a.reasons.length > 0 ? `\n      原因：${a.reasons.join("；")}` : ""),
         );
       }
