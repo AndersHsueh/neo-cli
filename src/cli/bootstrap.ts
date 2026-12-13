@@ -573,6 +573,7 @@ export async function bootstrap() {
     ...cfg.outputStyleWarnings,
     ...(cfg.voiceWarnings ?? []),
     ...(cfg.statusLineWarnings ?? []),
+    ...(cfg.advisorWarnings ?? []),
   ]);
 
   // issue #9：让用户一眼看出「这次会话在 worktree 里」，而不是在主仓库里改文件。

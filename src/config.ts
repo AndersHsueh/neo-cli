@@ -722,7 +722,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     modelFallback: resolveModelFallback(raw["model_fallback"], providers),
     voice: resolveVoiceConfig(raw["voice"]).config, voiceWarnings: resolveVoiceConfig(raw["voice"]).warnings,
     mailbox: resolveMailboxSettings(raw),
-    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: resolveExperimental(raw["experimental"]), advisor: resolveAdvisor(raw["advisor"]),
+    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: resolveExperimental(raw["experimental"]), advisor: resolveAdvisor(raw["advisor"]).config, advisorWarnings: resolveAdvisor(raw["advisor"]).warnings,
     ...resolveOutputStyleConfig(raw, { cwd: here }),
     ...overrides,
   };

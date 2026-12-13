@@ -16,6 +16,7 @@ import {
   parseAdvisorToken,
   persistAdvisorSettings,
   resolveAdvisor,
+  resolveAdvisorRuntimeSeed,
   ADVISOR_DISABLED,
   ADVISOR_EMPTY,
   ADVISOR_TIMEOUT,
@@ -273,9 +274,59 @@ describe("#162 /advisor", () => {
     expect(parseAdvisorToken("off").kind).toBe("off");
     expect(parseAdvisorToken("p1/m").kind).toBe("explicit");
     // resolveAdvisor from settings
-    const cfg = resolveAdvisor({ enabled: true, tier: "balanced" });
+    const cfg = resolveAdvisor({ enabled: true, tier: "balanced" }).config;
     expect(cfg.enabled).toBe(true);
     expect(cfg.tier).toBe("balanced");
+  });
+
+  test("§3.5 resume：--advisor 高于 SessionMeta", () => {
+    const metaOn = { enabled: true, tier: "deep_reasoning" as const };
+    // resume 已有顾问开，本进程 --advisor off → 关
+    const off = resolveAdvisorRuntimeSeed({
+      cliOverride: true,
+      cfgAdvisor: { enabled: false, tier: "deep_reasoning" },
+      sessionMeta: metaOn,
+    });
+    expect(off.enabled).toBe(false);
+    // resume 已有 deep，本进程 --advisor fast → 跟 CLI
+    const fast = resolveAdvisorRuntimeSeed({
+      cliOverride: true,
+      cfgAdvisor: { enabled: true, tier: "fast" },
+      sessionMeta: metaOn,
+    });
+    expect(fast.enabled).toBe(true);
+    expect(fast.tier).toBe("fast");
+    // 无 CLI 覆盖：跟 SessionMeta
+    const fromMeta = resolveAdvisorRuntimeSeed({
+      cliOverride: false,
+      cfgAdvisor: { enabled: false },
+      sessionMeta: metaOn,
+    });
+    expect(fromMeta.enabled).toBe(true);
+    expect(fromMeta.tier).toBe("deep_reasoning");
+    // 无 CLI、无 meta：跟 settings
+    const fromSettings = resolveAdvisorRuntimeSeed({
+      cliOverride: false,
+      cfgAdvisor: { enabled: true, tier: "balanced" },
+      sessionMeta: null,
+    });
+    expect(fromSettings.tier).toBe("balanced");
+  });
+
+  test("§4.3 非法 settings.advisor → 忽略并告警", () => {
+    const badObj = resolveAdvisor("not-an-object");
+    expect(badObj.config.enabled).toBe(false);
+    expect(badObj.warnings.some((w) => w.includes("必须是对象"))).toBe(true);
+    const badTier = resolveAdvisor({ enabled: true, tier: "nope" });
+    expect(badTier.config.enabled).toBe(true);
+    expect(badTier.config.tier).toBeUndefined();
+    expect(badTier.warnings.some((w) => w.includes("tier"))).toBe(true);
+    const missing = resolveAdvisor(undefined);
+    expect(missing.config.enabled).toBe(false);
+    expect(missing.warnings).toEqual([]);
+    const half = resolveAdvisor({ enabled: true, provider: "p1" });
+    expect(half.config.provider).toBeUndefined();
+    expect(half.warnings.some((w) => w.includes("成对"))).toBe(true);
   });
 
   test("A9 子代理工具清单无 advisor", () => {

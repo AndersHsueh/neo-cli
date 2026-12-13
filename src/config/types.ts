@@ -633,6 +633,8 @@ export interface Config {
   experimental?: ExperimentalConfig;
   /** issue #162：顾问默认（settings 顶层 advisor）。运行时可被 /advisor 与 --advisor 覆盖。 */
   advisor?: AdvisorConfig;
+  /** advisor 段解析告警；启动时写入 boot 日志。空数组 = 无告警。 */
+  advisorWarnings?: string[];
   /**
    * #70：本次进程是否处于 `--safe-mode` / `NEO_SAFE_MODE`。
    * 只是运行时标记，不从 settings.json 读取，也不写回。

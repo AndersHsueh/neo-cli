@@ -27,28 +27,54 @@ export const ADVISOR_EMPTY = "顾问返回了空回答，请自行判断并继�
 export const ADVISOR_DISABLED = "顾问未开启。";
 export const ADVISOR_OVERFLOW = "顾问上下文溢出（裁剪后仍超限），请自行判断并继续。";
 
-export function resolveAdvisor(raw: unknown): AdvisorConfig {
+export function resolveAdvisor(raw: unknown): { config: AdvisorConfig; warnings: string[] } {
+  const warnings: string[] = [];
+  // 缺省 / undefined：无告警。显式给了但不是对象 → 忽略整段并告警。
+  if (raw === undefined) return { config: { enabled: false }, warnings };
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { enabled: false };
+    warnings.push("settings.advisor 必须是对象，已忽略该段。");
+    return { config: { enabled: false }, warnings };
   }
   const r = raw as Record<string, unknown>;
   const enabled = r["enabled"] === true;
   const out: AdvisorConfig = { enabled };
+  if ("enabled" in r && typeof r["enabled"] !== "boolean") {
+    warnings.push("settings.advisor.enabled 不是布尔，已按 false 处理。");
+  }
   const tierRaw = r["tier"];
-  if (typeof tierRaw === "string" && isModelTier(tierRaw)) out.tier = tierRaw;
+  if (tierRaw !== undefined) {
+    if (typeof tierRaw === "string" && isModelTier(tierRaw)) out.tier = tierRaw;
+    else warnings.push('settings.advisor.tier="' + String(tierRaw) + '" 非法，已忽略。');
+  }
   const provider = r["provider"];
-  if (typeof provider === "string" && provider.trim() !== "") out.provider = provider.trim();
+  if (provider !== undefined) {
+    if (typeof provider === "string" && provider.trim() !== "") out.provider = provider.trim();
+    else warnings.push("settings.advisor.provider 非法，已忽略。");
+  }
   const model = r["model"];
-  if (typeof model === "string" && model.trim() !== "") out.model = model.trim();
+  if (model !== undefined) {
+    if (typeof model === "string" && model.trim() !== "") out.model = model.trim();
+    else warnings.push("settings.advisor.model 非法，已忽略。");
+  }
+  // 只给了一边：不算完整显式绑定，告警并丢掉残缺字段。
+  if ((out.provider && !out.model) || (!out.provider && out.model)) {
+    warnings.push("settings.advisor 的 provider/model 须成对出现，已忽略残缺字段。");
+    delete out.provider;
+    delete out.model;
+  }
   const timeout = r["timeout_ms"] ?? r["timeoutMs"];
-  if (typeof timeout === "number" && Number.isFinite(timeout) && timeout >= 1_000) {
-    out.timeoutMs = Math.min(600_000, Math.floor(timeout));
+  if (timeout !== undefined) {
+    if (typeof timeout === "number" && Number.isFinite(timeout) && timeout >= 1_000) {
+      out.timeoutMs = Math.min(600_000, Math.floor(timeout));
+    } else {
+      warnings.push("settings.advisor.timeout_ms 非法（须 ≥1000 的数字），已忽略。");
+    }
   }
   // 显式 provider+model 优先于档位。
   if (out.provider && out.model) {
     delete out.tier;
   }
-  return out;
+  return { config: out, warnings };
 }
 
 /** 开关为 on 但无绑定时，落到默认 deep_reasoning。 */
@@ -57,6 +83,34 @@ export function ensureAdvisorBinding(cfg: AdvisorConfig): AdvisorConfig {
   if (cfg.provider && cfg.model) return cfg;
   if (cfg.tier) return cfg;
   return { ...cfg, tier: DEFAULT_ADVISOR_TIER };
+}
+
+/** 启动时顾问状态优先级：CLI --advisor > SessionMeta > settings/默认。 */
+export function resolveAdvisorRuntimeSeed(input: {
+  /** 本进程是否传了 --advisor（含 off）。 */
+  cliOverride: boolean;
+  /** bootstrap 之后的 cfg.advisor（可能已含 CLI 覆盖，或仅为 settings）。 */
+  cfgAdvisor?: AdvisorConfig | null;
+  /** 会话元数据里的顾问覆盖（--resume）。 */
+  sessionMeta?: {
+    enabled: boolean;
+    tier?: ModelTier;
+    provider?: string;
+    model?: string;
+  } | null;
+}): AdvisorConfig {
+  if (input.cliOverride) {
+    return ensureAdvisorBinding(input.cfgAdvisor ?? { enabled: false });
+  }
+  if (input.sessionMeta) {
+    return ensureAdvisorBinding({
+      enabled: input.sessionMeta.enabled,
+      ...(input.sessionMeta.tier ? { tier: input.sessionMeta.tier } : {}),
+      ...(input.sessionMeta.provider ? { provider: input.sessionMeta.provider } : {}),
+      ...(input.sessionMeta.model ? { model: input.sessionMeta.model } : {}),
+    });
+  }
+  return ensureAdvisorBinding(input.cfgAdvisor ?? { enabled: false });
 }
 
 /** 顾问档弱于主档时的软警告文案；同档/更强/显式 provider-model → null。 */
