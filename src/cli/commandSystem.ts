@@ -27,11 +27,8 @@ import { makeListPeersTool } from "../tools/mailbox.ts";
 import { agentTeamsEnabled } from "../team/flag.ts";
 import { findTeamBySession, formatTeam, loadTeam, reconcileLostMembers } from "../team/store.ts";
 import { openTeammateTranscript } from "../team/transcript.ts";
-import { mainToolNames, toolNames } from "../tools/index.ts";
-import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
-import { workflowsExposed } from "../workflow/flag.ts";
+import { visibleToolNamesForSession } from "./visibleTools.ts";
 import { handleWorkflowsCommand } from "../workflow/command.ts";
-import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { formatTodos } from "../tools/todo.ts";
 import type { ToolCtx } from "../tools/types.ts";
 import { c, displayWidth, fitPrompt } from "../ui/theme.ts";
@@ -56,22 +53,9 @@ export async function handleSystemCommands(cmd: string, arg: string, rest: strin
     case "tools": {
       // 规划态控制工具只在规划态可见（issue #14），平时不列出来 ——
       // 否则用户会以为现在就能调 submit_plan。
-      const baseNames = agent.planning ? toolNames(cfg) : mainToolNames(cfg);
-      // issue #71：Code Mode 只在交互 TUI 且实验开关打开时暴露。
-      // 不能只靠 CONDITIONAL_TOOL_NAMES —— mainToolNames 会把它滤掉。
-      const expose = {
-        nonInteractive: agent.opt.nonInteractive === true,
-        isSubagent: agent.opt.isSubagent === true,
-        planning: agent.planning,
-      };
-      const codeModeOn = codeModeExposed(cfg, expose);
-      const workflowsOn = workflowsExposed(cfg, expose);
-      let names = codeModeOn
-        ? (baseNames.includes(CODE_MODE_TOOL_NAME) ? baseNames : [...baseNames, CODE_MODE_TOOL_NAME])
-        : baseNames.filter((n) => n !== CODE_MODE_TOOL_NAME);
-      names = workflowsOn
-        ? (names.includes(WORKFLOW_TOOL_NAME) ? names : [...names, WORKFLOW_TOOL_NAME])
-        : names.filter((n) => n !== WORKFLOW_TOOL_NAME);
+      // issue #71/#162：条件工具（run_js / run_workflow / advisor）按各自暴露条件补回或滤掉，
+      // 与启动 banner 共用 visibleToolNamesForSession。
+      const names = visibleToolNamesForSession(agent, cfg);
       // issue #68：MCP 延迟加载下，注册表里的 MCP 工具分两种命运 ——
       // 带完整 schema 进请求（已装入 / alwaysLoad），或只出现在系统提示的目录短节里。
       // 混在一行里列出来会让人以为「列了就能调」，所以分两段显示。

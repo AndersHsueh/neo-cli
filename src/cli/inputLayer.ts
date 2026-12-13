@@ -26,13 +26,11 @@ import { COMMANDS } from "../input/commands.ts";
 import { mcpPromptMenuEntries, mcpSkillMenuEntries } from "../mcp/catalog.ts";
 import { appendContinuation, continuationPrompt, emptyContinuation, finishContinuation, isActiveContinuation, newlineKindsFromBytes, stripContinuationMarker, type Continuation } from "../input/multiline.ts";
 import { todosSummary } from "../tools/todo.ts";
-import { mainToolNames, toolNames } from "../tools/index.ts";
-import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
-import { workflowsEnabled, workflowsExposed } from "../workflow/flag.ts";
+import { visibleToolNamesForSession } from "./visibleTools.ts";
+import { workflowsEnabled } from "../workflow/flag.ts";
 import { workflowMenuEntries } from "../workflow/command.ts";
 import { activeWorkflowRuntime, workflowRunningCount } from "../workflow/runtime.ts";
 import { formatStatusLines, visibleWorkflowFooterKey } from "../workflow/view.ts";
-import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { truncateAnsi } from "../tui/ansi.ts";
 import { describeShell, getShell } from "../shell.ts";
 import { bootLines } from "../bootDiagnostics.ts";
@@ -69,25 +67,12 @@ interface TabCycle {
 /**
  * 启动 banner 用的可见工具数（issue #83）。
  *
- * 与交互启动时 `/tools` 同一来源：规划态用 `toolNames`，否则 `mainToolNames`，
- * Code Mode 打开时把 `run_js` 算进去。MCP 只计已装入上下文的（`toolSpecsFor`），
+ * 与交互启动时 `/tools` 同一来源（visibleToolNamesForSession）：规划态用 `toolNames`，
+ * 否则 `mainToolNames`，Code Mode 打开时把 `run_js` 算进去，顾问开启时把 `advisor` 算进去。MCP 只计已装入上下文的（`toolSpecsFor`），
  * 仅目录、未装入的不算进 N。
  */
 function visibleToolCountForBanner(agent: AppSession["agent"], cfg: AppSession["cfg"]): number {
-  const baseNames = agent.planning ? toolNames(cfg) : mainToolNames(cfg);
-  const expose = {
-    nonInteractive: agent.opt.nonInteractive === true,
-    isSubagent: agent.opt.isSubagent === true,
-    planning: agent.planning,
-  };
-  const codeModeOn = codeModeExposed(cfg, expose);
-  const workflowsOn = workflowsExposed(cfg, expose);
-  let names = codeModeOn
-    ? (baseNames.includes(CODE_MODE_TOOL_NAME) ? baseNames : [...baseNames, CODE_MODE_TOOL_NAME])
-    : baseNames.filter((n) => n !== CODE_MODE_TOOL_NAME);
-  names = workflowsOn
-    ? (names.includes(WORKFLOW_TOOL_NAME) ? names : [...names, WORKFLOW_TOOL_NAME])
-    : names.filter((n) => n !== WORKFLOW_TOOL_NAME);
+  const names = visibleToolNamesForSession(agent, cfg);
   const inCtx = new Set(agent.toolSpecsFor().map((s) => s.function.name));
   return names.filter((n) => !n.startsWith("mcp__") || inCtx.has(n)).length;
 }
