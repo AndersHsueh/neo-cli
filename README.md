@@ -45,7 +45,7 @@ neo 子进程的 cwd 是中性空目录、env 剥离密钥），避免 neo 因�
 | 其它 POSIX（dash/ksh/fish） | 自动探测 | ✅ 解析器支持；fish 不吃登录 PATH preamble |
 | Windows 11 | `pwsh` → `powershell` → `cmd` | 🟡 **实验性，未实机验证**（见 PD-1） |
 
-> **v0.5.7 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3498 pass / 3 skip / 0 fail（197 文件）；PTY 53/0；`bash scripts/verify.sh` **ALL GREEN**。表内 macOS 数字保留为历史记录，不代表本次在 macOS 复测。
+> **v0.5.8 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3526 pass / 3 skip / 0 fail（200 文件）；PTY 54/0；`bash scripts/verify.sh` **ALL GREEN**。表内 macOS 数字保留为历史记录，不代表本次在 macOS 复测。
 
 Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 或 `bun run src/index.ts`。
 
@@ -87,6 +87,7 @@ Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 
 - **v0.5.5**：发布 v0.5.4 以来已合入的 TUI、状态与记忆召回修复。Anthropic 协议下自动召回以「【记忆召回·结束】」收束，避免把用户指令拼进截断片段（#149）；项目记忆只读 `.neo/wiki`。另含此前已在主干、尚未发版的 TUI 与状态修复。详见 `docs/release-notes/v0.5.5.md`。
 - **v0.5.6**：TUI 优雅化 E0–E5（#150 / #151）。工具结果实时落为 scrollback 卡片：只读成功一行，写/执行短卡片，并行按实例分开；每个回合恰好 1 行空行；启动 banner 默认瘦身，`banner_verbose` 展开；成功色与正文不再跟品牌色绑在一起；推理头收成 ✦，代码围栏流式与事后统一并加最低语法色。详见 `docs/release-notes/v0.5.6.md`。
 - **v0.5.7**：发布 v0.5.6 以来已合入的供应商切档、记忆去重、`/clear` 会话复位与残留写锁自愈。手动指定供应商后 `/tier` 与自动分类只改档位与该供应商模型（#154，对应 #153）；去重不计为已写入（#158，对应 #155）；`/clear` 回到普通会话并清派生态、保留 usage（#159，对应 #156）；`withLock` 默认 120s 自愈残留写锁（#160，对应 #157）。详见 `docs/release-notes/v0.5.7.md`。
+- **v0.5.8**：发布 v0.5.7 以来已合入的 `/advisor` 顾问与启动配置告警改写入 boot 日志。开启 `/advisor` 后，主模型可调用零参数 `advisor` 工具，把对话交给独立顾问模型，建议作为 tool result 留在主会话；默认顾问档为 `deep_reasoning`（PR #163，对应 #162）。启动时不阻断会话的配置告警写入按天 boot 日志，不再打到终端（#152）。详见 `docs/release-notes/v0.5.8.md`。
 
 ## 配置
 
