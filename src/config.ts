@@ -34,6 +34,7 @@ import { resolveOutputStyleConfig } from "./outputStyle/resolve.ts";
 import { mergePluginsIntoConfig } from "./pluginMerge.ts";
 import { resolveVoiceConfig } from "./voice/config.ts";
 import { resolveExperimental } from "./config/experimental.ts";
+import { resolveAdvisor } from "./config/advisor.ts";
 import {
   API_TYPE_PREFERENCE,
   ConfigError,
@@ -721,7 +722,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     modelFallback: resolveModelFallback(raw["model_fallback"], providers),
     voice: resolveVoiceConfig(raw["voice"]).config, voiceWarnings: resolveVoiceConfig(raw["voice"]).warnings,
     mailbox: resolveMailboxSettings(raw),
-    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: resolveExperimental(raw["experimental"]),
+    crossSessionInbound: resolveInboundPolicy(raw["cross_session_inbound"]), experimental: resolveExperimental(raw["experimental"]), advisor: resolveAdvisor(raw["advisor"]),
     ...resolveOutputStyleConfig(raw, { cwd: here }),
     ...overrides,
   };

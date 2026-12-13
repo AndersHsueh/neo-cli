@@ -61,6 +61,7 @@ ${c.bold("选项")}
   -m, --model <id>      直接指定模型 ID（绕过档位）
   -P, --provider <name> 切换 provider
   -t, --tier <name>     模型档位：${MODEL_TIERS.join(" / ")}
+      --advisor <spec>   本会话开启顾问：off | deep|balanced|fast|default | provider/model（不改 settings 默认）
   -C, --cwd <dir>       切换工作目录
   -w, --worktree <name> 在托管 worktree 里开会话：<仓库>/.neo/worktrees/<name>，
                         分支 neo/<name>（已存在则复用，不覆盖）。非 git 目录报错退出。
@@ -209,6 +210,8 @@ ${c.bold("交互命令")}
   /voice [on|off|start|stop|cancel|status]  语音听写（仅交互 TTY，默认关；转写后端可配，不绑账号）
   /watch [start|stop|status]  编辑器 AI 注释触发（AI! 改码 / AI? 提问；也可启动用 --watch-files）
   /output-style [name] 查看/切输出风格（只改本会话；Default 不加 style 段）
+  /advisor [spec]  顾问：on|off|status|档位|provider/model；TTY 无参出 picker，非 TTY 打印状态
+                   开启后主模型可调零参数 advisor 工具做只读审阅（建议入历史；≠ /btw 旁问）
   /tier [name]     查看/切档位      /auto [name] 切换分类器（off/rule/llm）
   /fast /balanced /deep            档位快捷方式（等价 /tier）
   /why             上次分类判定与理由

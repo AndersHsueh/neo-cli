@@ -631,6 +631,8 @@ export interface Config {
    * （见各 flag）：工作区 / 启动目录 / 包内 settings.json 写 true 都不能开。
    */
   experimental?: ExperimentalConfig;
+  /** issue #162：顾问默认（settings 顶层 advisor）。运行时可被 /advisor 与 --advisor 覆盖。 */
+  advisor?: AdvisorConfig;
   /**
    * #70：本次进程是否处于 `--safe-mode` / `NEO_SAFE_MODE`。
    * 只是运行时标记，不从 settings.json 读取，也不写回。
@@ -668,6 +670,17 @@ export interface ExperimentalConfig {
   agentTeams?: boolean;
   /** 动态工作流（issue #129）：`run_workflow`。默认关闭。 */
   workflows?: boolean;
+}
+
+/** settings.json 顶层 advisor 段（issue #162）。 */
+export interface AdvisorConfig {
+  enabled?: boolean;
+  /** 档位绑定；与显式 provider/model 互斥时显式优先。 */
+  tier?: ModelTier;
+  provider?: string;
+  model?: string;
+  /** 单次咨询超时（毫秒）；缺省 120_000。 */
+  timeoutMs?: number;
 }
 
 /**

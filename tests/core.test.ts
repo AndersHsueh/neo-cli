@@ -113,7 +113,8 @@ describe("F1 工具集完整性", () => {
       if (
         s.function.name !== "compact_ctx" &&
         s.function.name !== "exit_plan_mode" &&
-        s.function.name !== "monitor"
+        s.function.name !== "monitor" &&
+        s.function.name !== "advisor" // #162：零参数审阅工具
       ) {
         expect((params.required ?? []).length).toBeGreaterThan(0);
       }

@@ -27,6 +27,7 @@ import { handleSessionCommands } from "./commandSession.ts";
 import { handleSystemCommands } from "./commandSystem.ts";
 import { handleWorkspaceCommands } from "./commandWorkspace.ts";
 import { handleAddDirCommand } from "./additionalDirs.ts";
+import { handleAdvisorCommand } from "./commandAdvisor.ts";
 import { disarmWorkflowExit, tryRunSavedWorkflow } from "../workflow/command.ts";
 
 export async function handleCommand(line: string, ctx: CommandContext): Promise<void> {
@@ -38,6 +39,10 @@ export async function handleCommand(line: string, ctx: CommandContext): Promise<
     // issue #63：本会话额外工作根（实现在 additionalDirs.ts，命令组文件已接近行数上限）。
     case "add-dir":
       await handleAddDirCommand(line.slice(1 + (cmdRaw ?? "").length).trim(), ctx);
+      return;
+    // issue #162：顾问（实现在 commandAdvisor.ts，命令组文件已近行数上限）。
+    case "advisor":
+      await handleAdvisorCommand(arg, ctx);
       return;
   }
   if (await handleSessionCommands(cmd, arg, rest, ctx)) return;

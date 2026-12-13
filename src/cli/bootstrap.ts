@@ -60,6 +60,7 @@ import {
 import { loadJsonSchema, type CompiledSchema } from "../structuredOutput.ts";
 import { acpUsageError, reportAcpUsageError } from "../acp/entry.ts";
 import type { SharedMut } from "./session.ts";
+import { applyAdvisorCliArg } from "./advisorArgs.ts";
 
 /**
  * 参数校验、worktree、配置、UI、会话恢复、信箱与提示装配。
@@ -291,6 +292,15 @@ export async function bootstrap() {
   // #70：登录/provider 已从 settings 读完后再卸下自定义面。只改内存，不写文件。
   if (isSafeModeEnabled(args.safeMode)) {
     applySafeMode(cfg);
+  }
+
+  // issue #162：--advisor 只覆盖本会话启动，不单独改写 settings 默认。
+  if (args.advisor !== null) {
+    const err = applyAdvisorCliArg(cfg, args.advisor ?? "");
+    if (err) {
+      console.error(err);
+      return 2;
+    }
   }
 
   try {

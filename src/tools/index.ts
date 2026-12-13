@@ -30,6 +30,7 @@ import { webFetch } from "./webFetch.ts";
 import { editFile, writeFileTool } from "./writeFile.ts";
 import { runJsTool } from "./codeMode.ts";
 import { runWorkflowTool } from "../workflow/tool.ts";
+import { advisorTool } from "./advisor.ts";
 
 // 基础类型与注册表在 ./types.ts（叶子模块，解开 task → agent → tools 循环依赖）。
 // 这里 re-export 保持既有导入路径不变。
@@ -67,6 +68,8 @@ export const TOOLS: ToolImpl[] = [
   runJsTool,
   // 实验性动态工作流（issue #129）：默认关闭，暴露条件对齐 Code Mode。
   runWorkflowTool,
+  // 顾问（issue #162）：始终注册，关闭时不进清单（见 Agent.toolSpecsFor）。
+  advisorTool,
   // 规划态控制工具（issue #14）：注册但只在规划态进入工具清单，
   // 见 agent/plan-mode.ts 的 PLAN_CONTROL_TOOLS 与 Agent.toolSpecsFor()。
   submitPlanTool,
@@ -146,6 +149,8 @@ export const TOOL_NAMES_EXCLUDED_FOR_SUBAGENT: readonly string[] = [
   // #85：进出托管 worktree 只给主会话；隔离子代理钉在自己的检出上直到结束。
   "enter_worktree",
   "exit_worktree",
+  // #162：顾问只挂主会话。
+  "advisor",
 ];
 
 /**
@@ -199,7 +204,7 @@ export const PLAN_ONLY_TOOL_NAMES: readonly string[] = ["submit_plan", "exit_pla
  * 注意：**光加进这里不够**，`/tools` 与提示词「可用工具」行要单独处理
  * （mainToolNames 会把它滤掉，见 cli/commandSystem.ts 与 system-prompt.ts）。
  */
-export const CONDITIONAL_TOOL_NAMES: readonly string[] = ["tool_search", "run_js", "run_workflow"];
+export const CONDITIONAL_TOOL_NAMES: readonly string[] = ["tool_search", "run_js", "run_workflow", "advisor"];
 
 /**
  * 工具调用闸门（issue #53；#84 复用）。

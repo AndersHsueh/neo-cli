@@ -18,6 +18,7 @@ import {
 } from "../mcp/toolSearch.ts";
 import { buildSystemPrompt } from "../system-prompt.ts";
 import { CODE_MODE_TOOL_NAME, codeModeVisibleForPrompt } from "../tools/codeMode.ts";
+import { ADVISOR_TOOL_NAME } from "../tools/advisor.ts";
 import { workflowsVisibleForPrompt } from "../workflow/flag.ts";
 import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { renderCore } from "./render.ts";
@@ -86,11 +87,13 @@ function requestSpecs(
   workflows = false,
 ): ReturnType<typeof toolSpecs> {
   const set = new Set(loaded);
+  const advisorOn = cfg.advisor?.enabled === true;
   return toolSpecs(cfg).filter(
     (s) =>
       !PLAN_CONTROL_TOOLS.includes(s.function.name) &&
       (codeMode || s.function.name !== CODE_MODE_TOOL_NAME) &&
       (workflows || s.function.name !== WORKFLOW_TOOL_NAME) &&
+      (advisorOn || s.function.name !== ADVISOR_TOOL_NAME) &&
       (monitorVisible || s.function.name !== "monitor") &&
       mcpVisibleInRequest(cfg, s.function.name, set),
   );
@@ -332,6 +335,10 @@ export class PromptManager {
       this.opts.monitor !== false,
       nonInteractive,
       workflowsOn,
+      cfg.advisor?.enabled === true,
+      cfg.advisor?.tier,
+      cfg.advisor?.provider,
+      cfg.advisor?.model,
       loaded,
       style.name,
       style.body,

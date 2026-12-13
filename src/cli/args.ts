@@ -55,6 +55,11 @@ export interface Args {
   teamRole: string | null;
   /** #58：`--watch-files` 启动时开启编辑器 AI 注释监视（AI! 改码 / AI? 提问）。 */
   watchFiles: boolean;
+  /**
+   * issue #162：`--advisor <tier|provider/model|off>` 本会话启动覆盖。
+   * null = 未给旗标；不单独改写 settings 默认。
+   */
+  advisor: string | null;
   rest: string[];
 }
 
@@ -87,6 +92,7 @@ export function parseArgs(argv: string[]): Args {
     teamWorker: null,
     teamRole: null,
     watchFiles: false,
+    advisor: null,
     rest: [],
   };
   for (let i = 0; i < argv.length; i++) {
@@ -154,6 +160,10 @@ export function parseArgs(argv: string[]): Args {
     }
     if (v.startsWith("--json-schema=")) {
       a.jsonSchema = v.slice("--json-schema=".length);
+      continue;
+    }
+    if (v.startsWith("--advisor=")) {
+      a.advisor = v.slice("--advisor=".length).trim();
       continue;
     }
     switch (v) {
@@ -258,6 +268,9 @@ export function parseArgs(argv: string[]): Args {
       // #58：编辑器 AI 注释触发。启动时建立基线，不触发已存在的注释。
       case "--watch-files":
         a.watchFiles = true;
+        break;
+      case "--advisor":
+        a.advisor = argv[++i] ?? "";
         break;
       default:
         a.rest.push(v);

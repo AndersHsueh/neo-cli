@@ -58,6 +58,16 @@ export interface SessionMeta {
    * 缺省 = 不在隔离态。路径都是写入前 canonicalize 过的绝对路径。
    */
   worktree?: WorktreeBinding;
+  /**
+   * issue #162：本会话顾问覆盖（随 --resume 恢复）。
+   * 缺省 = 用 settings / CLI。
+   */
+  advisor?: {
+    enabled: boolean;
+    tier?: "default" | "deep_reasoning" | "balanced" | "fast";
+    provider?: string;
+    model?: string;
+  };
 }
 
 /** #85：当前托管 worktree 名、其路径与 isolation origin（/worktree exit 退回的主根）。 */

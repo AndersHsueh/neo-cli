@@ -75,6 +75,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "undo", description: "撤销最近 n 次 write/edit" },
   { name: "rewind", description: "按轮次回滚：/rewind 列表 · <n|last> [code|conversation|both]" },
   { name: "btw", description: "旁支提问：基于当前上下文回答，不入历史、不调工具（/btw <问题>）" },
+  { name: "advisor", description: "顾问：关键节点只读审阅（/advisor on|off|档位|provider/model|status）" },
   { name: "drive", description: "目标驱动自动续跑：/drive [检查命令] [--judge \"<标准>\"] -- <提示> · stop" },
   { name: "voice", description: "语音听写（仅交互 TTY）：/voice on|off|start|stop|cancel|status；无参=开始/结束切换" },
   { name: "checkpoints", description: "列出写文件检查点" },

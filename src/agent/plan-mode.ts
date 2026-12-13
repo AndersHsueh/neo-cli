@@ -29,6 +29,7 @@ export const PLAN_READONLY_TOOLS: readonly string[] = [
   "list_peers",
   "todo_write",
   "compact_ctx",
+  "advisor",
 ];
 
 /** 规划态额外可见的工具：提交方案 + 请求开始实施。 */

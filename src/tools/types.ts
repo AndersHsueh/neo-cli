@@ -27,6 +27,8 @@ export class ToolError extends Error {
 export interface CompactHost {
   /** 登记一次上下文压缩请求；宿主在安全时机（工具循环收口）统一执行。 */
   requestCompact(): void;
+  /** issue #162：顾问咨询；未实现时 advisor 工具返回「未开启」。 */
+  consultAdvisor?(): Promise<string>;
 }
 
 /**

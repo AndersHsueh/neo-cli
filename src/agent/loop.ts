@@ -25,10 +25,17 @@ import {
 import { ToolError } from "../tools/types.ts";
 import { clearFileFreshness } from "../tools/fileFreshness.ts";
 import { CODE_MODE_TOOL_NAME, codeModeExposed } from "../tools/codeMode.ts";
+import { ADVISOR_TOOL_NAME } from "../tools/advisor.ts";
+import {
+  initialAdvisorState,
+  setAdvisorStateFn,
+  consultAdvisorFn,
+  type AdvisorRuntimeState,
+} from "./advisorHost.ts";
 import { workflowsExposed } from "../workflow/flag.ts";
 import { WORKFLOW_TOOL_NAME } from "../workflow/types.ts";
 import { formatModelLine } from "../prompt/modelLine.ts";
-import { isRecallMessage } from "../memory/port.ts";
+import { askSide as askSideFn } from "./askSide.ts";
 import { applyCompaction, planCompaction, type CompactionPlan } from "./compact.ts";
 import { DEFAULT_PREPARE_RATIO, Precompactor, preparedPlan } from "./precompact.ts";
 import { CompactBlockedError } from "./lifecycle.ts";
@@ -177,6 +184,8 @@ export class Agent {
   requestInFlight = false;
   /** 本会话已触达的路径（cwd 相对 POSIX，issue #17）。 */
   touchedPaths = new Set<string>();
+  /** issue #162：顾问运行时状态（开关 / 绑定 / 咨询计数）。 */
+  advisorState: AdvisorRuntimeState = initialAdvisorState();
   /** 本会话实际注入过的 scoped 规则（/context 展示用）。 */
   loadedRules: RuleMatch[] = [];
   /** 当前在历史里的 scoped 规则临时消息（命中集合变化/轮末时摘除）。 */
@@ -481,22 +490,10 @@ export class Agent {
    *  - **不调工具**：`tools` 传空数组，模型只能纯文本回答。
    *  - **不打断主轮次**：独立的一次请求，不碰主循环的在途状态。
    */
-  async askSide(question: string): Promise<{ ok: true; answer: string } | { ok: false; error: string }> {
-    // 召回注入的临时 system 消息只对主循环有效，不带进旁支快照。
-    const snapshot = [...this.messages].filter((m) => !isRecallMessage(m));
-    snapshot.push({ role: "user", content: question });
-    try {
-      const res = await this.streamFn(this.opt.cfg, snapshot, [], {});
-      // 记账：旁支请求不经过主循环的 usage 结算，不显式记则 /cost 会少算。
-      if (res.usage) this.recordUsage(res.usage);
-      const answer = (res.content ?? "").trim();
-      if (answer === "") return { ok: false, error: "模型返回了空回答" };
-      return { ok: true, answer };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      return { ok: false, error: msg || "模型调用失败" };
-    }
-  }
+  askSide = askSideFn;
+
+  setAdvisorState = setAdvisorStateFn;
+  consultAdvisor = consultAdvisorFn;
 
   /** 最近一次压缩的前后 token（/context 展示用）。 */
   get lastCompactionInfo(): { beforeTokens: number; afterTokens: number } | null {
@@ -524,10 +521,12 @@ export class Agent {
     };
     const codeMode = codeModeExposed(this.opt.cfg, expose);
     const workflows = workflowsExposed(this.opt.cfg, expose);
+    const advisorOn = this.advisorState.enabled === true && this.opt.isSubagent !== true;
     const gate = (specs: ToolSpec[]): ToolSpec[] =>
       specs.filter((s) => {
         if (s.function.name === CODE_MODE_TOOL_NAME) return codeMode;
         if (s.function.name === WORKFLOW_TOOL_NAME) return workflows;
+        if (s.function.name === ADVISOR_TOOL_NAME) return advisorOn;
         return true;
       });
     // 逐次白名单（issue #53）：最后一道过滤，名单外的工具连 schema 都不给。

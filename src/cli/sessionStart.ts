@@ -485,6 +485,20 @@ export async function startSession(s: BootstrapSession) {
     persist(agent.messages, sess.meta);
   };
 
+  // issue #162：顾问状态 —— SessionMeta 优先，否则 settings / --advisor 写入的 cfg.advisor。
+  {
+    const seed = sess.meta.advisor
+      ? {
+          enabled: sess.meta.advisor.enabled,
+          ...(sess.meta.advisor.tier ? { tier: sess.meta.advisor.tier } : {}),
+          ...(sess.meta.advisor.provider ? { provider: sess.meta.advisor.provider } : {}),
+          ...(sess.meta.advisor.model ? { model: sess.meta.advisor.model } : {}),
+        }
+      : (cfg.advisor ?? { enabled: false });
+    agent.setAdvisorState(seed);
+    cfg.advisor = agent.advisorState;
+  }
+
   // task 工具：派生子代理。必须在首次 send 前注册 —— toolSpecs() 每轮现取，注册后即刻生效。
   registerTool(
     makeTaskTool({
