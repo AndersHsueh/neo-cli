@@ -25,7 +25,8 @@ ${c.bold("用法")}
                                        （别名斜杠命令 /doctor、/checkup）
 
 ${c.bold("选项")}
-  -p, --print <text>    单次模式
+  -p, --print <text>    单次模式；stdin 非 TTY 时读取管道并入提示词（不想读用 </dev/null>）
+                        -p - 把 stdin 整体当提示词；位置参数分支暂不读 stdin
       --output-format <fmt>  -p 输出格式：text（默认）| json（stdout 单行）| stream-json（stdout JSONL，仅 -p）
                         stream-json 只能与 -p 同用：stdout 纯 JSONL（每行一个事件信封），
                         Console/诊断/提示一律走 stderr；缺 -p 为用法错误 2

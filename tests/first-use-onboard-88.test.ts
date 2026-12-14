@@ -136,7 +136,7 @@ async function spawnNeo(
     cwd,
     stdout: "pipe",
     stderr: "pipe",
-    stdin: "pipe",
+    stdin: "ignore",
     env: isolatedEnv(home, extra),
   });
   const timer = setTimeout(() => {

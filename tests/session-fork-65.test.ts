@@ -211,7 +211,9 @@ test("#65 --resume --fork -p succeeds with live parent, only child receives prom
     const proc = Bun.spawn(["bun", join(import.meta.dir, "../src/index.ts"), "--resume", meta.id, "--fork", "-p", "new prompt", "--auto", "off"],
       { cwd: dir, env: process.env, stdout: "pipe", stderr: "pipe" });
     const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
-    expect({ code, err }).toEqual({ code: 0, err: "" });
+    expect(code).toBe(0);
+    // #161：Bun.spawn 默认 stdin=/dev/null，非 TTY 会先打读取提示。
+    expect(err.trim() === "" || err.includes("正在读取 stdin")).toBe(true);
     expect(out).toContain("child reply");
     expect(readFileSync(meta.path, "utf8")).toBe(parentBefore);
     expect(readFileSync(alivePath, "utf8")).toBe(aliveBefore);

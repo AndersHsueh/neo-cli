@@ -21,6 +21,13 @@ import {
   feedbackMessage,
   type CompiledSchema,
 } from "../structuredOutput.ts";
+import { streamJsonUsageError } from "./args.ts";
+import {
+  STDIN_READING_HINT,
+  appendStdinBlock,
+  readStdinLimited,
+  stdinHasContent,
+} from "./stdinInput.ts";
 
 /** issue #73：-p 下 `/output-style <name>` 带参数切换同样生效（只改本会话）。 */
 async function runOneshotOutputStyle(s: AppSession, line: string): Promise<number> {
@@ -68,75 +75,83 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
         for (const part of line.split("\n")) s.ui.line(part);
       },
     });
+    // issue #161：`-p -` 把 stdin 整体当提示词（不做斜杠拦截、不做 @ 展开）。
+    const printIsDash = args.print === "-";
     let prompt = args.print || args.rest.join(" ");
-    if (!prompt.trim()) {
-      console.error(c.err("✖ -p 需要提供内容"));
-      // 此时 MCP server 可能已经连上（连接发生在 -p 分支之前），必须收掉。
-      s.cleanupEphemeralResources();
-      return 2;
-    }
-    // issue #41：斜杠命令是交互模式的能力。这里必须明确提示，而不是把整串当 prompt
-    // 静默发给模型（PRD 写的是「命令会明确提示不可用」）。
-    const slashCommand = knownSlashCommand(prompt);
-    if (slashCommand === "output-style") {
-      // issue #73：带参数切换在 -p 下同样生效；无参则非 TTY 列出当前项。
-      return await runOneshotOutputStyle(s, prompt);
-    }
-    if (slashCommand === "monitor") {
-      console.error(
-        c.err("✖ /monitor 只能在交互模式使用；-p 下请让模型调用 monitor 工具启动监视。"),
-      );
-      s.cleanupEphemeralResources();
-      return 2;
-    }
-    if (slashCommand) {
-      console.error(
-        c.err(`✖ -p 不解析斜杠命令：/${slashCommand} 只能在交互模式使用（-p 会把内容当成一次任务）`),
-      );
-      s.cleanupEphemeralResources();
-      return 2;
-    }
-    // issue #67：MCP prompts 在 -p 下可跑（参数写齐则 prompts/get；缺必填则报错，不挂起）。
-    if (prompt.trim().startsWith("/")) {
-      const oneshotCtx = {
-        agent: s.agent,
-        ui: s.ui,
-        cfg,
-        memory: s.memory,
-        classifier: s.classifier,
-        meta: s.sess.meta,
-        shutdown: () => {},
-        selectDeps: { router: { on: () => () => {} }, isTTY: false } as CommandContext["selectDeps"],
-        mailbox: s.mailbox ?? null,
-        checkpoints: s.checkpoints ?? null,
-        mcp: () => s.mcpManager.statuses(),
-        mcpPrompts: () => s.mcpManager.connectedPrompts(),
-        mcpGetPrompt: (server: string, name: string, args?: Record<string, string>) =>
-          s.mcpManager.getPrompt(server, name, args),
-        mcpSkills: () => s.mcpManager.connectedSkills(),
-        mcpGetSkill: (server: string, uri: string) => s.mcpManager.getSkill(server, uri),
-        mcpReadResource: (server: string, uri: string) => s.mcpManager.readResource(server, uri),
-      } as CommandContext;
-      const resolved = await resolveMcpPromptLine(prompt.trim(), oneshotCtx);
-      if (resolved.handled) {
-        if (!resolved.ok) {
-          console.error(c.err(`✖ ${resolved.error}`));
-          s.cleanupEphemeralResources();
-          return 2;
-        }
-        prompt = resolved.text;
-      } else {
-        const skillResolved = await resolveMcpSkillLine(prompt.trim(), oneshotCtx);
-        if (skillResolved.handled) {
-          if (!skillResolved.ok) {
-            console.error(c.err(`✖ ${skillResolved.error}`));
+    /** issue #98：@ 引用展开出的图片 data URL（agent.send 的 images 输入）。 */
+    let atImages: string[] = [];
+
+    if (!printIsDash) {
+      if (!prompt.trim()) {
+        console.error(c.err("✖ -p 需要提供内容"));
+        // 此时 MCP server 可能已经连上（连接发生在 -p 分支之前），必须收掉。
+        s.cleanupEphemeralResources();
+        return 2;
+      }
+      // issue #41：斜杠命令是交互模式的能力。这里必须明确提示，而不是把整串当 prompt
+      // 静默发给模型（PRD 写的是「命令会明确提示不可用」）。
+      const slashCommand = knownSlashCommand(prompt);
+      if (slashCommand === "output-style") {
+        // issue #73：带参数切换在 -p 下同样生效；无参则非 TTY 列出当前项。
+        return await runOneshotOutputStyle(s, prompt);
+      }
+      if (slashCommand === "monitor") {
+        console.error(
+          c.err("✖ /monitor 只能在交互模式使用；-p 下请让模型调用 monitor 工具启动监视。"),
+        );
+        s.cleanupEphemeralResources();
+        return 2;
+      }
+      if (slashCommand) {
+        console.error(
+          c.err(`✖ -p 不解析斜杠命令：/${slashCommand} 只能在交互模式使用（-p 会把内容当成一次任务）`),
+        );
+        s.cleanupEphemeralResources();
+        return 2;
+      }
+      // issue #67：MCP prompts 在 -p 下可跑（参数写齐则 prompts/get；缺必填则报错，不挂起）。
+      if (prompt.trim().startsWith("/")) {
+        const oneshotCtx = {
+          agent: s.agent,
+          ui: s.ui,
+          cfg,
+          memory: s.memory,
+          classifier: s.classifier,
+          meta: s.sess.meta,
+          shutdown: () => {},
+          selectDeps: { router: { on: () => () => {} }, isTTY: false } as CommandContext["selectDeps"],
+          mailbox: s.mailbox ?? null,
+          checkpoints: s.checkpoints ?? null,
+          mcp: () => s.mcpManager.statuses(),
+          mcpPrompts: () => s.mcpManager.connectedPrompts(),
+          mcpGetPrompt: (server: string, name: string, args?: Record<string, string>) =>
+            s.mcpManager.getPrompt(server, name, args),
+          mcpSkills: () => s.mcpManager.connectedSkills(),
+          mcpGetSkill: (server: string, uri: string) => s.mcpManager.getSkill(server, uri),
+          mcpReadResource: (server: string, uri: string) => s.mcpManager.readResource(server, uri),
+        } as CommandContext;
+        const resolved = await resolveMcpPromptLine(prompt.trim(), oneshotCtx);
+        if (resolved.handled) {
+          if (!resolved.ok) {
+            console.error(c.err(`✖ ${resolved.error}`));
             s.cleanupEphemeralResources();
             return 2;
           }
-          prompt = skillResolved.text;
+          prompt = resolved.text;
+        } else {
+          const skillResolved = await resolveMcpSkillLine(prompt.trim(), oneshotCtx);
+          if (skillResolved.handled) {
+            if (!skillResolved.ok) {
+              console.error(c.err(`✖ ${skillResolved.error}`));
+              s.cleanupEphemeralResources();
+              return 2;
+            }
+            prompt = skillResolved.text;
+          }
         }
       }
     }
+
     // issue #51：`-p --drive` 无人值守长跑。参数在进入单次模式前就解析好，
     // 用法错误在这里直接 exit 2（一次模型请求都不发）。
     const driveArgs = parseDriveArgs(process.argv.slice(2));
@@ -151,26 +166,26 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
       console.error(c.warn("无人值守：-y 会自动批准所有操作"));
     }
 
-    // issue #67：-p 同样展开 @ 文件与 MCP 资源（失败只警告不阻断）。
-    /** issue #98：@ 引用展开出的图片 data URL（agent.send 的 images 输入）。 */
-    let atImages: string[] = [];
-    {
-      const expanded = await expandMessageReferences(prompt, {
-        cwd: cfg.cwd,
-        mcp: {
-          connectedServers: s.mcpManager.connectedServerNames(),
-          read: (server, uri) => s.mcpManager.readResource(server, uri),
-        },
-      });
-      for (const e of expanded.errors) console.error(c.dim(`· ${e}`));
-      if (expanded.refs.length > 0) {
-        const nFiles = expanded.refs.length;
-        const lines = expanded.refs.reduce((n, r) => n + r.lines, 0);
-        console.error(c.dim(`· 已引用 ${nFiles} 个（+${lines} 行）`));
+    if (!printIsDash) {
+      // issue #67：-p 同样展开 @ 文件与 MCP 资源（失败只警告不阻断）。
+      {
+        const expanded = await expandMessageReferences(prompt, {
+          cwd: cfg.cwd,
+          mcp: {
+            connectedServers: s.mcpManager.connectedServerNames(),
+            read: (server, uri) => s.mcpManager.readResource(server, uri),
+          },
+        });
+        for (const e of expanded.errors) console.error(c.dim(`· ${e}`));
+        if (expanded.refs.length > 0) {
+          const nFiles = expanded.refs.length;
+          const lines = expanded.refs.reduce((n, r) => n + r.lines, 0);
+          console.error(c.dim(`· 已引用 ${nFiles} 个（+${lines} 行）`));
+        }
+        prompt = expanded.text;
+        // issue #98：@ 引用的图片并入本轮 image_url parts（与剪贴板贴图同通道）。
+        atImages = expanded.images.map((i) => i.dataUrl);
       }
-      prompt = expanded.text;
-      // issue #98：@ 引用的图片并入本轮 image_url parts（与剪贴板贴图同通道）。
-      atImages = expanded.images.map((i) => i.dataUrl);
     }
 
     // #37 init：oneShotDrive 确定后、首次 agent.send() 前恰好一次。
@@ -221,6 +236,37 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
         return "exit";
       },
     });
+
+    // issue #161：读 stdin 放在 installFatalSignalHandlers 之后（卡住时 SIGTERM → 143）。
+    // 方案 A：读到 EOF，不设超时；开始读前 stderr 提示 </dev/null>。
+    const shouldReadStdin = printIsDash || process.stdin.isTTY !== true;
+    if (shouldReadStdin) {
+      console.error(c.dim(STDIN_READING_HINT));
+      const stdinResult = await readStdinLimited();
+      if (!stdinResult.ok) {
+        uninstallSignals();
+        s.cleanupEphemeralResources();
+        if (streamJsonMode) return await streamJsonUsageError(stdinResult.message);
+        console.error(c.err(`✖ ${stdinResult.message}`));
+        return 2;
+      }
+      if (printIsDash) {
+        if (!stdinHasContent(stdinResult.text)) {
+          uninstallSignals();
+          s.cleanupEphemeralResources();
+          const message = "-p 需要提供内容";
+          if (streamJsonMode) return await streamJsonUsageError(message);
+          console.error(c.err(`✖ ${message}`));
+          return 2;
+        }
+        // `-p -`：stdin 整体当提示词，原样发送。
+        prompt = stdinResult.text;
+      } else if (stdinHasContent(stdinResult.text)) {
+        // 追加在斜杠拦截与 @ 展开之后；空管道 / 纯空白不追加（与改前请求体一致）。
+        prompt = appendStdinBlock(prompt, stdinResult.text);
+      }
+    }
+
     let stats: Awaited<ReturnType<typeof agent.send>>;
     // issue #51：驱动终态（普通 -p 为 null）。
     let driveResult: DriveRunResult | null = null;
