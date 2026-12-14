@@ -322,10 +322,11 @@ describe("B -p 退出后不留孤儿（issue #40）", () => {
     bgCommand = markedCommand(marker);
     bgMarker = marker;
 
-    // 非 TTY：stdin 是 pipe，走 args.rest 分支
+    // 非 TTY：stdin ignore（等同 </dev/null），走 args.rest 分支。
+    // #161 切片 2：位置参数会读 stdin 到 EOF；未关闭的 pipe 会挂起，故用 ignore。
     const proc = Bun.spawn(["bun", INDEX, "-y", "起一个后台任务"], {
       cwd: dir,
-      stdin: "pipe",
+      stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
       env: { ...process.env, NEO_SESSIONS_DIR: sessionsDir, NEO_MEMORY_DISABLE: "1" },
