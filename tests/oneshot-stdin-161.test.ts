@@ -1,7 +1,7 @@
 /**
- * issue #161 切片 1：`-p` 路径把管道 stdin 并入显式提示词。
+ * issue #161：`-p`（切片 1）与位置参数（切片 2）路径把管道 stdin 并入显式提示词。
  *
- * 红测先写：覆盖 Boris 验收 1–9、11（10 为 verify.sh）。
+ * 红测先写：切片 1 覆盖 Boris 验收 1–9、11；切片 2 覆盖位置参数 + 管道。
  */
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, openSync, closeSync } from "node:fs";
@@ -459,4 +459,192 @@ describe("#161 验收 9：--drive 每轮同一份 stdin", () => {
       expect(text).toContain("goal");
     }
   }, 60_000);
+});
+
+
+describe("#161 切片 2：位置参数 + 非 TTY stdin", () => {
+  test("S2-1: neo \"summarize the input\" -y + 管道 → user 含 <stdin> 块", async () => {
+    const dir = project();
+    const r = await run(dir, ["summarize the input", "-y"], { stdin: "MARK_POS\n" });
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(STDIN_READING_HINT);
+    expect(lastUserText()).toBe("summarize the input\n\n<stdin>\nMARK_POS\n\n</stdin>");
+  }, 30_000);
+
+  test("S2-2: --resume + 位置参数 + 管道 → 历史在前，新一轮含 <stdin>", async () => {
+    const dir = project();
+    mkdirSync(sessionsDir, { recursive: true });
+    const prev = process.env.NEO_SESSIONS_DIR;
+    process.env.NEO_SESSIONS_DIR = sessionsDir;
+    try {
+      const meta = createSession("fake-model", dir).meta;
+      saveSession(
+        [
+          { role: "user", content: "old pos prompt" },
+          { role: "assistant", content: "old pos reply" },
+        ],
+        meta,
+      );
+      const r = await run(dir, ["--resume", meta.id, "summarize piped", "-y"], {
+        stdin: "PIPE_POS\n",
+      });
+      expect(r.code).toBe(0);
+      expect(r.err).toContain(STDIN_READING_HINT);
+      expect(lastUserText()).toBe("summarize piped\n\n<stdin>\nPIPE_POS\n\n</stdin>");
+      const msgs = requests.at(-1)!.messages.map((m) =>
+        typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+      );
+      expect(msgs).toContain("old pos prompt");
+      expect(msgs).toContain("old pos reply");
+    } finally {
+      if (prev === undefined) delete process.env.NEO_SESSIONS_DIR;
+      else process.env.NEO_SESSIONS_DIR = prev;
+    }
+  }, 30_000);
+
+  test("S2-3: --continue + 位置参数 + 管道", async () => {
+    const dir = project();
+    mkdirSync(sessionsDir, { recursive: true });
+    const prev = process.env.NEO_SESSIONS_DIR;
+    process.env.NEO_SESSIONS_DIR = sessionsDir;
+    try {
+      const meta = createSession("fake-model", dir).meta;
+      saveSession(
+        [
+          { role: "user", content: "old continue pos" },
+          { role: "assistant", content: "old continue pos reply" },
+        ],
+        meta,
+      );
+      const r = await run(dir, ["--continue", "summarize piped", "-y"], {
+        stdin: "CONT_POS\n",
+      });
+      expect(r.code).toBe(0);
+      expect(lastUserText()).toBe("summarize piped\n\n<stdin>\nCONT_POS\n\n</stdin>");
+      const msgs = requests.at(-1)!.messages.map((m) =>
+        typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+      );
+      expect(msgs).toContain("old continue pos");
+    } finally {
+      if (prev === undefined) delete process.env.NEO_SESSIONS_DIR;
+      else process.env.NEO_SESSIONS_DIR = prev;
+    }
+  }, 30_000);
+
+  test("S2-4: --resume --fork + 位置参数 + 管道", async () => {
+    const dir = project();
+    mkdirSync(sessionsDir, { recursive: true });
+    const prev = process.env.NEO_SESSIONS_DIR;
+    process.env.NEO_SESSIONS_DIR = sessionsDir;
+    try {
+      const meta = createSession("fake-model", dir).meta;
+      saveSession(
+        [
+          { role: "user", content: "old fork pos" },
+          { role: "assistant", content: "old fork pos reply" },
+        ],
+        meta,
+      );
+      const r = await run(dir, ["--resume", meta.id, "--fork", "summarize piped", "-y"], {
+        stdin: "FORK_POS\n",
+      });
+      expect(r.code).toBe(0);
+      expect(lastUserText()).toBe("summarize piped\n\n<stdin>\nFORK_POS\n\n</stdin>");
+      const msgs = requests.at(-1)!.messages.map((m) =>
+        typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+      );
+      expect(msgs).toContain("old fork pos");
+    } finally {
+      if (prev === undefined) delete process.env.NEO_SESSIONS_DIR;
+      else process.env.NEO_SESSIONS_DIR = prev;
+    }
+  }, 30_000);
+
+  test("S2-5: 空管道 → 请求体仍是原提示词", async () => {
+    const dir = project();
+    const r = await run(dir, ["summarize", "-y"], { stdin: "" });
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(STDIN_READING_HINT);
+    expect(lastUserText()).toBe("summarize");
+  }, 30_000);
+
+  test("S2-6: 纯空白 → 不追加", async () => {
+    const dir = project();
+    const r = await run(dir, ["summarize", "-y"], { stdin: "  \n\t\n" });
+    expect(r.code).toBe(0);
+    expect(lastUserText()).toBe("summarize");
+  }, 30_000);
+
+  test("S2-7: 含 NUL → 退出 2、不发请求", async () => {
+    const dir = project();
+    const r = await run(dir, ["summarize", "-y"], { stdin: new Uint8Array([0x61, 0x00, 0x62]) });
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/NUL/);
+    expect(requests.length).toBe(0);
+  }, 30_000);
+
+  test("S2-8: 超过 10 MiB → 退出 2、不发请求", async () => {
+    const dir = project();
+    const big = Buffer.alloc(STDIN_MAX_BYTES + 1, 0x61);
+    const r = await run(dir, ["summarize", "-y"], { stdin: big });
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/上限|超过/);
+    expect(requests.length).toBe(0);
+  }, 60_000);
+
+  test("S2-9: 永不关闭 FIFO + SIGTERM → 143（位置参数）", async () => {
+    const dir = project();
+    const fifo = join(dir, "hang-pos.fifo");
+    execFileSync("mkfifo", [fifo, "-m", "0600"]);
+    const fifoFd = openSync(fifo, "r+");
+    const proc = Bun.spawn(["bun", INDEX, "summarize", "-y"], {
+      cwd: dir,
+      stdout: "pipe",
+      stderr: "pipe",
+      stdin: fifoFd,
+      env: { ...process.env, NEO_SESSIONS_DIR: sessionsDir, NEO_MEMORY_DISABLE: "1" },
+    });
+    let err = "";
+    const errReader = (async () => {
+      const reader = proc.stderr.getReader();
+      const dec = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        err += dec.decode(value);
+        if (err.includes(STDIN_READING_HINT)) break;
+      }
+    })();
+    await Promise.race([errReader, Bun.sleep(5_000)]);
+    expect(err).toContain(STDIN_READING_HINT);
+    try {
+      proc.kill("SIGTERM");
+      const code = await proc.exited;
+      expect(code).toBe(143);
+      expect(requests.length).toBe(0);
+    } finally {
+      try { closeSync(fifoFd); } catch { /* ignore */ }
+    }
+  }, 30_000);
+
+  test("S2-10: 纯管道无提示词不变：不包 <stdin>，内容按行原文发出", async () => {
+    const dir = project();
+    const r = await run(dir, ["-y"], { stdin: "line-one\nline-two\n" });
+    expect(r.code).toBe(0);
+    expect(requests.length).toBeGreaterThanOrEqual(1);
+    const userTexts = requests.flatMap((req) =>
+      req.messages.filter((m) => m.role === "user").map((m) =>
+        typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+      ),
+    );
+    expect(userTexts.some((t) => t.includes("<stdin>"))).toBe(false);
+    expect(userTexts.some((t) => t.includes("line-one"))).toBe(true);
+  }, 30_000);
+
+  test("S2-11: -p 行为不变（切片 1 回归）", async () => {
+    const dir = project();
+    const r = await run(dir, ["-p", "summarize", "-y"], { stdin: "MARK_P\n" });
+    expect(r.code).toBe(0);
+    expect(lastUserText()).toBe("summarize\n\n<stdin>\nMARK_P\n\n</stdin>");
+  }, 30_000);
 });

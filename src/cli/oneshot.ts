@@ -592,7 +592,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
 
   // 也允许 `neo 你的问题` 直接作为首轮输入（非交互）
   if (args.rest.length > 0 && !process.stdin.isTTY) {
-    const restPrompt = args.rest.join(" ");
+    let restPrompt = args.rest.join(" ");
     // issue #41：与 -p 同口径，斜杠命令在非交互模式下必须明确拦下。
     const restSlashCommand = knownSlashCommand(restPrompt);
     if (restSlashCommand === "output-style") {
@@ -608,6 +608,26 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
       s.cleanupEphemeralResources();
       return 2;
     }
+
+    // issue #161 切片 2：读 stdin 放在 installFatalSignalHandlers 之后（卡住时 SIGTERM → 143）。
+    // 方案 A：读到 EOF，不设超时；开始读前 stderr 提示 </dev/null>。
+    // 追加在斜杠拦截之后；空管道 / 纯空白不追加（与改前请求体一致）。
+    const uninstallSignals = installFatalSignalHandlers({
+      cleanup: () => s.cleanupEphemeralResources(),
+      onSignal: () => "exit",
+    });
+    console.error(c.dim(STDIN_READING_HINT));
+    const stdinResult = await readStdinLimited();
+    if (!stdinResult.ok) {
+      uninstallSignals();
+      s.cleanupEphemeralResources();
+      console.error(c.err(`✖ ${stdinResult.message}`));
+      return 2;
+    }
+    if (stdinHasContent(stdinResult.text)) {
+      restPrompt = appendStdinBlock(restPrompt, stdinResult.text);
+    }
+
     sessionMonitors.configure({
       isOneshot: () => true,
       isBusy: () => false,
@@ -622,6 +642,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
       sessionMonitors.configure({ isBusy: () => false, isOneshot: () => true, cfg });
       await flushOneshotMonitors(s, restStats);
     } finally {
+      uninstallSignals();
       // 与 -p 同一条一次性进程路径（issue #40）：子进程必须显式收掉，否则留下孤儿。
       s.cleanupEphemeralResources();
     }

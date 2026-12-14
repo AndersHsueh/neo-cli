@@ -17,9 +17,9 @@ bun run src/index.ts -p "用 glob 找出所有 .ts 文件"   # 单次模式
 bun run src/index.ts -p "修到测试全绿" --drive "bun test" --max 5 --max-minutes 30 -y  # 无人值守长跑
 ```
 
-### `-p` 与管道 stdin（issue #161）
+### `-p` / 位置参数与管道 stdin（issue #161）
 
-非交互 `-p` 在 stdin **不是 TTY** 时会读到 EOF，把内容作为附加上下文拼进提示词：
+非交互 `-p` 与位置参数提示词在 stdin **不是 TTY** 时会读到 EOF，把内容作为附加上下文拼进提示词：
 
 ```text
 <提示词>
@@ -32,7 +32,7 @@ bun run src/index.ts -p "修到测试全绿" --drive "bun test" --max 5 --max-mi
 - 不想读管道：重定向 `</dev/null`（或确保 stdin 是 TTY）。
 - `-p -`：stdin 整体当作提示词原样发送（不做斜杠拦截、不做 `@` 展开）；空 stdin 退出码 2。
 - 上限 10 MiB；超限或含 NUL 退出码 2，不发请求。
-- 位置参数分支（`neo <提示词>` 非 TTY）**暂不**读 stdin（切片 2）。
+- 位置参数分支（`neo <提示词>` 非 TTY）同样读管道并入提示词（不想读用 `</dev/null>`）。
 - 开始读之前 stderr 会提示「正在读取 stdin…」；第三方 Node 宿主若把 stdin 留成不关闭的管道，会等到 EOF。
 
 
