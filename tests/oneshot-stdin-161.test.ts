@@ -278,6 +278,66 @@ describe("#161 验收 3：--resume", () => {
       else process.env.NEO_SESSIONS_DIR = prev;
     }
   }, 30_000);
+
+  test("3b: -p + --continue + 管道 → 历史在前，新一轮含 <stdin>", async () => {
+    const dir = project();
+    mkdirSync(sessionsDir, { recursive: true });
+    const prev = process.env.NEO_SESSIONS_DIR;
+    process.env.NEO_SESSIONS_DIR = sessionsDir;
+    try {
+      const meta = createSession("fake-model", dir).meta;
+      saveSession(
+        [
+          { role: "user", content: "old continue prompt" },
+          { role: "assistant", content: "old continue reply" },
+        ],
+        meta,
+      );
+      const r = await run(dir, ["--continue", "-p", "new", "-y"], {
+        stdin: "PIPE_CONTINUE\n",
+      });
+      expect(r.code).toBe(0);
+      const text = lastUserText();
+      expect(text).toContain("new");
+      expect(text).toContain("<stdin>");
+      expect(text).toContain("PIPE_CONTINUE");
+      const msgs = requests.at(-1)!.messages.map((m) => m.content);
+      expect(msgs).toContain("old continue prompt");
+    } finally {
+      if (prev === undefined) delete process.env.NEO_SESSIONS_DIR;
+      else process.env.NEO_SESSIONS_DIR = prev;
+    }
+  }, 30_000);
+
+  test("3c: -p + --resume --fork + 管道 → 历史在前，新一轮含 <stdin>", async () => {
+    const dir = project();
+    mkdirSync(sessionsDir, { recursive: true });
+    const prev = process.env.NEO_SESSIONS_DIR;
+    process.env.NEO_SESSIONS_DIR = sessionsDir;
+    try {
+      const meta = createSession("fake-model", dir).meta;
+      saveSession(
+        [
+          { role: "user", content: "old fork prompt" },
+          { role: "assistant", content: "old fork reply" },
+        ],
+        meta,
+      );
+      const r = await run(dir, ["--resume", meta.id, "--fork", "-p", "new", "-y"], {
+        stdin: "PIPE_FORK\n",
+      });
+      expect(r.code).toBe(0);
+      const text = lastUserText();
+      expect(text).toContain("new");
+      expect(text).toContain("<stdin>");
+      expect(text).toContain("PIPE_FORK");
+      const msgs = requests.at(-1)!.messages.map((m) => m.content);
+      expect(msgs).toContain("old fork prompt");
+    } finally {
+      if (prev === undefined) delete process.env.NEO_SESSIONS_DIR;
+      else process.env.NEO_SESSIONS_DIR = prev;
+    }
+  }, 30_000);
 });
 
 describe("#161 验收 6：超限 / NUL / stream-json", () => {
