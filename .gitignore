@@ -33,11 +33,8 @@ bot-comments/
 # neo 会话导出
 neo-session.json
 
-# wiki 派生物：能从 wiki 重新生成，不进版本控制
-.neo/wiki/outputs/
-
-# 记忆写锁目录（运行时状态）
-.neo/wiki/.locks/
+# 项目记忆 wiki（运行时产生：含 raw/、wiki/、outputs/、.locks/ 等，不进版本控制）
+.neo/wiki/
 
 # git worktree 工作区（每个都是独立检出，不应被追踪）
 .worktrees/
