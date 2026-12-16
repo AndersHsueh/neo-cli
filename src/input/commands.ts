@@ -24,6 +24,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "provider", description: "切换 provider" },
   { name: "tier", description: "切换模型档位" },
   { name: "output-style", description: "切换输出风格（只改本会话；Default 不加 style 段）" },
+  { name: "theme", description: "切换 TUI 配色主题（暖炭陶墨 carbon / 曜石微光 obsidian / 日光纸白 daylight）" },
   { name: "fast", description: "快捷：/tier fast" },
   { name: "balanced", description: "快捷：/tier balanced" },
   { name: "deep", description: "快捷：/tier deep_reasoning" },

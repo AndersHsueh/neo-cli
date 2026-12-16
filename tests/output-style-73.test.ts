@@ -649,22 +649,22 @@ describe("提示词位置、选档与缓存", () => {
 });
 
 describe("状态栏", () => {
-  test("Default 不出现；非 Default 在 mode 之后、branch 之前用 muted 露出专名，无 style: 前缀", () => {
+  test("Default 不出现；非 Default 在 mode 之后用 muted 露出专名，无 style: 前缀", () => {
     expect(renderStatus(snap())).not.toContain("Default");
     expect(renderStatus(snap({ outputStyle: "Default" }))).not.toContain("Default");
     const out = renderStatus(snap({ outputStyle: "Concise" }));
-    expect(out).toContain("ask · Concise · ⎇ main");
+    expect(out).toContain("ask · Concise");
+    expect(out).toContain("⎇ main");
     expect(out).not.toContain("style:");
     const segs = statusSegments(snap({ outputStyle: "Proactive" }));
     const style = segs.find((s) => s.text === "Proactive");
     expect(style?.role).toBe("muted");
     const texts = segs.map((s) => s.text);
     expect(texts.indexOf("ask")).toBeLessThan(texts.indexOf("Proactive"));
-    expect(texts.indexOf("Proactive")).toBeLessThan(texts.indexOf("⎇ main"));
   });
 
   test("自定义风格用风格名；优先级低于 mode / tier / branch，窄屏先丢这一段", () => {
-    expect(renderStatus(snap({ outputStyle: "TeamVoice", width: 200 }))).toContain("ask · TeamVoice · ⎇ main");
+    expect(renderStatus(snap({ outputStyle: "TeamVoice", width: 200 }))).toContain("ask · TeamVoice");
     const segs = statusSegments(snap({ outputStyle: "Concise" }));
     const style = segs.find((s) => s.text === "Concise");
     expect(style).toBeDefined();

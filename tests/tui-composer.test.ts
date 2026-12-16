@@ -9,7 +9,8 @@ import { EventEmitter } from "node:events";
 import { Composer, type ComposerDeps, type ComposerStatus } from "../src/tui/composer.ts";
 import { COMMANDS } from "../src/input/commands.ts";
 import { TitleAnimator } from "../src/tui/title.ts";
-import { displayWidth } from "../src/ui/theme.ts";
+import { stripAnsi } from "../src/tui/ansi.ts";
+import { displayWidth, palette } from "../src/ui/theme.ts";
 
 interface Harness {
   composer: Composer;
@@ -95,17 +96,18 @@ describe("C1 输入框渲染", () => {
     h.composer.stop();
   });
 
-  test("C1b 输入文字与光标反显；中文按显示列", () => {
+  test("C1b 输入文字与光标反显；中文按显示列且全宽框线对齐", () => {
     try {
       const h = makeHarness();
       typeText(h, "你好 abc");
       const f = h.composer.compose();
-      const input = f.rows.find((r) => r.includes("❯")) ?? "";
+      const input = stripAnsi(f.rows.find((r) => stripAnsi(r).includes("❯")) ?? "");
       expect(input).toContain("你好 abc");
-      // 光标在行尾：反显空格（无色环境下表现为行尾多一个空格）
-      expect(input.endsWith(" ")).toBe(true);
-      // 光标列 = 前缀 2 + 显示列（你好=4、空格=1、abc=3）
-      expect(f.cursorCol).toBe(2 + 8);
+      expect(input.startsWith("│ ❯ ")).toBe(true);
+      expect(input.endsWith("│")).toBe(true);
+      expect(displayWidth(input)).toBe(100);
+      // 光标列 = 框线前缀 "│ ❯ " 4 列 + 显示列（你好=4、空格=1、abc=3）
+      expect(f.cursorCol).toBe(4 + 8);
       h.composer.stop();
     } finally {
       // noop
@@ -384,22 +386,23 @@ describe("C4i 模态粘贴 / 审批 Ctrl+C / suspend（v0.3.0 质量审查补充
 describe("C1e Agent 标题视图（v0.3.1）", () => {
   test("C1e TitleView 普通名 + busy 后缀", () => {
     const h = makeHarness({ getTitle: () => ({ prefix: "Agent", text: "Trinity", matrix: false }) });
-    expect(h.composer.compose().rows.join("\n")).toContain("Agent: Trinity");
+    expect(stripAnsi(h.composer.compose().rows.join("\n"))).toContain("Agent: Trinity");
     h.composer.setBusy(true);
-    expect(h.composer.compose().rows.join("\n")).toContain("Agent: Trinity · 运行中");
+    expect(stripAnsi(h.composer.compose().rows.join("\n"))).toContain("Agent: Trinity · 运行中");
     h.composer.stop();
   });
 
-  test("C1e N E O 用 Matrix 绿（#00FF41）渲染", () => {
+  test("C1e N E O 用当前主题品牌强调色渲染", () => {
     const prevNo = process.env["NO_COLOR"];
     const prevForce = process.env["FORCE_COLOR"];
     delete process.env["NO_COLOR"];
     process.env["FORCE_COLOR"] = "1";
     try {
+      const [r, g, b] = palette.phosphor;
       const h = makeHarness({ getTitle: () => ({ prefix: "Agent", text: "N E O", matrix: true }) });
       const rows = h.composer.compose().rows.join("\n");
       expect(rows).toContain("Agent:");
-      expect(rows).toContain("\x1b[38;2;0;255;65mN E O\x1b[0m");
+      expect(rows).toContain(`\x1b[38;2;${r};${g};${b}mN E O\x1b[0m`);
       h.composer.stop();
     } finally {
       if (prevNo === undefined) delete process.env["NO_COLOR"];
@@ -415,7 +418,7 @@ describe("C1e Agent 标题视图（v0.3.1）", () => {
     anim.setName("Morpheus");
     h.composer.setTitleAnimator(anim);
     const rows = h.composer.compose().rows;
-    expect(rows.join("\n")).toContain("Agent: Morpheus");
+    expect(stripAnsi(rows.join("\n"))).toContain("Agent: Morpheus");
     for (const r of rows) expect(displayWidth(r)).toBeLessThanOrEqual(30);
     h.composer.stop();
   });

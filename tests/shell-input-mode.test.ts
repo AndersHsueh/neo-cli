@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 
+import { stripAnsi } from "../src/tui/ansi.ts";
 import { Composer, type ComposerDeps, type ComposerStatus } from "../src/tui/composer.ts";
 import { COMMANDS } from "../src/input/commands.ts";
 
@@ -65,9 +66,12 @@ function typeText(h: Harness, text: string): void {
   for (const ch of text) h.composer.handleKey(ch, { ch, name: ch });
 }
 
-/** 输入框那一行（首行以 `❯ ` 或 `! ` 开头）。 */
+/** 输入框那一行（剥掉全宽框线 `│ ` 后首行以 `❯ ` 或 `! ` 开头）。 */
 function inputLine(h: Harness): string {
-  return h.composer.compose().rows.find((r) => r.startsWith("❯ ") || r.startsWith("! ")) ?? "";
+  const hit = h.composer.compose().rows
+    .map((r) => stripAnsi(r).replace(/^│\s+/, "").replace(/\s*│$/, ""))
+    .find((r) => r.startsWith("❯ ") || r.startsWith("! "));
+  return hit ?? "";
 }
 
 describe("issue #30 `!` shell 输入模式", () => {

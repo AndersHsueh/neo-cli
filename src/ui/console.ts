@@ -17,6 +17,7 @@ import {
   dotsText,
   nextDots,
   paintTail,
+  toolGlyph,
   toolLineSegments,
   toolLineText,
   type ToolLineStatus,
@@ -214,7 +215,7 @@ export class Console {
     if (this.liveTools.length > 1) {
       const tier = this.currentTier();
       const label = `${this.liveTools.length} 个工具进行中 ${dotsText(this.toolDots)}`;
-      return ` ${c.tier(tier, "⚡")} ${c.dim(label)}`;
+      return ` ${c.tier(tier, "⑂")} ${c.muted(label)}`;
     }
     return this.toolLineNow();
   }
@@ -396,7 +397,7 @@ export class Console {
 
   writeStream(text: string, kind: StreamKind): void {
     if (!this.streamKind) return;
-    const painted = kind === "reasoning" ? c.dim(text) : c.text(text);
+    const painted = kind === "reasoning" ? c.italic(c.muted(text)) : c.text(text);
     this.writeRaw(painted);
   }
 
@@ -461,9 +462,9 @@ export class Console {
       this.liveTools.push({ name, args: argsPreview, startedAt });
       this.stopSpinner();
       const w = this.cols();
-      const head = ` ${c.tier(this.currentTier(), "⚡")} ${c.bright(name)}`;
+      const head = ` ${toolGlyph(name, this.currentTier()).painted} ${c.bold(c.text(name))}`;
       const room = w - displayWidth(name) - 6;
-      const tail = room > 12 ? c.dim(truncate(argsPreview, room)) : "";
+      const tail = room > 12 ? c.muted(truncate(argsPreview, room)) : "";
       this.line(head + (tail ? " " + tail : ""));
       this.toolStartedAt = startedAt;
       this.toolName = name;

@@ -800,6 +800,19 @@ async function waitUntil(pred: () => boolean, timeoutMs: number): Promise<boolea
   }
 }
 
+/** 输入行是否匹配给定前缀（兼容新版全宽框线 `│ ❯ ... │` 与旧版 `❯ ...`）。 */
+function inputBody(line: string): string {
+  return line.trimStart().replace(/^│\s+/, "");
+}
+
+function isUserPromptRow(line: string): boolean {
+  return /^(?:│\s+)?❯(?:\s|$)/.test(line.trimStart());
+}
+
+function isUserTurnRow(line: string, text: string): boolean {
+  return /^(?:▎\s+)?❯\s/.test(line.trimStart()) && line.includes(text);
+}
+
 /** 屏幕回到空闲输入状态。
  *  v0.3.0 起 TTY 用底部 live 帧：输入行含 `❯`，最后一行是状态行（含 `ctx`）；
  *  忙碌时顶线标题带「运行中」。旧版（非 TTY / 回退）仍是单独一行 `❯`。 */
@@ -807,16 +820,16 @@ function promptReady(screen: Screen): boolean {
   const last = screen.lastNonEmptyLine().trim();
   if (last === "❯") return true;
   const lines = screen.lines();
-  const hasInput = lines.some((l) => l.trim().startsWith("❯"));
+  const hasInput = lines.some((l) => isUserPromptRow(l));
   return hasInput && last.includes("ctx ") && !screen.text().includes("运行中");
 }
 
-/** 屏幕上最后一个提示符行（`❯ ...`，含用户已敲入的内容；v0.3.0 的输入行也以 ❯ 开头）。 */
+/** 屏幕上最后一个提示符行（`│ ❯ ...` 或 `❯ ...`）。 */
 function lastPromptLine(screen: Screen): string | null {
   const lines = screen.lines();
   for (let i = lines.length - 1; i >= 0; i--) {
     const t = (lines[i] ?? "").trimEnd();
-    if (t.trimStart().startsWith("❯")) return t;
+    if (isUserPromptRow(t)) return t;
   }
   return null;
 }
@@ -825,7 +838,7 @@ function lastPromptLine(screen: Screen): string | null {
 function inputEmpty(screen: Screen): boolean {
   const line = lastPromptLine(screen);
   if (line === null) return false;
-  const t = line.trim();
+  const t = inputBody(line).replace(/│\s*$/, "").trim();
   return t === "❯" || t.includes("输入消息");
 }
 
@@ -1054,11 +1067,11 @@ async function scenarioS3(tmpRoot: string): Promise<void> {
     await waitPrompt(run);
     await run.type("读一下 a.txt");
 
-    // 失败工具行（紧凑模式最终状态行：⚡ read_file ... ✗ 错误摘要）
-    // 注意：窄终端下工具名本身可能被截成 `read_fi…`，所以只认 ⚡ + ✗ 两个稳定标记。
+    // 失败工具行（紧凑模式最终状态行：◇ read_file ... ✗ 错误摘要；兼容其它工具的 ⚡）
+    // 注意：窄终端下工具名本身可能被截成 `read_fi…`，所以只认语义字形 + ✗ 两个稳定标记。
     await waitFor(
-      () => findLine(run.screen, (l) => l.includes("⚡") && l.includes("✗")) !== null,
-      { label: "窄终端下出现失败工具行（⚡ … ✗）", run },
+      () => findLine(run.screen, (l) => /[◇⚡]/.test(l) && l.includes("✗")) !== null,
+      { label: "窄终端下出现失败工具行（◇/⚡ … ✗）", run },
     );
     // 失败详情的锚点行（v0.2.3 D3 会补「文件不存在 …」与 /last 提示）
     await waitFor(() => run.screen.text().includes("文件不存在"), {
@@ -1066,7 +1079,7 @@ async function scenarioS3(tmpRoot: string): Promise<void> {
       run,
     });
 
-    const hit = findLine(run.screen, (l) => l.includes("⚡") && l.includes("✗"));
+    const hit = findLine(run.screen, (l) => /[◇⚡]/.test(l) && l.includes("✗"));
     if (!hit) throw new CheckError("未找到失败工具行", ["read_file"], run.screen);
     const width = displayWidth(hit.line);
     if (width > 60) {
@@ -1290,9 +1303,9 @@ async function scenarioS7(tmpRoot: string): Promise<void> {
     await waitFor(
       () => {
         const lines = run.screen.lines();
-        const at = lines.findIndex((l) => l.startsWith("❯ 第一行"));
-        // 空输入行在屏幕缓冲里被去掉行尾空白 → 第二行表现为「紧接着的空白行」
-        return at >= 0 && (lines[at + 1] ?? "").trim() === "" && lines.length > at + 2;
+        const at = lines.findIndex((l) => inputBody(l).startsWith("❯ 第一行"));
+        const next = (lines[at + 1] ?? "").trim();
+        return at >= 0 && (next === "" || /^│\s*│$/.test(next)) && lines.length > at + 2;
       },
       { label: "Ctrl+J 后输入框出现第二行", run },
     );
@@ -1406,7 +1419,7 @@ async function scenarioS9(tmpRoot: string): Promise<void> {
     await waitFor(
       () => {
         const line = lastPromptLine(run.screen);
-        return line !== null && /❯\s*@a\.txtX\s*$/.test(line);
+        return line !== null && /❯\s*@a\.txtX\s*│?\s*$/.test(line);
       },
       { label: "Tab 后继续输入 X 落在行尾（❯ @a.txtX）", run, timeoutMs: 5000 },
     );
@@ -1538,12 +1551,22 @@ function statusLineOf(screen: Screen): string | null {
   return null;
 }
 
-/** 顶线标题行（最后一条含 Agent: 的横线）。 */
+function isComposerTopLine(line: string): boolean {
+  const t = line.trim();
+  return (t.startsWith("╭") || t.startsWith("─")) && t.includes("Agent:");
+}
+
+function isComposerBottomLine(line: string): boolean {
+  const t = line.trim();
+  return (t.startsWith("╰") || t.startsWith("─")) && !t.includes("Agent:");
+}
+
+/** 顶线标题行（最后一条含 Agent: 的顶边框）。 */
 function titleLineOf(screen: Screen): string | null {
   const lines = screen.lines();
   for (let i = lines.length - 1; i >= 0; i--) {
     const l = (lines[i] ?? "").trimEnd();
-    if (l.trim().startsWith("─") && l.includes("Agent:")) return l;
+    if (isComposerTopLine(l)) return l;
   }
   return null;
 }
@@ -1552,12 +1575,8 @@ function titleLineOf(screen: Screen): string | null {
 function titleNameOf(screen: Screen): string | null {
   const line = titleLineOf(screen);
   if (!line) return null;
-  return line
-    .replace(/^─+/, "")
-    .replace(/─+$/, "")
-    .trim()
-    .replace(/^Agent:\s*/, "")
-    .trim();
+  const m = line.match(/Agent:\s*([^─╮]+?)(?:\s*─+╮|\s*─+$|\s*$)/);
+  return m ? m[1]!.trim() : null;
 }
 
 /** 在 work 目录造一个真 git 仓库（main 分支），用于状态条分支字段断言。 */
@@ -1626,7 +1645,7 @@ async function scenarioS11(tmpRoot: string): Promise<void> {
     );
     await waitPrompt(run, "两轮结束、回到提示符");
     check(
-      run.screen.lines().some((l) => l.startsWith("❯ 排队消息")),
+      run.screen.lines().some((l) => isUserTurnRow(l, "排队消息")),
       "排队消息没有作为用户行进入历史",
       run.screen,
     );
@@ -1656,19 +1675,19 @@ async function scenarioS12(tmpRoot: string): Promise<void> {
   });
   try {
     await waitPrompt(run);
-    // 上横线 + 下横线都在
-    const ruleCount = run.screen.lines().filter((l) => /^─+/.test(l.trim())).length;
+    // 上横线 + 下横线都在（全宽圆角框 ╭...╮ / ╰...╯ 或旧横线）
+    const ruleCount = run.screen.lines().filter((l) => /^[╭╰─]/.test(l.trim())).length;
     check(ruleCount >= 2, `输入框横线缺失（找到 ${ruleCount} 条）`, run.screen);
     check(statusLineOf(run.screen) !== null, "输入框下没有状态行", run.screen);
 
     const typed = "中文输入 😀 test";
     await run.type(typed);
-    await waitFor(() => run.screen.lines().some((l) => l.trimStart().startsWith(`❯ ${typed}`)), {
+    await waitFor(() => run.screen.lines().some((l) => isUserTurnRow(l, typed) || inputBody(l).startsWith(`❯ ${typed}`)), {
       label: "中文/emoji 输入上屏",
       run,
       timeoutMs: 8000,
     });
-    const row = run.screen.lines().find((l) => l.trimStart().startsWith(`❯ ${typed}`)) ?? "";
+    const row = run.screen.lines().find((l) => isUserTurnRow(l, typed) || inputBody(l).startsWith(`❯ ${typed}`)) ?? "";
     check(displayWidth(row.trimEnd()) <= DEFAULT_COLS, `输入行超宽：${displayWidth(row)} 列`, run.screen);
     check(!row.includes("\ufffd"), "输入行出现替换字符（UTF-8 解码坏了）", run.screen);
 
@@ -1676,15 +1695,15 @@ async function scenarioS12(tmpRoot: string): Promise<void> {
     await run.write("\x15"); // Ctrl+U 清行
     await waitFor(() => inputEmpty(run.screen), { label: "Ctrl+U 清行", run, timeoutMs: 5000 });
     await run.write("你好");
-    await waitFor(() => run.screen.lines().some((l) => l.trimStart().startsWith("❯ 你好")), {
+    await waitFor(() => run.screen.lines().some((l) => inputBody(l).startsWith("❯ 你好")), {
       label: "中文上屏",
       run,
     });
     await run.write("\x7f"); // Backspace
     await waitFor(
       () =>
-        run.screen.lines().some((l) => l.trimStart().startsWith("❯ 你")) &&
-        !run.screen.lines().some((l) => l.trimStart().startsWith("❯ 你好")),
+        run.screen.lines().some((l) => inputBody(l).startsWith("❯ 你")) &&
+        !run.screen.lines().some((l) => inputBody(l).startsWith("❯ 你好")),
       { label: "退格一次只删一个汉字", run, timeoutMs: 5000 },
     );
     // 宽字符压力：60 个 emoji（=120 列）必须折进输入框、不把帧行撑超宽
@@ -1693,8 +1712,8 @@ async function scenarioS12(tmpRoot: string): Promise<void> {
     await run.write("😀".repeat(60));
     await waitFor(() => run.screen.text().includes("😀"), { label: "emoji 输入上屏", run, timeoutMs: 8000 });
     const emojiLines = run.screen.lines();
-    const top = emojiLines.findLastIndex((l) => l.trim().startsWith("─") && l.includes("Agent:"));
-    const bottom = emojiLines.findIndex((l, i) => i > top && l.trim().startsWith("─") && !l.includes("Agent:"));
+    const top = emojiLines.findLastIndex((l) => isComposerTopLine(l));
+    const bottom = emojiLines.findIndex((l, i) => i > top && isComposerBottomLine(l));
     check(top >= 0 && bottom > top, "emoji 输入后找不到输入框边界", run.screen);
     for (const l of emojiLines.slice(top, bottom + 1)) {
       check(displayWidth(l.trimEnd()) <= DEFAULT_COLS, `emoji 输入行超宽（${displayWidth(l)} 列）`, run.screen);
@@ -1730,8 +1749,8 @@ async function scenarioS13(tmpRoot: string): Promise<void> {
     await run.write("L1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\nL10");
     await waitFor(() => run.screen.text().includes("L10"), { label: "10 行输入已进入缓冲", run });
     const lines = run.screen.lines();
-    const top = lines.findLastIndex((l) => l.includes("Agent:") && l.trim().startsWith("─"));
-    const bottom = lines.findIndex((l, i) => i > top && l.trim().startsWith("─") && !l.includes("Agent:"));
+    const top = lines.findLastIndex((l) => isComposerTopLine(l));
+    const bottom = lines.findIndex((l, i) => i > top && isComposerBottomLine(l));
     check(top >= 0 && bottom > top, "多行输入时输入框横线找不到", run.screen);
     check(bottom - top - 1 <= 8, `输入区可视行数超过 8（${bottom - top - 1}）`, run.screen);
     check(lines.some((l) => l.includes("L1")), "滚动后第一行仍应可回看（窗口只滚动，不丢内容）", run.screen);
@@ -1769,8 +1788,12 @@ async function scenarioS14(tmpRoot: string): Promise<void> {
       { label: "审批问题显示在输入框上方", run, timeoutMs: 10_000 },
     );
     const during = run.screen.lines();
-    check(during.some((l) => l.trimStart().startsWith("?")), "审批态输入提示符缺少 `?`", run.screen);
-    check(during.some((l) => l.trimStart().startsWith("❯")), "审批态输入框被卸载（找不到 ❯）", run.screen);
+    check(during.some((l) => /^(?:│\s+)?\?(?:\s|$)/.test(l.trimStart())), "审批态输入提示符缺少 `?`", run.screen);
+    check(
+      during.some((l) => isUserPromptRow(l) || /^(?:▎\s+)?❯\s/.test(l.trimStart())),
+      "审批态历史/输入行丢失（找不到 ❯）",
+      run.screen,
+    );
     check(statusLineOf(run.screen) !== null, "审批态状态行消失", run.screen);
     await run.write("y\r");
     await waitFor(() => run.screen.text().includes("写完了。"), {
@@ -1810,7 +1833,7 @@ async function scenarioS15(tmpRoot: string): Promise<void> {
       const lines = run.screen.lines();
       for (let i = lines.length - 1; i >= 0; i--) {
         const l = lines[i] ?? "";
-        if (l.trim().startsWith("─") && l.includes("Agent:")) return l;
+        if (isComposerTopLine(l)) return l;
       }
       return null;
     };
@@ -1835,7 +1858,7 @@ async function scenarioS15(tmpRoot: string): Promise<void> {
     );
     const lines = run.screen.lines();
     // 只看 live 帧（最后一条顶线到状态行），历史行可能保留 resize 前的宽度
-    const top = lines.findLastIndex((l) => l.trim().startsWith("─") && l.includes("Agent:"));
+    const top = lines.findLastIndex((l) => isComposerTopLine(l));
     check(top >= 0, "resize 后找不到输入框顶线", run.screen);
     const frame = lines.slice(top);
     for (const l of frame) {
@@ -2462,7 +2485,7 @@ function isStartupBannerAnchor(line: string): boolean {
   // 圆角框顶行是最稳的视觉锚点（默认 80 列 / PTY 100 列都会画框）。
   if (line.includes("╭")) return true;
   // 无框退化：品牌名 + 版本号，避免单独匹配 "neo" 误伤其它行。
-  return line.includes("neo") && line.includes(VERSION);
+  return (line.includes("NEO") || line.includes("neo")) && line.includes(VERSION);
 }
 
 function bootSegmentRange(screen: Screen): { from: number; to: number; lines: string[] } {
@@ -3517,7 +3540,7 @@ async function scenarioS40(tmpRoot: string): Promise<void> {
       run,
       timeoutMs: 6000,
     });
-    check(run.screen.lines().some((l) => l.startsWith("❯ STEER 改成只看第一行")), "转向应按现有 ❯ 上屏", run.screen);
+    check(run.screen.lines().some((l) => isUserTurnRow(l, "STEER 改成只看第一行")), "转向应按现有 ❯ 上屏", run.screen);
     await waitFor(() => run.screen.text().includes("STEER_SEEN n=1"), { label: "转向在工具切点注入本轮", run, timeoutMs: 15_000 });
     await waitPrompt(run, "本轮结束、回到提示符");
     const text = run.screen.text();
@@ -4044,6 +4067,88 @@ async function scenarioS51(tmpRoot: string): Promise<void> {
   }
 }
 
+/**
+ * S52：现代 TUI 改版验收 —— 默认暖炭陶墨、大写 NEO 全宽对齐、状态栏项目版本、`/theme` 三套切换。
+ */
+async function scenarioS52(tmpRoot: string): Promise<void> {
+  const dirs = await makeDirs(tmpRoot, "s52-tui-theme");
+  await writeFile(
+    join(dirs.work, "package.json"),
+    JSON.stringify({ name: "demo-app", version: "2.5.0" }, null, 2),
+    "utf8",
+  );
+  const fake = await startFake("resume");
+  const run = await startNeo({
+    fake,
+    dirs,
+    name: "s52",
+    args: BASE_ARGS,
+    cols: DEFAULT_COLS,
+    rows: DEFAULT_ROWS,
+  });
+  try {
+    await waitPrompt(run);
+    const lines = run.screen.lines();
+    const screenText = run.screen.text();
+    check(screenText.includes(`NEO v${VERSION}`), `Banner 应含大写 NEO v${VERSION}`, run.screen);
+    // Banner 与输入框所有框线行必须严格等于 DEFAULT_COLS 列（0 错位）
+    const boxLines = lines.map((l) => l.trimEnd()).filter((l) => /^[╭╰│]/.test(l));
+    check(boxLines.length >= 6, `应渲染完整 Banner 与 Composer 框线（实得 ${boxLines.length} 行）`, run.screen);
+    for (const row of boxLines) {
+      check(
+        displayWidth(row) === DEFAULT_COLS,
+        `框线行宽应严格等于 ${DEFAULT_COLS}（实得 ${displayWidth(row)}）：${row}`,
+        run.screen,
+      );
+    }
+    // 状态栏显示打开的项目版本号（demo-app v2.5.0），不重复显示 neo 自身版本号
+    const status = statusLineOf(run.screen) ?? "";
+    check(status.includes("demo-app v2.5.0"), `状态栏应显示项目版本 demo-app v2.5.0，实得：${status}`, run.screen);
+    check(!status.includes(`v${VERSION}`), `状态栏不应重复显示 neo 版本 v${VERSION}，实得：${status}`, run.screen);
+
+    // 默认主题为暖炭陶墨
+    await run.type("/theme status");
+    await waitFor(() => run.screen.text().includes("暖炭陶墨 (carbon)"), {
+      label: "/theme status 显示默认暖炭陶墨",
+      run,
+      timeoutMs: 8000,
+    });
+
+    // 切换到曜石微光（支持中文名）
+    await run.type("/theme 曜石微光");
+    await waitFor(() => run.screen.text().includes("已切换主题：曜石微光（obsidian）"), {
+      label: "/theme 曜石微光 切换成功",
+      run,
+      timeoutMs: 8000,
+    });
+
+    // 切换到日光纸白
+    await run.type("/theme daylight");
+    await waitFor(() => run.screen.text().includes("已切换主题：日光纸白（daylight）"), {
+      label: "/theme daylight 切换成功",
+      run,
+      timeoutMs: 8000,
+    });
+
+    // 切回默认暖炭陶墨
+    await run.type("/theme carbon");
+    await waitFor(() => run.screen.text().includes("已切换主题：暖炭陶墨（carbon）"), {
+      label: "/theme carbon 切回成功",
+      run,
+      timeoutMs: 8000,
+    });
+
+    maybeDumpScreen(run.screen);
+    await run.type("/exit");
+    await run.waitExit();
+  } catch (e) {
+    throw attachScreen(e, run.screen, run.stderr);
+  } finally {
+    await run.close();
+    await fake.stop();
+  }
+}
+
 const SCENARIOS: Scenario[] = [
   {id:"s50", title:"#99 /debug 进入/阶段推进/取消：状态行 debugging、埋点处置说明",fn:scenarioS50,focus:["已进入 Debug 模式","debugging","证据与定点修复","没有被自动删除"]},
   {id:"s49", title:"#57 自定义状态行出现在内置状态行上方",fn:scenarioS49,focus:["CUSTOM-SL-57"]},
@@ -4278,6 +4383,12 @@ const SCENARIOS: Scenario[] = [
     title: "启动配置告警只进 boot 日志；/agents 仍打印发现告警",
     fn: scenarioS51,
     focus: ["未知 model/tier", "v" + VERSION],
+  },
+  {
+    id: "s52",
+    title: "现代 TUI 改版：默认暖炭陶墨、全宽 NEO Banner 与输入框 0 错位、项目版本状态栏、/theme 三套切换",
+    fn: scenarioS52,
+    focus: ["NEO v" + VERSION, "demo-app v2.5.0", "已切换主题"],
   },
 ];
 

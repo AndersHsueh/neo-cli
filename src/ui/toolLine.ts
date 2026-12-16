@@ -47,6 +47,27 @@ function firstLine(s: string): string {
  * 把工具调用压缩成不超过 width 列的单行片段。
  * 调用方负责着色（颜色转义不占显示宽度）与首尾空格。
  */
+/**
+ * 按工具语义分配前缀字形（单字符/双字符等宽安全）与着色器：
+ *  ◇ 读 / ⌕ 搜 / ✎ 写 / ❯_ Shell / ✦ 顾问 / ⑂ 子代理 / ❐ 记忆 / ⟨⟩ LSP / ⌁ MCP / ⚡ 其它
+ */
+export function toolGlyph(name: string, tier = "balanced"): { raw: string; painted: string } {
+  if (name === "read_file" || name === "list_dir") return { raw: "◇", painted: c.info("◇") };
+  if (name === "grep" || name === "glob" || name === "web_search" || name === "web_fetch") {
+    return { raw: "⌕", painted: c.info("⌕") };
+  }
+  if (name === "edit_file" || name === "write_file") return { raw: "✎", painted: c.accent("✎") };
+  if (name === "shell" || name === "shell_output") return { raw: "❯_", painted: c.warn("❯_") };
+  if (name === "advisor") return { raw: "✦", painted: c.violet("✦") };
+  if (name === "task") return { raw: "⑂", painted: c.accent("⑂") };
+  if (name === "remember" || name === "wiki_write" || name === "wiki_search") {
+    return { raw: "❐", painted: c.ok("❐") };
+  }
+  if (name === "lsp") return { raw: "⟨⟩", painted: c.info("⟨⟩") };
+  if (name.startsWith("mcp__")) return { raw: "⌁", painted: c.violet("⌁") };
+  return { raw: "⚡", painted: c.tier(tier, "⚡") };
+}
+
 export function toolLineSegments(opts: {
   name: string;
   args: string;
@@ -57,7 +78,7 @@ export function toolLineSegments(opts: {
 }): ToolLineSegments {
   const width = Math.max(20, Math.trunc(opts.width));
   const status = opts.status ?? "running";
-  const prefix = " ⚡ ";
+  const prefix = ` ${toolGlyph(opts.name).raw} `;
   const rawTail =
     status === "running"
       ? dotsText(opts.dots ?? 0)
@@ -90,9 +111,10 @@ export function paintTail(
   return status === "ok" ? c.ok(seg.tail) : status === "error" ? c.err(seg.tail) : c.tier(tier, seg.tail);
 }
 
-/** 单行工具文本：` ⚡ name args tail`（⚡ 按 tier 着色；tail 由调用方着色）。 */
+/** 单行工具文本：` <glyph> name args tail`（语义字形按工具分类着色）。 */
 export function toolLineText(seg: ToolLineSegments, tail: string, tier = "balanced"): string {
-  return ` ${c.tier(tier, "⚡")} ${c.bright(seg.name)}` + (seg.args ? ` ${c.dim(seg.args)}` : "") + ` ${tail}`;
+  const icon = toolGlyph(seg.name, tier).painted;
+  return ` ${icon} ${c.bold(c.text(seg.name))}` + (seg.args ? ` ${c.muted(seg.args)}` : "") + ` ${tail}`;
 }
 
 // ---------- 工具卡片（v0.4.59 P0） ----------
@@ -146,14 +168,16 @@ export interface ToolCardOptions {
  * 保证卡片在窄终端里既不折行也不撑乱帧宽。返回的行已着色。
  */
 export function toolCardRows(opts: ToolCardOptions): string[] {
-  const room = Math.max(8, Math.trunc(opts.width) - 2);
+  const lead = "   ⎿  ";
+  const room = Math.max(8, Math.trunc(opts.width) - displayWidth(lead));
   const rows: string[] = [];
   const subject = opts.subject.trim();
-  if (subject !== "") rows.push(`  ${c.muted(truncate(subject, room))}`);
+  if (subject !== "") rows.push(`${c.faint(lead)}${c.ink2(truncate(subject, room))}`);
   const effect = opts.effect.trim();
   if (effect !== "") {
-    const painted = opts.status === "error" ? c.err(truncate(effect, room)) : c.dim(truncate(effect, room));
-    rows.push(`  ${painted}`);
+    const prefix = subject !== "" ? "      " : lead;
+    const painted = opts.status === "error" ? c.err(truncate(effect, room)) : c.muted(truncate(effect, room));
+    rows.push(`${c.faint(prefix)}${painted}`);
   }
   return rows;
 }

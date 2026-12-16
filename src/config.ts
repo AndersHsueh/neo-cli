@@ -694,7 +694,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
     toolOutputLimit: num(raw["tool_output_limit"], num(dflt["tool_output_limit"], 30_000)),
     retry: resolveRetryConfig(raw["retry"]),
     parallelToolCalls: resolveParallelToolCalls(raw["parallel_tool_calls"]),
-    theme: str(raw["theme"], str(dflt["theme"], "matrix")),
+    theme: str(raw["theme"], str(dflt["theme"], "carbon")),
     showReasoning: bool(raw["show_reasoning"], bool(dflt["show_reasoning"], true)),
     promptCache: bool(raw["prompt_cache"], bool(dflt["prompt_cache"], true)),
     // 兼容用户手写的连字符键名；项目惯例仍是 snake_case。

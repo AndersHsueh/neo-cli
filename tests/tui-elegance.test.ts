@@ -236,7 +236,9 @@ describe("E2 banner 瘦身与 /status", () => {
     for (const row of rows) expect(displayWidth(row)).toBe(60);
     const useful = plain.split("\n").filter((l) => l.trim() !== "");
     expect(useful.length).toBeLessThanOrEqual(6);
-    expect(plain).toContain("glm-5.3-flash〔balanced〕");
+    expect(plain).toContain("NEO");
+    expect(plain).toContain("glm-5.3-flash");
+    expect(plain).toContain("balanced");
     expect(plain).toContain("/tmp/demo");
     expect(plain).not.toContain("127.0.0.1");
     expect(plain).not.toContain("magpie");
@@ -292,20 +294,22 @@ describe("E2 banner 瘦身与 /status", () => {
 });
 
 describe("E3 主题分层", () => {
-  test("E3 ok 与品牌磷光绿不是同一 RGB；正文接近中性", () => {
+  test("E3 ok 与品牌强调色不是同一 RGB；正文低饱和中性", () => {
     expect(palette.okTeal).not.toEqual(palette.phosphor);
     const [r, g, b] = palette.white;
-    expect(Math.abs(g - r)).toBeLessThan(8);
-    expect(Math.abs(b - r)).toBeLessThan(8);
+    expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(20);
     const prevNo = process.env["NO_COLOR"];
     const prevForce = process.env["FORCE_COLOR"];
     delete process.env["NO_COLOR"];
     process.env["FORCE_COLOR"] = "1";
     try {
+      const [or, og, ob] = palette.okTeal;
+      const [pr, pg, pb] = palette.phosphor;
+      const [wr, wg, wb] = palette.white;
       expect(c.ok("✓")).not.toBe(c.accent("✓"));
-      expect(c.ok("✓")).toContain("38;2;64;196;170");
-      expect(c.accent("✓")).toContain("38;2;0;255;65");
-      expect(c.text("正文")).toContain("38;2;236;237;236");
+      expect(c.ok("✓")).toContain(`38;2;${or};${og};${ob}`);
+      expect(c.accent("✓")).toContain(`38;2;${pr};${pg};${pb}`);
+      expect(c.text("正文")).toContain(`38;2;${wr};${wg};${wb}`);
     } finally {
       if (prevNo === undefined) delete process.env["NO_COLOR"];
       else process.env["NO_COLOR"] = prevNo;
@@ -363,19 +367,26 @@ describe("E5 围栏内最低语法色", () => {
     delete process.env["NO_COLOR"];
     process.env["FORCE_COLOR"] = "1";
     try {
+      const rgb = (t: readonly [number, number, number]) => `38;2;${t[0]};${t[1]};${t[2]}`;
       const line = highlightCodeLine(`const name = "neo" + 1; // note`, "ts");
-      expect(line).toContain("38;2;0;220;220");
-      expect(line).toContain("38;2;200;120;255");
-      expect(line).toContain("38;2;130;165;140");
-      expect(line).toContain("38;2;0;200;255");
+      expect(line).toContain(rgb(palette.synKw));
+      expect(line).toContain(rgb(palette.synStr));
+      expect(line).toContain(rgb(palette.synCom));
+      expect(line).toContain(rgb(palette.synNum));
+      expect(new Set([
+        rgb(palette.synKw),
+        rgb(palette.synStr),
+        rgb(palette.synCom),
+        rgb(palette.synNum),
+      ]).size).toBe(4);
       const md = "```ts\nconst name = \"neo\";\n```";
       const post = renderMarkdown(md, 40);
       const parts: string[] = [];
       const fmt = new StreamFormatter({ colorize: true, width: () => 40, write: (s) => parts.push(s) });
       fmt.write(`${md}\n`);
       fmt.finish();
-      expect(post).toContain("38;2;0;220;220");
-      expect(parts.join("")).toContain("38;2;0;220;220");
+      expect(post).toContain(rgb(palette.synKw));
+      expect(parts.join("")).toContain(rgb(palette.synKw));
     } finally {
       if (prevNo === undefined) delete process.env["NO_COLOR"];
       else process.env["NO_COLOR"] = prevNo;

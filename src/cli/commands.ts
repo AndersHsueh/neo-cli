@@ -28,6 +28,7 @@ import { handleSystemCommands } from "./commandSystem.ts";
 import { handleWorkspaceCommands } from "./commandWorkspace.ts";
 import { handleAddDirCommand } from "./additionalDirs.ts";
 import { handleAdvisorCommand } from "./commandAdvisor.ts";
+import { handleThemeCommand } from "./commandTheme.ts";
 import { disarmWorkflowExit, tryRunSavedWorkflow } from "../workflow/command.ts";
 
 export async function handleCommand(line: string, ctx: CommandContext): Promise<void> {
@@ -43,6 +44,10 @@ export async function handleCommand(line: string, ctx: CommandContext): Promise<
     // issue #162：顾问（实现在 commandAdvisor.ts，命令组文件已近行数上限）。
     case "advisor":
       await handleAdvisorCommand(arg, ctx);
+      return;
+    // TUI 主题切换（暖炭陶墨 / 曜石微光 / 日光纸白）。
+    case "theme":
+      await handleThemeCommand(arg, ctx);
       return;
   }
   if (await handleSessionCommands(cmd, arg, rest, ctx)) return;

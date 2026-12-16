@@ -18,6 +18,7 @@ import {
   shouldLaunchStatusLine,
 } from "../tui/statusLine.ts";
 import { createThrottledStatusFields } from "./statusCache.ts";
+import { formatProjectLabel } from "../tui/projectInfo.ts";
 import { TitleAnimator } from "../tui/title.ts";
 import { banner, c } from "../ui/theme.ts";
 import { applyMatch, completeLine, formatCandidateHint, triggerAt } from "../input/completion.ts";
@@ -101,6 +102,11 @@ export async function runInteractive(s: AppSession): Promise<number> {
     // 再看到「带了哪份项目记忆」），所以注入留在上面、提示行挪到这里，且只打一次。
     // shell 解析告警（如 settings shell.path 不可执行而回退）仍然可见，但排在记忆提示之后：
     // 它插在中间会打断「shell 行 → 记忆提示」的紧邻关系（#18 独立验收 MUST FIX 1）。
+    // v0.4.0 平台适配层：一眼可见实际使用的 shell，解析告警不静默。
+    const bootShell = getShell(cfg);
+    const sessionTag = [s.sessionLabel, bootShell.kind !== "unknown" ? bootShell.kind : null]
+      .filter(Boolean)
+      .join(" · ");
     ui.line(banner({
       model: cfg.model,
       baseUrl: cfg.baseUrl,
@@ -111,9 +117,8 @@ export async function runInteractive(s: AppSession): Promise<number> {
       toolCount: visibleToolCountForBanner(agent, cfg),
       mcpServerCount: (cfg.mcpServers ?? []).length,
       verbose: cfg.bannerVerbose === true,
+      ...(sessionTag ? { sessionTag } : {}),
     }));
-    // v0.4.0 平台适配层：一眼可见实际使用的 shell，解析告警不静默。
-    const bootShell = getShell(cfg);
     const overBudgetNotice = overBudget.takePending();
     for (const row of bootLines({
       shell: c.dim(`  shell ${describeShell(bootShell)}`),
@@ -141,12 +146,13 @@ export async function runInteractive(s: AppSession): Promise<number> {
     const statusFields = createThrottledStatusFields({
       getBranch: () => getBranch(cfg.cwd),
       ctxUsage: () => repl.ctxUsage(),
+      getProjectLabel: () => formatProjectLabel(cfg.cwd),
     });
     repl.composer = new Composer({
       stdin: process.stdin as unknown as NodeJS.ReadStream,
       stdout: process.stdout,
       getStatus: (): ComposerStatus => ({
-        version: VERSION,
+        projectLabel: statusFields.projectLabel(),
         model: cfg.model,
         tier: tierDisplayName(cfg.modelTier),
         // issue #79：状态条与输入框强调色要跟随运行中的 agent.mode

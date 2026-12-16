@@ -1,17 +1,14 @@
 /**
- * issue #83：启动 banner 改为圆角框线卡片。
+ * issue #83 + TUI 现代改版：启动 banner 为全宽圆角框线卡片（与输入框 100% 同宽）。
  *
  * 契约：
- *  - 外宽 = min(终端列数, 80)；去掉 ANSI 后，框线行的 displayWidth 等于外宽；
+ *  - 外宽 = 终端列数（不再 80 列封顶）；去掉 ANSI 后，框线行的 displayWidth 等于外宽；
  *  - 40 列是有框阈值（含 40）；< 40 列退化为无框纯文本，不画对不齐的 ╭╮╰╯；
- *  - 首行含 neo 标识与 package.json 版本；Matrix 绿作强调色，但不再用字符雨 / M.A.T.R.I.X / wake up, neo...；
- *  - 默认只留标题+版本、一行 model〔tier〕· cwd、短提示；有效信息 ≤6 行；
+ *  - 首行含大写 NEO 标识与 package.json 版本；不再用字符雨 / M.A.T.R.I.X / wake up, neo...；
+ *  - 默认只留标题+版本、一行 model [tier] · cwd、短提示；有效信息 ≤6 行；
  *  - endpoint / provider / tools·MCP 只在 verbose 里出现；verbose 提示原文钉死；
  *  - 底部以空格行结束（不是空串），方便 dock 把输入框顶线隔开；
  *  - NO_COLOR 下无颜色转义，框线仍对齐。
- *
- * banner() 的产品调用改为选项对象（列数 / cwd / 工具数 / MCP server 数等）。
- * 旧的 toolsText 平铺参数不再作为产品输出。
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { VERSION } from "../src/cli/version.ts";
@@ -36,7 +33,6 @@ const banner = (opts: BannerInput): string =>
   (bannerImpl as unknown as (opts: BannerInput) => string)(opts);
 
 const HINT = "/help 查看命令 · ? 快捷键 · Shift+Tab 切换模式";
-const HINT_SHORT = "/help · ? · Shift+Tab";
 const RAIN = new Set<string>(GLYPHS);
 
 const BASE: BannerInput = {
@@ -104,21 +100,23 @@ function expectPinnedHint(plain: string): void {
   expect(compact(plain)).toContain(compact(HINT));
 }
 
-/** E2 默认卡片：标题、model〔tier〕· cwd、短提示。有效信息不超过 6 行。 */
+/** E2 默认卡片：标题、model + tier · cwd、短提示。有效信息不超过 6 行。 */
 function expectSharedContract(plain: string, opts: BannerInput): void {
-  expect(plain).toContain("neo");
+  expect(plain).toContain("NEO");
   expect(plain).toContain(VERSION);
   expect(plain).not.toContain("M.A.T.R.I.X");
   expect(plain).not.toContain("wake up, neo");
   expect(plain).not.toContain("N E O");
   expect(plain).toContain(opts.model);
-  if (opts.modelTier) expect(plain).toContain(`〔${opts.modelTier}〕`);
+  if (opts.modelTier) expect(plain).toContain(opts.modelTier);
   expect(plain).not.toContain(hostOf(opts.baseUrl));
   expect(plain).not.toContain("endpoint");
   expect(plain).not.toContain("tools ·");
   expect(plain).not.toContain(" MCP");
   if (opts.providerName) expect(plain).not.toContain(opts.providerName);
-  expect(plain).toContain(HINT_SHORT);
+  expect(plain).toContain("/help");
+  expect(plain).toContain("?");
+  expect(plain).toContain("Shift+Tab");
   expect(plain.endsWith("\n ")).toBe(true);
   expect(linesOf(plain).at(-1)?.trim()).toBe("");
   expect(linesOf(plain).some((l) => looksLikeRain(l))).toBe(false);
@@ -131,7 +129,7 @@ function expectSharedContract(plain: string, opts: BannerInput): void {
 
 /** verbose 诊断卡：旧字段都在。 */
 function expectVerboseContract(plain: string, opts: BannerInput): void {
-  expect(plain).toContain("neo");
+  expect(plain).toContain("NEO");
   expect(plain).toContain(VERSION);
   if (opts.providerName) {
     expect(plain).toContain(opts.providerName);
@@ -168,12 +166,12 @@ describe("B1 启动 banner 圆角卡片（issue #83）", () => {
     expectBoxWidth(plain, 80);
   });
 
-  test("B1b 120 列：外宽仍封顶 80", () => {
+  test("B1b 120 列：与输入框 100% 同宽（外宽 120，不再 80 封顶）", () => {
     const opts = { ...BASE, columns: 120 };
     const plain = plainOf(opts);
     expectSharedContract(plain, opts);
-    expectBoxWidth(plain, 80);
-    expect(boxRows(plain).every((l) => displayWidth(l) === 80)).toBe(true);
+    expectBoxWidth(plain, 120);
+    expect(boxRows(plain).every((l) => displayWidth(l) === 120)).toBe(true);
   });
 
   test("B1c 40 列：仍有框且右边框对齐（40 是阈值，不退化；短提示不折行）", () => {
@@ -210,7 +208,7 @@ describe("B1 启动 banner 圆角卡片（issue #83）", () => {
   test("B1g 不传 provider 时不出现 provider 行，但底部空格行仍在", () => {
     const opts: BannerInput = { ...BASE, providerName: undefined, modelTier: undefined };
     const plain = plainOf(opts);
-    expect(plain).toContain("neo");
+    expect(plain).toContain("NEO");
     expect(plain).toContain(VERSION);
     expect(plain).not.toContain("provider ");
     expect(plain).not.toContain("[default]");
@@ -348,7 +346,7 @@ describe("B1 40 列超长运行信息按内宽截断（issue #83 P2）", () => {
     const plain = plainOf(opts);
     expectBoxWidth(plain, 40);
     expectPinnedHint(plain);
-    expect(plain).toContain("neo");
+    expect(plain).toContain("NEO");
     expect(plain).toContain(VERSION);
     expectTruncatedLabeledValue(plain, "model", "anthropic/", LONG_MODEL);
   });

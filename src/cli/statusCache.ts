@@ -18,6 +18,7 @@ export const STATUS_FIELD_TTL_MS = 500;
 export interface ThrottledStatusFieldsDeps<TBranch> {
   getBranch: () => TBranch;
   ctxUsage: () => number;
+  getProjectLabel?: () => string;
   /** 时钟注入（测试用）；默认 Date.now。 */
   now?: () => number;
   /** 覆盖默认 TTL（测试用）。 */
@@ -27,6 +28,7 @@ export interface ThrottledStatusFieldsDeps<TBranch> {
 export interface ThrottledStatusFields<TBranch> {
   branch: () => TBranch;
   ctxUsage: () => number;
+  projectLabel: () => string;
 }
 
 /** 单个字段的 TTL 缓存槽：第一次调用即计算，之后按各自的时间戳判断是否过期。 */
@@ -57,5 +59,6 @@ export function createThrottledStatusFields<TBranch>(
   return {
     branch: makeSlot(deps.getBranch, now, ttlMs),
     ctxUsage: makeSlot(deps.ctxUsage, now, ttlMs),
+    projectLabel: makeSlot(deps.getProjectLabel ?? (() => ""), now, ttlMs),
   };
 }

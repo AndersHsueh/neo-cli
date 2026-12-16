@@ -37,6 +37,7 @@ import { captureConsole } from "./helpers.ts";
 import { stripAnsi } from "../src/tui/ansi.ts";
 import { Composer } from "../src/tui/composer.ts";
 import { COMMANDS } from "../src/input/commands.ts";
+import { palette } from "../src/ui/theme.ts";
 
 const SANDBOX = mkdtempSync(join(tmpdir(), "neo-boot-noise-"));
 afterEach(() => {
@@ -322,14 +323,15 @@ describe("issue #18-4 占位样式更暗但仍可读", () => {
     return { composer, out: () => chunks.join(""), stop: () => composer.stop() };
   }
 
-  test("占位文案不变，颜色是 grey + SGR 2（比正文暗）", () => {
+  test("占位文案不变，颜色是当前主题 grey + SGR 2（比正文暗）", () => {
     withColor(() => {
       const h = makeComposer();
       try {
+        const [gr, gg, gb] = palette.grey;
         const row = h.composer.compose().rows.find((r) => r.includes("输入消息")) ?? "";
         expect(stripAnsi(row)).toContain(PLACEHOLDER);
-        // grey = 130;165;140，叠 SGR 2（faint）
-        expect(row).toContain("\x1b[38;2;130;165;140m\x1b[2m");
+        // grey 叠 SGR 2（faint）
+        expect(row).toContain(`\x1b[38;2;${gr};${gg};${gb}m\x1b[2m`);
         // 不再是旧的 dimGreen（正文同族绿），否则「暗」得看不出来
         expect(row).not.toContain("\x1b[38;2;0;143;17m");
       } finally {
@@ -342,9 +344,10 @@ describe("issue #18-4 占位样式更暗但仍可读", () => {
     withColor(() => {
       const h = makeComposer();
       try {
+        const [wr, wg, wb] = palette.white;
         h.composer.handleKey("a", { ch: "a", name: "a" });
         const row = h.composer.compose().rows.find((r) => r.includes("❯")) ?? "";
-        expect(row).toContain("\x1b[38;2;236;237;236m"); // c.text：中性亮色，不跟品牌绿
+        expect(row).toContain(`\x1b[38;2;${wr};${wg};${wb}m`); // c.text：当前主题中性正文色
         expect(row).toContain("\x1b[7m"); // 光标反显
         expect(row).not.toContain("\x1b[2m"); // 正文不带 faint
       } finally {
@@ -353,14 +356,16 @@ describe("issue #18-4 占位样式更暗但仍可读", () => {
     });
   });
 
-  test("无色环境（NO_COLOR）下占位就是纯文本，不残留转义", () => {
+  test("无色环境（NO_COLOR）下占位就是纯文本框线行，不残留转义", () => {
     const prevNo = process.env["NO_COLOR"];
     process.env["NO_COLOR"] = "1";
     try {
       const h = makeComposer();
       try {
         const row = h.composer.compose().rows.find((r) => r.includes("输入消息")) ?? "";
-        expect(row).toBe(`❯  ${PLACEHOLDER}`);
+        expect(row).not.toContain("\x1b[");
+        expect(row.startsWith(`│ ❯  ${PLACEHOLDER}`)).toBe(true);
+        expect(row.endsWith("│")).toBe(true);
       } finally {
         h.stop();
       }

@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 
+import { stripAnsi } from "../src/tui/ansi.ts";
 import { Composer, type ComposerDeps, type ComposerStatus } from "../src/tui/composer.ts";
 import { COMMANDS } from "../src/input/commands.ts";
 
@@ -53,12 +54,12 @@ function makeHarness(): Harness {
   };
   const composer = new Composer(deps);
   composer.start();
-  const frame = (): string => composer.compose().rows.join("\n");
+  const frame = (): string => stripAnsi(composer.compose().rows.join("\n"));
   return {
     composer,
     submitted,
     frame,
-    inputLine: () => composer.compose().rows.find((r) => r.startsWith("❯ ")) ?? "",
+    inputLine: () => stripAnsi(composer.compose().rows.find((r) => stripAnsi(r).includes("❯ ")) ?? ""),
   };
 }
 
@@ -97,11 +98,11 @@ describe("issue #31 `/` 命令菜单", () => {
   test("↑↓ 移动高亮，不进历史", () => {
     const h = makeHarness();
     typeText(h, "/");
-    expect(h.frame()).toContain("❯ /help");
+    expect(h.frame()).toContain("▸ /help");
     special(h, { name: "down" });
-    expect(h.frame()).toContain("❯ /?");
+    expect(h.frame()).toContain("▸ /?");
     special(h, { name: "up" });
-    expect(h.frame()).toContain("❯ /help");
+    expect(h.frame()).toContain("▸ /help");
     // 缓冲区仍是 "/"，没有被历史改掉
     expect(h.inputLine()).toContain("/");
     h.composer.stop();

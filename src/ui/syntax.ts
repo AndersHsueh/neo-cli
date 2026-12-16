@@ -69,17 +69,17 @@ export function highlightCodeLine(line: string, lang: string): string {
   let i = 0;
   while (i < n) {
     if (allowSlash && line.startsWith("//", i)) {
-      out.push(c.muted(line.slice(i)));
+      out.push(c.synCom(line.slice(i)));
       break;
     }
     if (allowHash && line[i] === "#") {
-      out.push(c.muted(line.slice(i)));
+      out.push(c.synCom(line.slice(i)));
       break;
     }
     if (kind === "js" && line.startsWith("/*", i)) {
       const end = line.indexOf("*/", i + 2);
       const stop = end === -1 ? n : end + 2;
-      out.push(c.muted(line.slice(i, stop)));
+      out.push(c.synCom(line.slice(i, stop)));
       i = stop;
       continue;
     }
@@ -91,7 +91,7 @@ export function highlightCodeLine(line: string, lang: string): string {
         if (line[j] === q) { j++; break; }
         j++;
       }
-      out.push(c.accentMagenta(line.slice(i, j)));
+      out.push(c.synStr(line.slice(i, j)));
       i = j;
       continue;
     }
@@ -99,7 +99,7 @@ export function highlightCodeLine(line: string, lang: string): string {
     if (/[0-9]/.test(q) && (i === 0 || !isIdent(prev))) {
       let j = i;
       while (j < n && /[0-9._xXa-fA-F]/.test(line[j] ?? "")) j++;
-      out.push(c.tier("fast", line.slice(i, j)));
+      out.push(c.synNum(line.slice(i, j)));
       i = j;
       continue;
     }
@@ -107,7 +107,7 @@ export function highlightCodeLine(line: string, lang: string): string {
       let j = i + 1;
       while (j < n && isIdent(line[j] ?? "")) j++;
       const word = line.slice(i, j);
-      out.push(keywords.has(word) ? c.tool(word) : c.text(word));
+      out.push(keywords.has(word) ? c.synKw(word) : c.text(word));
       i = j;
       continue;
     }

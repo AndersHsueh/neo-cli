@@ -1,9 +1,32 @@
 /**
- * Matrix 主题层。
- * 全部使用 24 位真彩色（38;2;r;g;b），保证在真彩终端下呈现磷光绿。
+ * 现代 TUI 主题与等宽字符框渲染层。
+ * 全部使用 24 位真彩色（38;2 / 48;2），默认主题为暖炭陶墨（carbon），
+ * 支持通过 setTheme() / `/theme` 在 carbon（暖炭陶墨）、obsidian（曜石微光）、
+ * daylight（日光纸白）之间即时切换。
  */
 import { homedir } from "node:os";
 import { VERSION } from "../cli/version.ts";
+import {
+  DEFAULT_THEME,
+  THEME_PALETTES,
+  normalizeThemeName,
+  type Rgb,
+  type ThemeName,
+  type ThemePalette,
+} from "./themes.ts";
+
+export {
+  DEFAULT_THEME,
+  THEME_LIST,
+  THEME_PALETTES,
+  normalizeThemeName,
+  persistThemeSetting,
+  themeMeta,
+  type Rgb,
+  type ThemeMeta,
+  type ThemeName,
+  type ThemePalette,
+} from "./themes.ts";
 
 const esc = "\x1b[";
 const RESET = `${esc}0m`;
@@ -21,39 +44,32 @@ export const colorEnabled = (): boolean => {
   return process.stdout.isTTY === true;
 };
 
-/** 调色板。raw 为不含转义的 RGB 三元组，方便做渐变。 */
-export const palette = {
-  phosphor: [0, 255, 65] as const,       // 经典磷光绿
-  dimGreen: [0, 143, 17] as const,
-  midGreen: [0, 200, 52] as const,
-  iceGreen: [180, 255, 190] as const,   // 高亮亮绿
-  deadGreen: [0, 60, 20] as const,       // 网格/暗纹
-  amber: [255, 176, 0] as const,        // 警告
-  red: [255, 85, 85] as const,          // 错误
-  cyan: [0, 220, 220] as const,         // 工具名
-  magenta: [200, 120, 255] as const,     // 强调
-  /** 工作面正文：接近中性的亮色，不再带一抹磷光绿（E3）。 */
-  white: [236, 237, 236] as const,
-  grey: [130, 165, 140] as const,
-  /** 成功色：青绿，与品牌磷光绿 #00FF41 分开（E3）。 */
-  okTeal: [64, 196, 170] as const,
-  /** v0.4.2 tier 语义色：深思亮红 / 快速亮蓝 / 默认冰绿（平衡沿用 phosphor）。 */
-  tierDeep: [255, 59, 48] as const,
-  tierFast: [0, 200, 255] as const,
-  tierDefault: [180, 255, 190] as const,
-};
+let activeTheme: ThemeName = DEFAULT_THEME;
 
-type Role = keyof typeof palette;
+/** 当前生效调色板（setTheme 时原地更新，所有导入方即时联动）。 */
+export const palette: ThemePalette = { ...THEME_PALETTES[DEFAULT_THEME] };
 
-type Rgb = readonly [number, number, number];
+/** 获取当前主题规范名。 */
+export function getTheme(): ThemeName {
+  return activeTheme;
+}
+
+/** 切换当前主题（支持别名与中文名；非法值回退默认 carbon 并返回最终主题名）。 */
+export function setTheme(name: string | undefined | null): ThemeName {
+  const next = normalizeThemeName(name) ?? DEFAULT_THEME;
+  activeTheme = next;
+  Object.assign(palette, THEME_PALETTES[next]);
+  return next;
+}
+
+type Role = keyof ThemePalette;
 
 const wrap = (role: Role) => (s: string): string =>
-  colorEnabled() ? `${fg(...palette[role] as Rgb)}${s}${RESET}` : s;
+  colorEnabled() ? `${fg(...palette[role])}${s}${RESET}` : s;
 
 /**
- * tier → RGB（v0.4.2）。
- * `deep_reasoning` 用亮红、`fast` 亮蓝、`balanced` 磷光绿、`default` 冰绿；
- * 未知 tier 回退到平衡绿，保证旧配置/别名不会无颜色。
+ * tier → RGB。
+ * `deep_reasoning` 用鸢尾紫（解耦报错红）、`fast` 青蓝、`balanced` 品牌主色、`default` 中性次级。
  */
 export function tierRgb(tier: string): Rgb {
   switch (tier) {
@@ -70,14 +86,39 @@ export function tierRgb(tier: string): Rgb {
   }
 }
 
+function tierBgRgb(tier: string): Rgb {
+  switch (tier) {
+    case "deep_reasoning":
+    case "deep":
+      return palette.bgViolet;
+    case "fast":
+      return palette.bgInfo;
+    case "default":
+    case "auto":
+      return palette.bgSel;
+    default:
+      return palette.bgBrand;
+  }
+}
+
+/** 整行/局部背景色块：内部若有 RESET（\x1b[0m），重置后补回当前背景色以免色带断裂。 */
+function applyBg(bgRgb: Rgb, s: string): string {
+  if (!colorEnabled()) return s;
+  const code = bg(...bgRgb);
+  return `${code}${s.replaceAll(RESET, `${RESET}${code}`)}${RESET}`;
+}
+
 export const c = {
   reset: RESET,
 
   // 语义角色
   accent: wrap("phosphor"),
   dim: wrap("dimGreen"),
+  border: wrap("dimGreen"),
   mid: wrap("midGreen"),
+  ink2: wrap("midGreen"),
   bright: wrap("iceGreen"),
+  faint: wrap("deadGreen"),
   muted: wrap("grey"),
   text: wrap("white"),
 
@@ -85,30 +126,51 @@ export const c = {
   warn: wrap("amber"),
   err: wrap("red"),
   tool: wrap("cyan"),
-  think: wrap("dimGreen"),
+  info: wrap("cyan"),
+  think: wrap("grey"),
   accentMagenta: wrap("magenta"),
-  /** Matrix 绿（#00FF41）：剧情标题等语义化用法，与 accent 同色但表达不同含义。 */
+  violet: wrap("magenta"),
   matrix: wrap("phosphor"),
-  /** v0.4.2：档位语义色（deep 亮红 / balanced 绿 / fast 亮蓝 / default 冰绿）。 */
+  synKw: wrap("synKw"),
+  synStr: wrap("synStr"),
+  synNum: wrap("synNum"),
+  synCom: wrap("synCom"),
+
   tier: (tier: string, s: string): string =>
     colorEnabled() ? `${fg(...tierRgb(tier))}${s}${RESET}` : s,
 
+  /** 真实 ANSI 空格色块标签，如 ` balanced `、` deep_reasoning `。 */
+  tierBadge: (tier: string, label?: string): string => {
+    const text = ` ${label ?? tier} `;
+    if (!colorEnabled()) return `[${label ?? tier}]`;
+    return `${bg(...tierBgRgb(tier))}${fg(...tierRgb(tier))}${esc}1m${text}${RESET}`;
+  },
+
+  /** 行内代码柔和背景块。 */
+  inlineCode: (s: string): string =>
+    colorEnabled() ? `${bg(...palette.bgCode)}${fg(...palette.codeFg)} ${s} ${RESET}` : `\`${s}\``,
+
+  /** Diff 增删行色带。 */
+  diffAdd: (s: string): string =>
+    colorEnabled() ? `${bg(...palette.bgDiffAdd)}${fg(...palette.diffAddFg)}${s}${RESET}` : s,
+  diffDel: (s: string): string =>
+    colorEnabled() ? `${bg(...palette.bgDiffDel)}${fg(...palette.diffDelFg)}${s}${RESET}` : s,
+
+  /** 表面背景色带（用于用户回合、输入区、菜单选中行）。 */
+  bgBand: (s: string): string => applyBg(palette.bgBand, s),
+  bgSel: (s: string): string => applyBg(palette.bgSel, s),
+  bgWarn: (s: string): string => applyBg(palette.bgWarn, s),
+  bgChip: (bgRole: "bgBrand" | "bgViolet" | "bgInfo" | "bgWarn" | "bgErr" | "bgSel", fgRole: Role, s: string): string =>
+    colorEnabled() ? `${bg(...palette[bgRole])}${fg(...palette[fgRole])}${esc}1m${s}${RESET}` : s,
+
   bold: (s: string): string => (colorEnabled() ? `${esc}1m${s}${RESET}` : s),
   dimAttr: (s: string): string => (colorEnabled() ? `${esc}2m${s}${RESET}` : s),
-  /**
-   * issue #18：输入框占位文案的语义色 —— 比正文暗、但仍可读。
-   *
-   * 为什么不是单纯 `dim`（dimGreen #008F11）：那档在深色终端上跟正文（白色）比
-   * 已经够暗，但用户仍觉得「占位像内容」。这里再叠一层 SGR 2（faint），
-   * 让占位明确退到背景层；grey 保证叠 faint 之后仍有对比度（不是纯黑）。
-   * 只影响占位，正文/光标走 c.text + c.inverse，不受影响。
-   */
   placeholder: (s: string): string =>
     colorEnabled() ? `${fg(...palette.grey)}${esc}2m${s}${RESET}` : s,
   italic: (s: string): string => (colorEnabled() ? `${esc}3m${s}${RESET}` : s),
   inverse: (s: string): string => (colorEnabled() ? `${esc}7m${s}${RESET}` : s),
   onAccent: (s: string): string =>
-    colorEnabled() ? `${bg(0, 60, 20)}${fg(0, 255, 65)}${esc}1m${s}${RESET}` : s,
+    colorEnabled() ? `${bg(...palette.bgBrand)}${fg(...palette.phosphor)}${esc}1m${s}${RESET}` : s,
 
   raw: { fg, bg, RESET },
 };
@@ -127,66 +189,131 @@ export function glyph(): string {
 
 /** 生成一条水平分隔线。 */
 export function rule(width = 64, ch = "─"): string {
-  return c.dim(ch.repeat(Math.max(0, width)));
+  return c.border(ch.repeat(Math.max(0, width)));
 }
 
 /* ------------------------------------------------------------------ */
-/* 启动横幅（issue #83：圆角框线卡片）                                  */
+/* 等宽字符框与双端填充原语（Banner / Composer / 所有浮层共享 0px 对齐） */
 /* ------------------------------------------------------------------ */
 
-/** 卡片外宽上限：终端再宽也只画到 80 列。 */
-const BANNER_MAX_WIDTH = 80;
+/** 截断带 ANSI 的文本到 maxCols 显示列（不切断转义序列）。 */
+function clipAnsi(s: string, maxCols: number): string {
+  if (maxCols <= 0) return "";
+  if (displayWidth(s) <= maxCols) return s;
+  const plain = s.replace(ANSI_ESCAPE, "");
+  return truncate(plain, maxCols);
+}
 
-/** 有框阈值（含 40）：再窄就退化成无框纯文本，不硬画对不齐的框线。 */
+/**
+ * 把左右两段文本填入严格等于 width 列的单行（可选整行 ANSI 背景色带）。
+ * 保证去 ANSI 后 displayWidth === width（绝不超宽、绝不缩水）。
+ */
+export function fillRow(width: number, left: string, right = "", bgRgb?: Rgb): string {
+  const w = Math.max(1, Math.floor(width));
+  let r = right;
+  let rw = displayWidth(r);
+  if (rw > w - 2) {
+    r = rw > 0 ? clipAnsi(r, Math.max(0, w - 2)) : "";
+    rw = displayWidth(r);
+  }
+  const availLeft = Math.max(0, w - rw - (rw > 0 ? 1 : 0));
+  const l = displayWidth(left) <= availLeft ? left : clipAnsi(left, availLeft);
+  const lw = displayWidth(l);
+  const gap = Math.max(0, w - lw - rw);
+  const line = `${l}${" ".repeat(gap)}${r}`;
+  return bgRgb ? applyBg(bgRgb, line) : line;
+}
+
+/**
+ * 全宽顶边框：`╭─ <left> ────── <right> ─╮`（或无标签 `╭──────╮`）。
+ * 严格保证去 ANSI 后 displayWidth === width。
+ */
+export function boxTop(
+  width: number,
+  opts: { left?: string; right?: string; border?: (s: string) => string } = {},
+): string {
+  const w = Math.max(4, Math.floor(width));
+  const paint = opts.border ?? c.border;
+  let left = opts.left ?? "";
+  let right = opts.right ?? "";
+  let lw = displayWidth(left);
+  let rw = displayWidth(right);
+
+  const need = (): number => (lw > 0 ? 4 + lw : 1) + (rw > 0 ? 4 + rw : 1);
+  if (rw > 0 && need() + 1 > w) {
+    right = "";
+    rw = 0;
+  }
+  if (lw > 0 && need() + 1 > w) {
+    left = clipAnsi(left, Math.max(1, w - 6));
+    lw = displayWidth(left);
+  }
+
+  const lPart = lw > 0 ? `${paint("╭─")} ${left} ` : paint("╭");
+  const rPart = rw > 0 ? ` ${right} ${paint("─╮")}` : paint("╮");
+  const fixedW = (lw > 0 ? 4 + lw : 1) + (rw > 0 ? 4 + rw : 1);
+  const dashes = Math.max(0, w - fixedW);
+  return `${lPart}${paint("─".repeat(dashes))}${rPart}`;
+}
+
+/**
+ * 全宽内容行：`│ <left ... right> │`（内宽 = width - 4，总宽严格等于 width）。
+ */
+export function boxRow(
+  width: number,
+  left: string,
+  right = "",
+  opts: { border?: (s: string) => string; bg?: Rgb } = {},
+): string {
+  const w = Math.max(4, Math.floor(width));
+  const paint = opts.border ?? c.border;
+  const innerW = Math.max(0, w - 4);
+  const body = fillRow(innerW, left, right, opts.bg);
+  const pad = opts.bg ? applyBg(opts.bg, " ") : " ";
+  return `${paint("│")}${pad}${body}${pad}${paint("│")}`;
+}
+
+/** 全宽底边框：`╰──────╯`（总宽严格等于 width）。 */
+export function boxBottom(width: number, border: (s: string) => string = c.border): string {
+  const w = Math.max(2, Math.floor(width));
+  return border(`╰${"─".repeat(w - 2)}╯`);
+}
+
+/* ------------------------------------------------------------------ */
+/* 启动横幅（与输入框 100% 同宽，大写 NEO v<VERSION>）                  */
+/* ------------------------------------------------------------------ */
+
+const BANNER_FALLBACK_WIDTH = 80;
 const BANNER_BOX_MIN_WIDTH = 40;
-
-/** 卡片内左右留白（框线以内各 1 列）。 */
-const BANNER_PAD = 1;
-
-/** 默认开场的短提示（E2）。诊断字段不进这张卡片。 */
 const BANNER_HINT_SHORT = "/help · ? · Shift+Tab";
-
-/** verbose 卡片里的完整提示，文案固定。 */
+const BANNER_HINT_RICH_PARTS = [
+  ["/help", " 命令"],
+  ["?", " 快捷键"],
+  ["Shift+Tab", " 切模式"],
+] as const;
 const BANNER_HINT = "/help 查看命令 · ? 快捷键 · Shift+Tab 切换模式";
 
-/** 启动横幅的输入。列数 / cwd / 工具数 / MCP server 数都由组合根给。 */
 export type BannerOptions = {
   model: string;
   baseUrl: string;
   providerName?: string;
   modelTier?: string;
-  /**
-   * 终端列数。0 / undefined / 非正或按 Console 口径异常的值回落 80
-   * （与 `Console.width` 一致：`n > 20` 才采信）。
-   */
   columns?: number;
   cwd?: string;
-  /** 对用户可见的工具数（与 `/tools` 同口径，不含仅目录的 MCP 工具）。 */
   toolCount?: number;
-  /** 已配置的 MCP **server** 数（不是 `mcp__*` 工具数）。 */
   mcpServerCount?: number;
-  /** `~` 缩写用的 home；缺省 `os.homedir()`。 */
   home?: string;
-  /**
-   * true = 展开 provider / endpoint / tools·MCP（诊断卡）。
-   * 缺省 false：只留标题、`model〔tier〕· cwd`、短提示（E2）。
-   */
   verbose?: boolean;
+  /** 可选：右上角会话与 shell 摘要（如 `Neo#4 · zsh`）。 */
+  sessionTag?: string;
 };
 
-/** 终端列数 → 卡片外宽。口径与 `Console.width` 一致：`n > 20` 才采信。 */
+/** 终端列数 → 卡片外宽（取消 80 列硬顶，与输入框 100% 等宽）。 */
 function bannerOuterWidth(columns: number | undefined): number {
   const n = columns;
-  const cols = typeof n === "number" && n > 20 ? n : BANNER_MAX_WIDTH;
-  return Math.min(cols, BANNER_MAX_WIDTH);
+  return typeof n === "number" && Number.isFinite(n) && n > 20 ? Math.floor(n) : BANNER_FALLBACK_WIDTH;
 }
 
-/**
- * 路径展示：先把 home 缩成 `~`，再按可用列数做中间省略。
- *
- * 省略保留「头两段 + 末段」：用户认的是末段目录名，而头部能说明盘符/根目录。
- * 末段本身放不下时退回首段 + 省略号，绝不把整条路径截成无信息的前缀。
- */
 function shortenHomePath(p: string, home: string, max: number): string {
   const flat = p.replace(/\s+/g, " ").trim();
   const h = home.replace(/\/+$/, "");
@@ -201,10 +328,8 @@ function shortenHomePath(p: string, home: string, max: number): string {
   return displayWidth(short) <= max ? short : truncate(`${head}/…`, max);
 }
 
-/** 卡片内的一行内容：`label` 是固定的左栏，`value` 是可变值。 */
 type BannerField = { label: string; value: string };
 
-/** 运行信息与提示（无框时按原样输出，有框时套进卡片）。 */
 function bannerFields(opts: BannerOptions): BannerField[] {
   const fields: BannerField[] = [];
   if (opts.providerName !== undefined) {
@@ -221,17 +346,11 @@ function bannerToolsSummary(opts: BannerOptions): string {
   return `${opts.toolCount ?? 0} tools · ${opts.mcpServerCount ?? 0} MCP`;
 }
 
-/** 首行：Matrix 绿品牌 + 版本号。 */
+/** 首行左侧：大写 NEO 品牌主色 + 版本号。 */
 function bannerTitle(): string {
-  return `${c.accent("neo")} ${c.dim(`v${VERSION}`)}`;
+  return `${c.bold(c.accent("NEO"))} ${c.muted(`v${VERSION}`)}`;
 }
 
-/**
- * 按显示列把一行文本折成多行（在 ` · ` 分隔处断，不切词）。
- *
- * 提示文案是契约原文，窄卡片里宁可折成两行也不能截成 `Shift+T…`。
- * 只在分隔符处断行，避免把 `Shift+Tab` 拆开。
- */
 function wrapByWidth(s: string, max: number, sep = " · "): string[] {
   if (displayWidth(s) <= max) return [s];
   const parts = s.split(sep);
@@ -241,7 +360,6 @@ function wrapByWidth(s: string, max: number, sep = " · "): string[] {
     const next = cur === "" ? part : `${cur}${sep}${part}`;
     if (cur !== "" && displayWidth(next) > max) {
       out.push(cur);
-      // 分隔符跟到下一行开头，折行后仍能拼回原文（不丢 `·`）。
       const resumed = `${sep.trimStart()}${part}`;
       cur = displayWidth(resumed) <= max ? resumed : part;
     } else {
@@ -249,103 +367,90 @@ function wrapByWidth(s: string, max: number, sep = " · "): string[] {
     }
   }
   if (cur !== "") out.push(cur);
-  // 单段本身就超宽（没有分隔符可断）：只能按列截断。
   return out.flatMap((l) => (displayWidth(l) <= max ? [l] : [truncate(l, max)]));
 }
 
-/**
- * 默认开场（E2）：标题 + 版本、一行 `model〔tier〕· cwd`、短提示。
- * endpoint / provider / tools·MCP 不进卡片（`/status` 或 `verbose`）。
- *
- * 外宽与 `< 40` 无框退化跟诊断卡相同。有效信息行不超过 6。
- * 底部仍是一个空格行，让 dock 把输入框顶线隔开。
- */
+function slimHintLine(room: number): string {
+  const richPlain = BANNER_HINT_RICH_PARTS.map(([k, d]) => `${k}${d}`).join("  ·  ");
+  if (displayWidth(richPlain) <= room) {
+    return BANNER_HINT_RICH_PARTS
+      .map(([k, d]) => `${c.bold(c.ink2(k))}${c.muted(d)}`)
+      .join(c.faint("  ·  "));
+  }
+  return c.muted(BANNER_HINT_SHORT);
+}
+
 function bannerSlim(opts: BannerOptions): string {
   const width = bannerOuterWidth(opts.columns);
   const home = opts.home ?? homedir();
   const cwdFull = opts.cwd ?? process.cwd();
-  const tier = opts.modelTier ? `〔${opts.modelTier}〕` : "";
+  const tier = opts.modelTier;
   const lines: string[] = [];
   if (width < BANNER_BOX_MIN_WIDTH) {
     const cwd = shortenHomePath(cwdFull, home, 1024);
-    lines.push(bannerTitle());
-    lines.push(c.text(`${opts.model}${tier} · ${cwd}`));
+    const tierText = tier ? ` [${tier}]` : "";
+    lines.push(opts.sessionTag ? `${bannerTitle()} ${c.faint(`· ${opts.sessionTag}`)}` : bannerTitle());
+    lines.push(`${c.bold(c.text(opts.model))}${tierText ? ` ${c.tier(tier!, tierText.trim())}` : ""}${c.faint(" · ")}${c.ink2(cwd)}`);
     lines.push(c.muted(BANNER_HINT_SHORT));
   } else {
-    const room = width - 2 - BANNER_PAD * 2;
-    const inner = room + BANNER_PAD * 2;
-    const row = (body: string): string => {
-      const fitted = displayWidth(body) <= room ? body : truncate(body, room);
-      return `${c.dim("│")}${" ".repeat(BANNER_PAD)}${padEndW(fitted, room)}${" ".repeat(BANNER_PAD)}${c.dim("│")}`;
-    };
-    const fixed = `${opts.model}${tier} · `;
-    const cwdRoom = Math.max(1, room - displayWidth(fixed));
-    let identity = `${fixed}${shortenHomePath(cwdFull, home, cwdRoom)}`;
-    if (displayWidth(identity) > room) identity = truncate(identity, room);
-    lines.push(c.dim(`╭${"─".repeat(inner)}╮`));
-    lines.push(row(bannerTitle()));
-    lines.push(row(c.text(identity)));
-    lines.push(row(c.muted(BANNER_HINT_SHORT)));
-    lines.push(c.dim(`╰${"─".repeat(inner)}╯`));
+    const room = width - 4;
+    const tierBadge = tier ? `  ${c.tierBadge(tier)}` : "";
+    const modelStr = c.bold(c.text(opts.model));
+    const sep = c.faint("  ·  ");
+    const fixedW = displayWidth(modelStr) + displayWidth(tierBadge) + displayWidth(sep);
+    const cwdRoom = Math.max(1, room - fixedW);
+    const cwd = shortenHomePath(cwdFull, home, cwdRoom);
+    const identity = `${modelStr}${tierBadge}${sep}${c.ink2(cwd)}`;
+    const tag = opts.sessionTag ? c.muted(opts.sessionTag) : "";
+
+    lines.push(boxTop(width));
+    lines.push(boxRow(width, bannerTitle(), tag, { bg: palette.bgBand }));
+    lines.push(boxRow(width, identity, "", { bg: palette.bgBand }));
+    lines.push(boxRow(width, slimHintLine(room), "", { bg: palette.bgBand }));
+    lines.push(boxBottom(width));
   }
   lines.push(" ");
   return lines.join("\n");
 }
 
 /**
- * 启动横幅（issue #83）：圆角框线卡片。
- *
- * 默认是安静身份卡（`bannerSlim`）。`verbose: true` 才展开诊断字段。
- *
- * 外宽 = `min(终端列数, 80)`；`< 40` 列退化为无框纯文本。
- * 框线行去掉 ANSI 后的显示宽度恒等于外宽，右边框永远落在最后一列 ——
- * 内容一律先按 `displayWidth` 收敛到内宽再补空格，中文/emoji 不会把框顶歪。
- *
- * 底部固定以一个空格行结束（不是空串）：dock 的 wrapAnsi 会忽略尾部空串，
- * 空格行才能稳定落成空行，把输入框顶线隔开。
+ * 启动横幅：与输入框 100% 同宽，大写 NEO v<VERSION>，`< 40` 列退化无框。
  */
 export function banner(opts: BannerOptions): string {
   if (!opts.verbose) return bannerSlim(opts);
   const width = bannerOuterWidth(opts.columns);
   const home = opts.home ?? homedir();
   const fields = bannerFields(opts);
-
   const lines: string[] = [];
+
   if (width < BANNER_BOX_MIN_WIDTH) {
-    // 窄终端：不画框，但信息一条不少。无框行不必卡终端宽度，提示保持单行原文。
     lines.push(bannerTitle());
     for (const f of fields) {
       const value = f.label === "cwd" ? shortenHomePath(f.value, home, 1024) : f.value;
-      lines.push(`${c.dim(`${f.label} `)}${c.text(value)}`);
+      lines.push(`${c.muted(`${f.label} `)}${c.text(value)}`);
     }
     lines.push(c.muted(BANNER_HINT));
     lines.push(c.muted(bannerToolsSummary(opts)));
   } else {
-    // 提示是契约原文。40 列内宽不够一整行（原文 46 列）时按 ` · ` 折行，不截断。
-    const room = width - 2 - BANNER_PAD * 2;
-    const inner = room + BANNER_PAD * 2;
-    // padEndW 只补空格不截断。先把 body 收敛到内宽，再补空格 ——
-    // 超长 provider / model / endpoint / 工具摘要也不能把右边框顶出外宽。
-    const row = (body: string): string => {
-      const fitted = displayWidth(body) <= room ? body : truncate(body, room);
-      return `${c.dim("│")}${" ".repeat(BANNER_PAD)}${padEndW(fitted, room)}${" ".repeat(BANNER_PAD)}${c.dim("│")}`;
-    };
+    const room = width - 4;
     const labelWidth = Math.max(...fields.map((f) => displayWidth(f.label)));
     const valueMax = Math.max(0, room - labelWidth - 1);
-    lines.push(c.dim(`╭${"─".repeat(inner)}╮`));
-    lines.push(row(truncate(bannerTitle(), room)));
+    const tag = opts.sessionTag ? c.muted(opts.sessionTag) : "";
+    lines.push(boxTop(width));
+    lines.push(boxRow(width, bannerTitle(), tag, { bg: palette.bgBand }));
     for (const f of fields) {
-      const label = c.dim(padEndW(f.label, labelWidth));
+      const label = c.muted(padEndW(f.label, labelWidth));
       const rawValue = f.label === "cwd"
         ? shortenHomePath(f.value, home, valueMax)
         : truncate(f.value, valueMax);
-      lines.push(row(`${label} ${c.text(rawValue)}`));
+      lines.push(boxRow(width, `${label} ${c.text(rawValue)}`, "", { bg: palette.bgBand }));
     }
-    for (const hint of wrapByWidth(BANNER_HINT, room)) lines.push(row(c.muted(hint)));
-    lines.push(row(c.muted(truncate(bannerToolsSummary(opts), room))));
-    lines.push(c.dim(`╰${"─".repeat(inner)}╯`));
+    for (const hint of wrapByWidth(BANNER_HINT, room)) {
+      lines.push(boxRow(width, c.muted(hint), "", { bg: palette.bgBand }));
+    }
+    lines.push(boxRow(width, c.muted(truncate(bannerToolsSummary(opts), room)), "", { bg: palette.bgBand }));
+    lines.push(boxBottom(width));
   }
-  // 底部用「一个空格行」而不是空串：dock 的 wrapAnsi 会忽略尾部空串。
   lines.push(" ");
   return lines.join("\n");
 }
@@ -359,41 +464,25 @@ export function hostOf(u: string): string {
   }
 }
 
-/**
- * 零宽 ANSI 转义，不占显示宽度。
- *
- * 只认 SGR（`\x1b[...m`）是不够的：OSC 序列（`\x1b]...BEL` / `\x1b]...ST`，超链接、
- * 窗口标题都用它）的正文是普通字符，漏掉就会被当成可见文本计入宽度。
- * 例：`\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\` 实际只显示 4 列，漏剥会算成 22 列。
- *
- * 覆盖：CSI（含 SGR）、OSC（BEL 或 ST 结尾）、以及两字符的 `\x1b<单字符>` 转义。
- */
 const ANSI_ESCAPE =
   /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]|\x1b/g;
 
-/** combining / format 字符（宽度 0）。 */
 const ZERO_WIDTH = /\p{Mn}|\p{Me}|\p{Cf}/u;
 
-/** 是否 emoji 主体区（终端按 2 列渲染）。 */
 function isEmojiBase(cp: number): boolean {
   return (
-    (cp >= 0x1f000 && cp <= 0x1faff) || // emoji / 补充符号
-    (cp >= 0x1f1e6 && cp <= 0x1f1ff) || // 区域指示符（国旗）
-    (cp >= 0x1f3fb && cp <= 0x1f3ff) // 肤色修饰
+    (cp >= 0x1f000 && cp <= 0x1faff) ||
+    (cp >= 0x1f1e6 && cp <= 0x1f1ff) ||
+    (cp >= 0x1f3fb && cp <= 0x1f3ff)
   );
 }
 
-/**
- * 单个 code point 的显示宽度（近似 wcwidth）：
- * CJK/全角 2，emoji 2，combining/format/ZWJ/VS 0，其余 1。
- * 注意：VS16/ZWJ 需要 grapheme 级判断，见 `graphemeWidth` / `displayWidth`。
- */
 export function charWidth(ch: string): number {
   const cp = ch.codePointAt(0) ?? 0;
-  if (cp < 0x20 || cp === 0x7f) return 0; // 控制字符不占显示列（换行/制表由上层处理）
-  if (cp === 0x200b || cp === 0x200d) return 0; // 零宽空格 / ZWJ
-  if (cp >= 0xfe00 && cp <= 0xfe0f) return 0; // variation selectors
-  if (cp === 0x20e3) return 0; // combining enclosing keycap
+  if (cp < 0x20 || cp === 0x7f) return 0;
+  if (cp === 0x200b || cp === 0x200d) return 0;
+  if (cp >= 0xfe00 && cp <= 0xfe0f) return 0;
+  if (cp === 0x20e3) return 0;
   if (ZERO_WIDTH.test(ch)) return 0;
   if (isEmojiBase(cp)) return 2;
   return (cp >= 0x1100 && cp <= 0x115f) ||
@@ -407,7 +496,6 @@ export function charWidth(ch: string): number {
     : 1;
 }
 
-/** grapheme cluster 切分（emoji ZWJ / 组合字符不拆开）。 */
 const SEGMENTER: { segment(input: string): Iterable<{ segment: string }> } | null =
   typeof Intl !== "undefined" && "Segmenter" in Intl
     ? (new (Intl as unknown as { Segmenter: new (l?: string, o?: { granularity: string }) => { segment(input: string): Iterable<{ segment: string }> } }).Segmenter(undefined, { granularity: "grapheme" }))
@@ -418,28 +506,23 @@ export function graphemes(s: string): string[] {
   return Array.from(s);
 }
 
-/** 一个 grapheme cluster 的显示宽度（VS16/ZWJ/国旗/组合字符按终端实际列数）。 */
 export function graphemeWidth(g: string): number {
   const cps = Array.from(g);
   if (cps.length === 0) return 0;
   if (cps.length === 1) return charWidth(cps[0] as string);
-  // 国旗（两个区域指示符）整体 2 列
-  if (cps.length === 2 && cps.every((c) => {
-    const cp = c.codePointAt(0) ?? 0;
+  if (cps.length === 2 && cps.every((ch) => {
+    const cp = ch.codePointAt(0) ?? 0;
     return cp >= 0x1f1e6 && cp <= 0x1f1ff;
   })) return 2;
   const hasVs16 = cps.includes("\ufe0f");
   const hasZwj = cps.includes("\u200d");
-  const emojiBase = cps.some((c) => isEmojiBase(c.codePointAt(0) ?? 0));
-  // 组合序列：所有码点都是 0 宽 → 0
-  const allZero = cps.every((c) => charWidth(c) === 0);
+  const emojiBase = cps.some((ch) => isEmojiBase(ch.codePointAt(0) ?? 0));
+  const allZero = cps.every((ch) => charWidth(ch) === 0);
   if (allZero) return 0;
   if (hasVs16 || hasZwj || emojiBase) return 2;
-  // 其余（如 e + combining acute）：取 base 宽度
   return charWidth(cps[0] as string);
 }
 
-/** 终端可视宽度（忽略 ANSI；按 grapheme 计算，emoji/组合字符不低估）。 */
 export function displayWidth(s: string): number {
   let w = 0;
   for (const g of graphemes(s.replace(ANSI_ESCAPE, ""))) w += graphemeWidth(g);
@@ -451,13 +534,6 @@ export function padEndW(s: string, width: number): string {
   return pad > 0 ? s + " ".repeat(pad) : s;
 }
 
-/**
- * 按**显示列**截断（v0.2.3 D2）。
- *
- * 旧实现按 code unit 切：`truncate("中文内容很长的字符串", 10)` 返回 20 列，
- * 窄终端里右侧被折断、行对不齐。省略号本身占 1 列，故预算为 max-1。
- * 输入约定为纯文本；带 ANSI 着色时先剥掉转义再切（绝不切半个转义序列）。
- */
 export function truncate(s: string, max: number): string {
   if (!Number.isFinite(max) || max <= 0) return "";
   if (displayWidth(s) <= max) return s;
@@ -473,26 +549,15 @@ export function truncate(s: string, max: number): string {
   return `${out}…`;
 }
 
-/**
- * 列表里的 prompt：折成一行，按显示列截断（省略号占 1 列）。
- * 不按 UTF-16 码元切，避免中文或 emoji 在窄终端里超宽、或切断代理对。
- */
 export function fitPrompt(prompt: string, maxCols: number): string {
   const flat = prompt.replace(/\s+/g, " ").trim();
   return truncate(flat, maxCols);
 }
 
-/**
- * 列表用的终端列数。与 /tasks、/rewind 相同：大于 20 才采信，否则 80。
- */
 export function listColumns(width?: number): number {
   return typeof width === "number" && Number.isFinite(width) && width > 20 ? Math.floor(width) : 80;
 }
 
-/**
- * 列表行里，前缀之后的 prompt / 文案按显示列放进剩余宽度。
- * 剩余至少 4 列，与 /tasks、/rewind 一致。省略号由 truncate 占 1 列。
- */
 export function fitAfterPrefix(prefix: string, text: string, width?: number): string {
   const room = Math.max(4, listColumns(width) - displayWidth(prefix));
   return fitPrompt(text, room);

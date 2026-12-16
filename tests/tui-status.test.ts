@@ -36,26 +36,39 @@ const snap = (over: Partial<StatusSnapshot> = {}): StatusSnapshot => ({
   ...over,
 });
 
-/** 全量字段的纯文本（宽度 86；tok·主 比旧的 tok 多 3 列）。 */
-const FULL =
-  "v0.4.54 · deepseek-flash · balanced · ask · ⎇ main · ctx ▓▓░░░ 42% · 0:42 · 12k tok·主";
+/** 全量左区 + 右区双区紧凑版（宽 86 列）：左区 50 列 + 3 空格弹性区 + 右区 33 列。 */
+const LEFT_FULL = "v0.4.54 · ⎇ main · deepseek-flash · balanced · ask";
+const RIGHT_FULL = "12k tok·主 · 0:42 · ctx ━━─── 42%";
+const FULL = `${LEFT_FULL}   ${RIGHT_FULL}`;
 
-describe("S1a 字段顺序与精确拼接", () => {
-  test("S1a 完整状态行：model · tier · mode · ⎇ branch · ctx bar % · elapsed · tok", () => {
-    expect(renderStatus(snap())).toBe(FULL);
+describe("S1a 字段顺序与左右双区拼接", () => {
+  test("S1a 宽屏左右双区弹性对齐（总宽精确等于 width）", () => {
+    const out = renderStatus(snap({ width: 120 }));
+    expect(displayWidth(out)).toBe(120);
+    expect(out.startsWith(LEFT_FULL)).toBe(true);
+    expect(out.endsWith(RIGHT_FULL)).toBe(true);
   });
 
-  test("S1a 全宽 86 列恰好放下所有字段", () => {
+  test("S1a 全宽 86 列恰好放下所有字段（紧凑拼接）", () => {
     expect(displayWidth(FULL)).toBe(86);
     expect(renderStatus(snap({ width: 86 }))).toBe(FULL);
   });
 
+  test("S1a projectLabel 优先于旧 version 字段，展示当前打开项目版本号", () => {
+    const out = renderStatus(snap({ projectLabel: "acme-api v1.4.2", version: "0.5.8", width: 120 }));
+    expect(out).toContain("acme-api v1.4.2");
+    expect(out).not.toContain("v0.5.8");
+    expect(displayWidth(out)).toBe(120);
+  });
+
   test("S1a 可选字段缺省：mode/branch 不出现在拼接里", () => {
-    expect(
-      renderStatus(
-        snap({ mode: undefined, branch: null, elapsedMs: 0, active: false, tokensTotal: 0 }),
-      ),
-    ).toBe("v0.4.54 · deepseek-flash · balanced · ctx ▓▓░░░ 42% · 0:00 · 0 tok·主");
+    const out = renderStatus(
+      snap({ mode: undefined, branch: null, elapsedMs: 0, active: false, tokensTotal: 0, width: 70 }),
+    );
+    expect(out).toContain("v0.4.54 · deepseek-flash · balanced");
+    expect(out).toContain("0 tok·主 · 0:00 · ctx ━━─── 42%");
+    expect(out).not.toContain("⎇");
+    expect(displayWidth(out)).toBeLessThanOrEqual(70);
   });
 
   test("S1a branch 为 null / 空串 / 纯空白都不显示", () => {
@@ -73,39 +86,39 @@ describe("S1a 字段顺序与精确拼接", () => {
 });
 
 describe("S1b ctx 进度条与百分比", () => {
-  test("S1b 0/0.42/1 的三段进度条", () => {
-    expect(progressBar(0)).toBe("░░░░░");
-    expect(progressBar(0.42)).toBe("▓▓░░░");
-    expect(progressBar(1)).toBe("▓▓▓▓▓");
+  test("S1b 0/0.42/1 的三段进度条（━/─）", () => {
+    expect(progressBar(0)).toBe("─────");
+    expect(progressBar(0.42)).toBe("━━───");
+    expect(progressBar(1)).toBe("━━━━━");
   });
 
   test("S1b 四舍五入（0.5 进位、0.1 进 1 格）", () => {
-    expect(progressBar(0.5)).toBe("▓▓▓░░");
-    expect(progressBar(0.1)).toBe("▓░░░░");
+    expect(progressBar(0.5)).toBe("━━━──");
+    expect(progressBar(0.1)).toBe("━────");
   });
 
   test("S1b >1 clamp 到满格、<0 clamp 到空格、NaN 按 0", () => {
-    expect(progressBar(1.4)).toBe("▓▓▓▓▓");
-    expect(progressBar(-0.3)).toBe("░░░░░");
-    expect(progressBar(Number.NaN)).toBe("░░░░░");
+    expect(progressBar(1.4)).toBe("━━━━━");
+    expect(progressBar(-0.3)).toBe("─────");
+    expect(progressBar(Number.NaN)).toBe("─────");
   });
 
   test("S1b 自定义格数", () => {
-    expect(progressBar(0.55, 10)).toBe("▓▓▓▓▓▓░░░░");
-    expect(progressBar(0.5, 3)).toBe("▓▓░");
+    expect(progressBar(0.55, 10)).toBe("━━━━━━────");
+    expect(progressBar(0.5, 3)).toBe("━━─");
     expect(progressBar(0.5, 0)).toBe("");
   });
 
   test("S1b 百分比取整 + 一位小数不存在", () => {
-    expect(renderStatus(snap({ ctxUsage: 0.426 }))).toContain("ctx ▓▓░░░ 43%");
-    expect(renderStatus(snap({ ctxUsage: 1 }))).toContain("ctx ▓▓▓▓▓ 100%");
-    expect(renderStatus(snap({ ctxUsage: 0.004 }))).toContain("ctx ░░░░░ 0%");
-    expect(renderStatus(snap({ ctxUsage: -0.2 }))).toContain("ctx ░░░░░ 0%");
-    expect(renderStatus(snap({ ctxUsage: Number.NaN }))).toContain("ctx ░░░░░ 0%");
+    expect(renderStatus(snap({ ctxUsage: 0.426 }))).toContain("ctx ━━─── 43%");
+    expect(renderStatus(snap({ ctxUsage: 1 }))).toContain("ctx ━━━━━ 100%");
+    expect(renderStatus(snap({ ctxUsage: 0.004 }))).toContain("ctx ───── 0%");
+    expect(renderStatus(snap({ ctxUsage: -0.2 }))).toContain("ctx ───── 0%");
+    expect(renderStatus(snap({ ctxUsage: Number.NaN }))).toContain("ctx ───── 0%");
   });
 
   test("S1b ctx>100% 显示 >100% 而不是 123%", () => {
-    expect(renderStatus(snap({ ctxUsage: 1.234 }))).toContain("ctx ▓▓▓▓▓ >100%");
+    expect(renderStatus(snap({ ctxUsage: 1.234 }))).toContain("ctx ━━━━━ >100%");
     expect(renderStatus(snap({ ctxUsage: 1.0001 }))).toContain(">100%");
     // 恰好 1 是 100%，不是 >100%
     expect(renderStatus(snap({ ctxUsage: 1 }))).not.toContain(">100%");
@@ -231,16 +244,16 @@ describe("S1d token 格式", () => {
 describe("S1e 优先级与丢弃顺序", () => {
   test("S1e 优先级数值固定", () => {
     const segs = statusSegments(snap({ queueCount: 2 }));
-    expect(segs.map((s) => s.priority)).toEqual([100, 100, 90, 80, 50, 70, 60, 40, 30]);
+    expect(segs.map((s) => s.priority)).toEqual([85, 50, 100, 90, 80, 40, 60, 70, 30]);
     expect(segs.map((s) => s.text)).toEqual([
       "v0.4.54",
+      "⎇ main",
       "deepseek-flash",
       "balanced",
       "ask",
-      "⎇ main",
-      "ctx ▓▓░░░ 42%",
-      "0:42",
       "12k tok·主",
+      "0:42",
+      "ctx ━━─── 42%",
       "⇥ 2 排队",
     ]);
   });
@@ -249,11 +262,11 @@ describe("S1e 优先级与丢弃顺序", () => {
     const segs = statusSegments(snap({ queueCount: 2 }));
     expect(segs.map((s) => s.role)).toEqual([
       "muted",
+      "muted",
       "accent",
       "tier",
       "text",
       "muted",
-      "dim",
       "text",
       "dim",
       "warn",
@@ -261,36 +274,48 @@ describe("S1e 优先级与丢弃顺序", () => {
   });
 
   test("S1e ctx 接近上限 / 超限用 warn，非活动时长用 muted", () => {
-    expect(statusSegments(snap({ ctxUsage: 0.95 }))[5]?.role).toBe("warn");
-    expect(statusSegments(snap({ ctxUsage: 1.2 }))[5]?.role).toBe("warn");
-    expect(statusSegments(snap({ active: false }))[6]?.role).toBe("muted");
+    expect(statusSegments(snap({ ctxUsage: 0.95 })).find((s) => s.text.startsWith("ctx "))?.role).toBe("warn");
+    expect(statusSegments(snap({ ctxUsage: 1.2 })).find((s) => s.text.startsWith("ctx "))?.role).toBe("warn");
+    expect(statusSegments(snap({ active: false })).find((s) => s.text === "0:42")?.role).toBe("muted");
   });
 
   test("S1e 宽度不足按优先级从低到高丢字段（97→90→86→82）", () => {
-    // 97 列：queue 也放得下（86 + 3 + 8）；90 列：queue(30) 先被丢
+    // 97 列：queue 也放得下（86 + 3 + 8 = 97）
     expect(renderStatus(snap({ queueCount: 2, width: 97 }))).toBe(`${FULL} · ⇥ 2 排队`);
-    expect(renderStatus(snap({ queueCount: 2, width: 90 }))).toBe(FULL);
+    // 90 列：queue(30) 先被丢，左右双区撑满 90 列
+    const w90 = renderStatus(snap({ queueCount: 2, width: 90 }));
+    expect(displayWidth(w90)).toBe(90);
+    expect(w90).not.toContain("排队");
+    expect(w90).toContain("12k tok·主");
     // 82 列：tokens(40) 被丢（86 > 82）
-    expect(renderStatus(snap({ width: 82 }))).toBe(
-      "v0.4.54 · deepseek-flash · balanced · ask · ⎇ main · ctx ▓▓░░░ 42% · 0:42",
-    );
+    const w82 = renderStatus(snap({ width: 82 }));
+    expect(displayWidth(w82)).toBeLessThanOrEqual(82);
+    expect(w82).not.toContain("tok");
+    expect(w82).toContain("⎇ main");
+    expect(w82).toContain("0:42");
   });
 
   test("S1e/S2a 60 列：丢 queue→tokens→branch，结果 ≤60 且不折行", () => {
     const out = renderStatus(snap({ queueCount: 1, width: 60 }));
-    expect(out).toBe("v0.4.54 · deepseek-flash · balanced · ask · ctx ▓▓░░░ 42%");
     expect(displayWidth(out)).toBeLessThanOrEqual(60);
+    expect(out).not.toContain("排队");
+    expect(out).not.toContain("tok");
+    expect(out).not.toContain("⎇");
+    expect(out).toContain("deepseek-flash");
+    expect(out).toContain("ctx ━━─── 42%");
   });
 
   test("S1e/S2b 40 列：继续丢 elapsed→mode", () => {
     const out = renderStatus(snap({ width: 40 }));
-    expect(out).toBe("v0.4.54 · deepseek-flash · ctx ▓▓░░░ 42%");
     expect(displayWidth(out)).toBeLessThanOrEqual(40);
+    expect(out).toContain("deepseek-flash");
+    expect(out).toContain("ctx ━━─── 42%");
+    expect(out).not.toContain("0:42");
   });
 
-  test("S1e/S2b 20 列：保底 model · ctx，model 用 … 截断", () => {
+  test("S1e/S2b 20 列：保底 model + ctx，model 用 … 截断", () => {
     const out = renderStatus(snap({ width: 20 }));
-    expect(out).toBe("dee… · ctx ▓▓░░░ 42%");
+    expect(out).toBe("dee…   ctx ━━─── 42%");
     expect(displayWidth(out)).toBe(20);
   });
 
@@ -306,30 +331,31 @@ describe("S1e 优先级与丢弃顺序", () => {
 
 describe("S1f CJK 宽度", () => {
   test("S1f CJK 分支名按显示宽度参与丢弃（不按 UTF-16 长度）", () => {
-    // 全量显示宽度 = 7+14+8+3+13+13+4+10 + 7*3(分隔) = 93（tok·主 为 10 列）
+    // 全量显示宽度 = 57(左) + 3 + 33(右) = 93
     const all = renderStatus(snap({ branch: "功能/状态条", width: 93 }));
     expect(displayWidth(all)).toBe(93);
     expect(all).toContain("⎇ 功能/状态条");
     expect(all).toContain("tok");
 
-    // 88 列：按显示宽度应丢 tokens（93>88→80）；按 code unit 会误判而保留 tokens
+    // 88 列：按显示宽度应丢 tokens（93>88）；按 code unit 会误判而保留 tokens
     const out = renderStatus(snap({ branch: "功能/状态条", width: 88 }));
-    expect(out).toBe(
-      "v0.4.54 · deepseek-flash · balanced · ask · ⎇ 功能/状态条 · ctx ▓▓░░░ 42% · 0:42",
-    );
-    expect(displayWidth(out)).toBe(80);
+    expect(displayWidth(out)).toBeLessThanOrEqual(88);
+    expect(out).toContain("⎇ 功能/状态条");
+    expect(out).toContain("0:42");
     expect(out).not.toContain("tok");
   });
 });
 
 describe("S1g queue", () => {
   test("S1g queueCount>0 追加 ⇥ N 排队", () => {
-    expect(renderStatus(snap({ queueCount: 2 }))).toBe(`${FULL} · ⇥ 2 排队`);
+    const out = renderStatus(snap({ queueCount: 2 }));
+    expect(out).toContain("⇥ 2 排队");
+    expect(displayWidth(out)).toBe(120);
   });
 
   test("S1g queueCount=0/undefined 不显示", () => {
-    expect(renderStatus(snap({ queueCount: 0 }))).toBe(FULL);
-    expect(renderStatus(snap())).toBe(FULL);
+    expect(renderStatus(snap({ queueCount: 0 }))).not.toContain("排队");
+    expect(renderStatus(snap())).not.toContain("排队");
   });
 
   test("S1g queue 先于 tokens 被丢弃", () => {
@@ -340,45 +366,49 @@ describe("S1g queue", () => {
 });
 
 describe("S1i 待办摘要（issue #10）", () => {
-  test("S1i 有摘要时出现在 tokens 之后、queue 之前", () => {
-    expect(renderStatus(snap({ todosSummary: "✓2/5" }))).toBe(`${FULL} · ✓2/5`);
-    expect(renderStatus(snap({ todosSummary: "✓2/5", queueCount: 1 }))).toBe(
-      `${FULL} · ✓2/5 · ⇥ 1 排队`,
-    );
+  test("S1i 有摘要时出现在右区、queue 在末尾", () => {
+    const withTodos = renderStatus(snap({ todosSummary: "✓2/5" }));
+    expect(withTodos).toContain("✓2/5 · 12k tok·主");
+    const withBoth = renderStatus(snap({ todosSummary: "✓2/5", queueCount: 1 }));
+    expect(withBoth).toContain("✓2/5");
+    expect(withBoth.endsWith("⇥ 1 排队")).toBe(true);
     const segs = statusSegments(snap({ todosSummary: "✓2/5" }));
     expect(segs.map((s) => s.text)).toContain("✓2/5");
     expect(segs.find((s) => s.text === "✓2/5")?.priority).toBe(35);
   });
 
   test("S1i 无摘要（null / undefined / 空串）不出现", () => {
-    expect(renderStatus(snap({ todosSummary: null }))).toBe(FULL);
-    expect(renderStatus(snap())).toBe(FULL);
-    expect(renderStatus(snap({ todosSummary: "" }))).toBe(FULL);
+    expect(renderStatus(snap({ todosSummary: null }))).not.toContain("✓");
+    expect(renderStatus(snap())).not.toContain("✓");
+    expect(renderStatus(snap({ todosSummary: "" }))).not.toContain("✓");
   });
 
   test("S1i 窄屏可丢弃：先丢 queue(30)，再丢 todos(35)，再丢 tokens(40)", () => {
     // 全量 + 待办 = 86 + 3 + 4 = 93 列
-    expect(renderStatus(snap({ todosSummary: "✓2/5", width: 93 }))).toBe(`${FULL} · ✓2/5`);
-    // 93 列：全量+待办+queue = 93+3+8 = 104 > 93 → queue(30) 先丢，待办还在
-    expect(renderStatus(snap({ todosSummary: "✓2/5", queueCount: 1, width: 93 }))).toBe(
-      `${FULL} · ✓2/5`,
-    );
+    const at93 = renderStatus(snap({ todosSummary: "✓2/5", width: 93 }));
+    expect(at93).toContain("✓2/5");
+    expect(displayWidth(at93)).toBe(93);
+    // 93 列：全量+待办+queue > 93 → queue(30) 先丢，待办还在
+    const at93q = renderStatus(snap({ todosSummary: "✓2/5", queueCount: 1, width: 93 }));
+    expect(at93q).toContain("✓2/5");
+    expect(at93q).not.toContain("排队");
     // 89 列且无 queue：todos(35) 先于 tokens(40) 被丢
-    expect(renderStatus(snap({ todosSummary: "✓2/5", width: 89 }))).toBe(FULL);
+    const at89 = renderStatus(snap({ todosSummary: "✓2/5", width: 89 }));
+    expect(at89).not.toContain("✓2/5");
+    expect(at89).toContain("12k tok·主");
   });
 });
 
 describe("S1h paint 钩子", () => {
   test("S1h 缺省 paint 是恒等（纯文本）", () => {
-    expect(renderStatus(snap(), (_, text) => text)).toBe(FULL);
+    expect(renderStatus(snap({ width: 86 }), (_, text) => text)).toBe(FULL);
   });
 
   test("S1h paint 按角色着色，只作用于保留字段", () => {
     const painted = renderStatus(snap(), (role, text) => `<${role}>${text}`);
     expect(
-      painted.startsWith("<muted>v0.4.54 · <accent>deepseek-flash · <tier>balanced · <text>ask"),
+      painted.startsWith("<muted>v0.4.54 · <muted>⎇ main · <accent>deepseek-flash · <tier>balanced · <text>ask"),
     ).toBe(true);
-    expect(painted).toContain("<muted>⎇ main");
-    expect(painted).toContain("<dim>ctx ▓▓░░░ 42%");
+    expect(painted).toContain("<dim>ctx ━━─── 42%");
   });
 });

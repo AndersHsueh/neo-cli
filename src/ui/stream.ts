@@ -140,7 +140,7 @@ export class StreamFormatter {
 /** 行内着色：**粗体**、`代码`、*斜体*、链接。 */
 export function paintInline(s: string): string {
   let out = s;
-  out = out.replace(/`([^`\n]+)`/g, (_m, t: string) => c.accent(t));
+  out = out.replace(/`([^`\n]+)`/g, (_m, t: string) => c.inlineCode(t));
   out = out.replace(/\*\*([^*\n]+)\*\*/g, (_m, t: string) => c.bold(c.bright(t)));
   out = out.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_m, t: string, u: string) =>
     `${c.accent(t)} ${c.dim(`<${u}>`)}`,

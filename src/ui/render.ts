@@ -32,7 +32,7 @@ export function renderInline(s: string): string {
 
   work = work.replace(/\u0000C(\d+)\u0000/g, (_m, i: string) => {
     const code = codes[Number(i)] ?? "";
-    return c.accent(code);
+    return c.inlineCode(code);
   });
 
   return work;

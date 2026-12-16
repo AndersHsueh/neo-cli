@@ -1,7 +1,18 @@
 /**
  * Composer 按键、命令菜单与粘贴/外部编辑。
  */
-import { c, displayWidth, truncate } from "../ui/theme.ts";
+import {
+  boxBottom,
+  boxRow,
+  boxTop,
+  c,
+  colorEnabled,
+  displayWidth,
+  fillRow,
+  padEndW,
+  palette,
+  truncate,
+} from "../ui/theme.ts";
 import { completeCdLine } from "../cli/cdWorkdir.ts";
 import {
   formatCandidateHint,
@@ -18,7 +29,7 @@ import {
   type AskUserAnswer,
 } from "../ui/askUser.ts";
 import { TextBuffer, layoutBuffer } from "./buffer.ts";
-import { truncateAnsi, wrapAnsi } from "./ansi.ts";
+import { stripAnsi, wrapAnsi } from "./ansi.ts";
 import { mapKey, type RawKey, type KeyAction } from "./keys.ts";
 import { stripInvisible } from "./sanitizeInput.ts";
 import { shouldFold } from "../paste.ts";
@@ -383,14 +394,26 @@ export function submitShellCommand(this: Composer): void {
   else this.deps.onSubmit(`!${command}`, attachments);
 }
 
-/** 用户消息进 scrollback：首行 `❯ `、续行两空格；折行与输入框共用 layoutBuffer。 */
+/** 用户消息进 scrollback：TTY 下带整行背景色带 + `▎ ` 左侧导轨；无色环境保持纯文本 `❯ `。 */
 export function commitUserInput(this: Composer, text: string, firstPrefix = c.accent("❯ ")): void {
-  const contentW = this.contentWidth();
+  const width = this.cols();
+  const isShell = stripAnsi(firstPrefix).trimStart().startsWith("!");
+  const useBand = colorEnabled();
+  const contentW = Math.max(4, width - (useBand ? 5 : 3));
+  const rail = isShell ? c.bold(c.warn("▎ ")) : c.bold(c.accent("▎ "));
+  const bg = isShell ? palette.bgWarn : palette.bgBand;
   const rows: string[] = [];
   text.split("\n").forEach((line, i) => {
     const prefix = i === 0 ? firstPrefix : "  ";
     const layout = layoutBuffer(line, line.length, contentW);
-    for (const vl of layout.lines) rows.push(prefix + c.text(vl.text));
+    for (const vl of layout.lines) {
+      const textPaint = isShell ? c.warn(vl.text) : c.text(vl.text);
+      if (useBand) {
+        rows.push(fillRow(width, `${rail}${prefix}${textPaint}`, "", bg));
+      } else {
+        rows.push(prefix + textPaint);
+      }
+    }
   });
   this.frame.commitAboveAndRender(rows, this.compose());
 }
@@ -457,32 +480,49 @@ export function syncCommandMenu(this: Composer): void {
   this.menu = { query: ctx.query, items, index: Math.min(keep, items.length - 1) };
 }
 
-/** 菜单行：左 `/name`、右短说明；超过 8 行滚动并提示剩余。 */
+/** 菜单行：全宽等宽框（与输入框 100% 同宽），选中行 `bgSel` 高亮，超过 8 行滚动提示。 */
 export function menuRows(this: Composer, width: number): string[] {
   const menu = this.menu;
   if (!menu) return [];
   if (menu.items.length === 0) {
-    return [truncateAnsi(`${c.warn("  无匹配")} ${c.dim(`"/${menu.query}"`)}`, width)];
+    return [
+      boxTop(width, { left: c.bold(c.accent("/ 斜杠命令")), right: c.muted("Esc 关闭") }),
+      boxRow(width, `${c.warn("无匹配")} ${c.muted(`"/${menu.query}"`)}`, "", { bg: palette.bgBand }),
+      boxBottom(width),
+    ];
   }
   const max = 8;
   const total = menu.items.length;
   const start = Math.max(0, Math.min(menu.index - Math.floor(max / 2), total - max));
   const visible = menu.items.slice(start, start + max);
+  const innerW = Math.max(8, width - 4);
   const nameW = Math.min(
-    26,
+    24,
     Math.max(...menu.items.map((it) => displayWidth(`/${it.name}`))) + 1,
   );
-  const rows = visible.map((item, i) => {
+  const out: string[] = [
+    boxTop(width, {
+      left: c.bold(c.accent("/ 斜杠命令")),
+      right: c.muted(`${total} 项 · Esc 关`),
+    }),
+  ];
+  for (let i = 0; i < visible.length; i++) {
+    const item = visible[i]!;
     const selected = start + i === menu.index;
-    const marker = selected ? c.accent("❯ ") : "  ";
+    const marker = selected ? c.bold(c.accent("▸ ")) : "  ";
     const name = `/${item.name}`;
-    const pad = " ".repeat(Math.max(1, nameW - displayWidth(name)));
-    const desc = truncate(item.description, Math.max(4, width - 2 - nameW - 1));
-    return `${marker}${selected ? c.accent(name) : c.text(name)}${pad}${c.dim(desc)}`;
-  });
+    const namePadded = padEndW(name, nameW);
+    const descRoom = Math.max(4, innerW - 2 - nameW - 1);
+    const desc = truncate(item.description, descRoom);
+    const left = `${marker}${selected ? c.bold(c.accent(namePadded)) : c.bold(c.text(namePadded))} ${selected ? c.text(desc) : c.ink2(desc)}`;
+    out.push(boxRow(width, left, "", { bg: selected ? palette.bgSel : palette.bgBand }));
+  }
   const hidden = total - visible.length;
-  if (hidden > 0) rows.push(c.dim(`   … 还有 ${hidden} 项（继续输入过滤）`));
-  return rows.map((r) => truncateAnsi(r, width));
+  if (hidden > 0) {
+    out.push(boxRow(width, c.muted(`  … 还有 ${hidden} 项（继续输入过滤）`), "", { bg: palette.bgBand }));
+  }
+  out.push(boxBottom(width));
+  return out;
 }
 
 /** 菜单打开时的按键：↑↓ 移动、Tab 接受不执行、Enter 接受并执行、Esc 关闭。 */

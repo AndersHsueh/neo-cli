@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 
+import { stripAnsi } from "../src/tui/ansi.ts";
 import { Composer, type ComposerDeps, type ComposerStatus } from "../src/tui/composer.ts";
 import { COMMANDS } from "../src/input/commands.ts";
 import { mapKey } from "../src/tui/keys.ts";
@@ -93,7 +94,10 @@ function frame(h: Harness): string {
 }
 
 function inputLine(h: Harness): string {
-  return h.composer.compose().rows.find((r) => r.startsWith("❯ ") || r.startsWith("! ")) ?? "";
+  const hit = h.composer.compose().rows
+    .map((r) => stripAnsi(r).replace(/^│\s+/, "").replace(/\s*│$/, ""))
+    .find((r) => r.startsWith("❯ ") || r.startsWith("! "));
+  return hit ?? "";
 }
 
 function submitLine(h: Harness, text: string): void {

@@ -19,7 +19,15 @@
  * 非 TTY 不使用本类（index.ts 保留 readline 路径）。
  */
 import { emitKeypressEvents } from "node:readline";
-import { c, displayWidth, truncate } from "../ui/theme.ts";
+import {
+  boxBottom,
+  boxRow,
+  boxTop,
+  c,
+  displayWidth,
+  palette,
+  truncate,
+} from "../ui/theme.ts";
 import type { CommandEntry } from "../input/completion.ts";
 import { type SelectOption, type SelectState } from "../ui/select.ts";
 import {
@@ -565,7 +573,7 @@ export class Composer {
   }
 
   contentWidth(): number {
-    return Math.max(4, this.cols() - 3);
+    return Math.max(4, this.cols() - 7);
   }
 
   cols(): number {
@@ -681,9 +689,13 @@ export class Composer {
     const pending = this.pendingRows.slice(-2);
     extras.push(...pending.map((r) => truncateAnsi(r, width)));
     if (this.hint) extras.push(truncateAnsi(c.dim(`· ${this.hint}`), width));
-    // issue #79：空输入框 `?` 打开的快捷键帮助（静态面板，不启动 tick）。
+    // issue #79：空输入框 `?` 打开的快捷键帮助（全宽字符框，不启动 tick）。
     if (this.helpOpen) {
-      for (const line of HELP_LINES) extras.push(truncateAnsi(c.dim(line), width));
+      extras.push(boxTop(width, { left: c.bold(c.accent("? 快捷键")), right: c.muted("Esc / ? 关闭") }));
+      for (const line of HELP_LINES) {
+        extras.push(boxRow(width, c.ink2(truncate(line, Math.max(4, width - 4))), "", { bg: palette.bgBand }));
+      }
+      extras.push(boxBottom(width));
     }
     if (this.noticeText) extras.push(truncateAnsi(`${c.warn("! ")}${c.warn(this.noticeText)}`, width));
     if (this.activity) extras.push(...wrapAnsi(c.dim(this.activity), width).slice(-1));
@@ -711,8 +723,13 @@ export class Composer {
       cursorRow = extraCount + box.cursorRow;
       cursorCol = box.cursorCol;
     } else if (this.mode === "ask" && this.askState) {
-      const q = wrapAnsi(c.warn(`? ${this.askState.question}`), width);
-      extras.push(...q);
+      const qLines = wrapAnsi(c.bold(c.text(this.askState.question)), Math.max(4, width - 4));
+      const qBadge = this.askQueue.length > 0 ? c.muted(`队列 +${this.askQueue.length}`) : c.muted("y / N · Esc 拒绝");
+      extras.push(boxTop(width, { left: c.bold(c.warn("⛨ 需要审批")), right: qBadge, border: c.warn }));
+      for (const ql of qLines) {
+        extras.push(boxRow(width, ql, "", { border: c.warn, bg: palette.bgWarn }));
+      }
+      extras.push(boxBottom(width, c.warn));
       const box = this.composeInput(width, this.askState.buf, "ask");
       rows = [...extras, ...box.rows, ...customRows, statusRow];
       cursorRow = extras.length + box.cursorRow;
@@ -776,33 +793,45 @@ export class Composer {
   ): { rows: string[]; cursorRow: number; cursorCol: number } {
     const total = sel.options.length;
     const scroll = sel.state.scroll;
+    const innerW = Math.max(8, width - 4);
     const rows: string[] = [];
-    rows.push(this.topRule(width, "选择"));
-    rows.push(c.bold(truncate(sel.question, Math.max(4, width - 2))));
+    rows.push(boxTop(width, { left: c.bold(c.accent(truncate(sel.question, Math.max(4, width - 20)))), right: c.muted("↑↓ / Enter / Esc") }));
     const end = Math.min(scroll + sel.viewport, total);
     for (let i = scroll; i < end; i++) {
       const o = sel.options[i] as SelectOption<unknown>;
       const marked = i === sel.state.cursor;
-      const marker = marked ? c.accent("❯ ") : "  ";
-      const hint = o.hint ? c.dim(`  ${truncate(o.hint, Math.max(4, Math.floor(width / 2)))}`) : "";
-      const avail = Math.max(4, width - 2 - (o.hint ? displayWidth(o.hint) + 4 : 0));
+      const marker = marked ? c.bold(c.accent("▸ ")) : "  ";
+      const hintText = o.hint ? truncate(o.hint, Math.max(4, Math.floor(innerW / 2))) : "";
+      const avail = Math.max(4, innerW - 2 - (hintText ? displayWidth(hintText) + 2 : 0));
       const label = truncate(o.label, avail);
-      rows.push(marker + (marked ? c.bold(label) : c.dim(label)) + hint);
+      const left = marker + (marked ? c.bold(c.text(label)) : c.ink2(label));
+      const right = hintText ? (marked ? c.accent(hintText) : c.muted(hintText)) : "";
+      rows.push(boxRow(width, left, right, { bg: marked ? palette.bgSel : palette.bgBand }));
     }
-    rows.push(c.dim("─".repeat(width)));
-    return { rows, cursorRow: 2 + Math.max(0, sel.state.cursor - scroll), cursorCol: 0 };
+    rows.push(boxBottom(width));
+    return { rows, cursorRow: 1 + Math.max(0, sel.state.cursor - scroll), cursorCol: 2 };
   }
 
   composeAskUser(
     width: number,
     s: AskUserSession,
   ): { rows: string[]; cursorRow: number; cursorCol: number } {
+    const innerW = Math.max(8, width - 4);
     const rows: string[] = [];
-    rows.push(this.topRule(width, s.req.header ?? "提问"));
-    rows.push(...wrapAnsi(c.bold(s.req.question), Math.max(4, width - 2)));
-    if (s.req.context) rows.push(...wrapAnsi(c.dim(s.req.context), Math.max(4, width - 2)));
+    const header = s.req.header ?? "提问";
+    const navHint = s.req.multiSelect ? "↑↓ · Space · Enter" : "↑↓ / Enter / Esc";
+    rows.push(boxTop(width, { left: c.bold(c.accent(`✦ ${header}`)), right: c.muted(navHint) }));
+    for (const ql of wrapAnsi(c.bold(c.text(s.req.question)), innerW)) {
+      rows.push(boxRow(width, ql, "", { bg: palette.bgBand }));
+    }
+    if (s.req.context) {
+      for (const cl of wrapAnsi(c.muted(s.req.context), innerW)) {
+        rows.push(boxRow(width, cl, "", { bg: palette.bgBand }));
+      }
+    }
     if (s.phase === "custom") {
-      rows.push(c.dim("自定义回答（Enter 提交 · Esc 取消）："));
+      rows.push(boxRow(width, c.muted("自定义回答（Enter 提交 · Esc 取消）："), "", { bg: palette.bgBand }));
+      rows.push(boxBottom(width));
       const box = this.composeInput(width, s.customBuf, "ask");
       rows.push(...box.rows);
       return {
@@ -816,24 +845,18 @@ export class Composer {
     for (let i = s.state.scroll; i < end; i++) {
       const o = s.options[i] as AskUserOptionView;
       const marked = i === s.state.cursor;
-      const check = s.req.multiSelect ? (s.selected.has(i) ? c.accent("[x] ") : c.dim("[ ] ")) : "";
-      const marker = marked ? c.accent("❯ ") : "  ";
-      const descRaw = o.description ? truncate(o.description, Math.max(4, Math.floor(width / 2))) : "";
+      const check = s.req.multiSelect ? (s.selected.has(i) ? c.accent("[x] ") : c.muted("[ ] ")) : "";
+      const marker = marked ? c.bold(c.accent("▸ ")) : "  ";
+      const descRaw = o.description ? truncate(o.description, Math.max(4, Math.floor(innerW / 2))) : "";
       const descW = descRaw ? displayWidth(descRaw) + 2 : 0;
-      const avail = Math.max(4, width - 2 - displayWidth(check.replace(/\x1b\[[0-9;]*m/g, "")) - descW);
+      const avail = Math.max(4, innerW - 2 - displayWidth(check) - descW);
       const label = truncate(o.label, avail);
-      const desc = descRaw ? c.dim(`  ${descRaw}`) : "";
-      rows.push(marker + check + (marked ? c.bold(label) : c.dim(label)) + desc);
+      const left = marker + check + (marked ? c.bold(c.text(label)) : c.ink2(label));
+      const right = descRaw ? c.muted(descRaw) : "";
+      rows.push(boxRow(width, left, right, { bg: marked ? palette.bgSel : palette.bgBand }));
     }
-    rows.push(c.dim("─".repeat(width)));
-    rows.push(
-      c.dim(
-        s.req.multiSelect
-          ? "↑↓ 移动 · Space 勾选 · Enter 提交 · Esc 取消"
-          : "↑↓ 移动 · Enter 确认 · Esc 取消",
-      ),
-    );
-    return { rows, cursorRow: base + Math.max(0, s.state.cursor - s.state.scroll), cursorCol: 0 };
+    rows.push(boxBottom(width));
+    return { rows, cursorRow: base + Math.max(0, s.state.cursor - s.state.scroll), cursorCol: 2 };
   }
 
   handleKey = handleKey;
@@ -961,12 +984,12 @@ export class Composer {
 /** 状态行角色 → 主题色。 */
 function paintRole(role: StatusSegment["role"], text: string): string {
   switch (role) {
-    case "accent": return c.accent(text);
-    case "dim": return c.dim(text);
+    case "accent": return c.bold(c.text(text));
+    case "dim": return c.accent(text);
     case "muted": return c.muted(text);
-    case "warn": return c.warn(text);
+    case "warn": return c.bold(c.warn(text));
     case "tool": return c.tool(text);
-    case "tier": return c.tier(text, text);
-    default: return c.text(text);
+    case "tier": return c.bold(c.tier(text, text));
+    default: return c.ink2(text);
   }
 }

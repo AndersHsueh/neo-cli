@@ -14,7 +14,7 @@ import {
   openMailboxIdentity,
   type ChosenName,
 } from "../sessionName.ts";
-import { c } from "../ui/theme.ts";
+import { c, setTheme } from "../ui/theme.ts";
 import { discoverProjectRules } from "../rules/index.ts";
 import { PromptManager } from "../prompt/manager.ts";
 import { createMemoryBridge, type MemoryBridge } from "../memory/bridge.ts";
@@ -404,8 +404,9 @@ export async function bootstrap() {
   // #77：带 --json-schema 的 text 模式同样要把进度/工具挤到 stderr ——
   // stdout 只留那份校验通过的紧凑 JSON，否则 jq 消费不了。
   const structuredMode = jsonMode || streamJsonMode || jsonSchema !== null;
+  setTheme(cfg.theme);
   const ui = new Console(
-    cfg.theme === "matrix",
+    cfg.theme === "matrix" || cfg.theme === "obsidian",
     cfg.toolcallInfoDetails,
     dock
       ? { dock, getTier: () => cfg.modelTier }

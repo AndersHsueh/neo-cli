@@ -8,7 +8,7 @@ import { VERSION } from "./version.ts";
 
 export function helpText(): string {
   return `
-${c.accent("neo")} ${c.dim(`v${VERSION}`)} — Matrix 风格的终端编程助手
+${c.bold(c.accent("NEO"))} ${c.muted(`v${VERSION}`)} — 现代终端编程助手
 
 ${c.bold("用法")}
   bun run src/index.ts                 进入交互模式
@@ -109,6 +109,7 @@ ${c.bold("交互命令")}
   /status          会话诊断（provider / model / endpoint / cwd / tools·MCP；banner 默认不展示）
   /export [id]     导出会话 Markdown
   /provider        切换 provider   /model       查看/切模型
+  /theme [名称]    切换 TUI 配色主题（暖炭陶墨 carbon · 默认 / 曜石微光 obsidian / 日光纸白 daylight）
   /tools           工具列表        /mode        权限模式
   /mcp             MCP 外部工具 server 状态（stdio/http、连接数/工具数/错误；配置见 settings.json 的 mcpServers）
   /hooks           生命周期 hooks 列表与配置告警（配置见 settings.json 的 hooks；不是权限系统）

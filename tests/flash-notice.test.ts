@@ -64,10 +64,11 @@ describe("D5 flashNotice", () => {
   test("运行中的工具行先被收尾，提示后不会被 350ms 计时器抢回", async () => {
     const { ui, out } = withRestorer();
     ui.toolHeader("shell", '{"command":"sleep 30"}');
+    const afterHeader = out().length;
     ui.flashNotice("Press Ctrl+C again to exit", 5_000);
     const afterFlash = out().length;
     await sleep(450); // > 工具行 350ms 周期
     expect(out().length).toBe(afterFlash); // 计时器已停，不会覆盖提示符
-    expect(out()).not.toContain("❯");
+    expect(out().slice(afterHeader)).not.toContain("❯");
   });
 });
