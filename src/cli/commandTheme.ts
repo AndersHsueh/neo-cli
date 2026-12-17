@@ -14,6 +14,7 @@ import {
   themeMeta,
   type ThemeName,
 } from "../ui/theme.ts";
+import { userSettingsPath } from "../config/settingsPath.ts";
 import type { CommandContext } from "./commandContext.ts";
 
 function formatThemeLine(name: ThemeName, current: ThemeName): string {
@@ -43,16 +44,22 @@ function applyThemeChoice(
 ): void {
   const applied = setTheme(next);
   ctx.cfg.theme = applied;
+  // issue #167：写回启动时实际载入的那份 settings.json；显式传入的 settingsPath（测试）优先。
+  const target = settingsPath ?? ctx.cfg.settingsPath ?? userSettingsPath();
+  let written: string | null = null;
   if (persist) {
     try {
-      persistThemeSetting(applied, settingsPath);
+      persistThemeSetting(applied, target);
+      written = target;
     } catch (e) {
       ctx.ui.warn("写回 settings.theme 失败：" + (e instanceof Error ? e.message : String(e)));
     }
   }
   const meta = themeMeta(applied);
   const swatch = `${c.accent("■")} ${c.ok("■")} ${c.info("■")} ${c.violet("■")} ${c.warn("■")}`;
-  ctx.ui.success(`已切换主题：${meta.label}（${meta.name}）  ${swatch}`);
+  // 只有写盘成功才写明路径；失败告警时不误报「已写入」。
+  const where = written ? `  ${c.muted(`已写入 ${written}`)}` : "";
+  ctx.ui.success(`已切换主题：${meta.label}（${meta.name}）  ${swatch}${where}`);
 }
 
 export async function handleThemeCommand(

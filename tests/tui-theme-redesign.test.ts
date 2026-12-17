@@ -10,10 +10,11 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { handleCommand } from "../src/cli/commands.ts";
 import { handleThemeCommand } from "../src/cli/commandTheme.ts";
 import type { CommandContext } from "../src/cli/commandContext.ts";
 import { loadConfig } from "../src/config.ts";
@@ -225,6 +226,151 @@ describe("T2 /theme 斜杠命令与持久化", () => {
     expect(seenChoices).toBe(3);
     expect(getTheme()).toBe("daylight");
     expect(cfg.theme).toBe("daylight");
+  });
+});
+
+
+describe("T2b #167 /theme 写回启动实际载入的 settings.json（方案 A）", () => {
+  const savedEnv: Record<string, string | undefined> = {};
+
+  /** 隔离 HOME：用户级 settings 落到临时目录，绝不触碰真实 ~/.neo/settings.json。 */
+  function isolateHome(): { home: string; userPath: string; proj: string } {
+    for (const k of ["HOME", "USERPROFILE"]) savedEnv[k] = process.env[k];
+    const home = mkTempDir("neo-167-home-");
+    process.env["HOME"] = home;
+    process.env["USERPROFILE"] = home;
+    mkdirSync(join(home, ".neo"), { recursive: true });
+    const proj = mkTempDir("neo-167-proj-");
+    return { home, userPath: join(home, ".neo", "settings.json"), proj };
+  }
+
+  afterEach(() => {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+      delete savedEnv[k];
+    }
+  });
+
+  function readJson(path: string): Record<string, unknown> {
+    return JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  }
+
+  test("经 handleCommand 分发：写回项目级生效文件，原有键保留，用户级文件不被改，重启后主题仍为新值", async () => {
+    const { userPath, proj } = isolateHome();
+    const projSettings = join(proj, "settings.json");
+    writeFileSync(projSettings, JSON.stringify({ theme: "carbon", model: "glm-5.3-flash", nested: { a: 1 } }, null, 2));
+    const userBefore = JSON.stringify({ theme: "obsidian", keep: true }, null, 2);
+    writeFileSync(userPath, userBefore);
+
+    const cfg = loadConfig({}, { settingsDir: proj });
+    expect(cfg.settingsPath).toBe(projSettings);
+    const { ui, out } = captureConsole();
+    await handleCommand("/theme daylight", { ui, cfg } as unknown as CommandContext);
+
+    const saved = readJson(projSettings);
+    expect(saved.theme).toBe("daylight");
+    expect(saved.model).toBe("glm-5.3-flash");
+    expect(saved.nested).toEqual({ a: 1 });
+    expect(readFileSync(userPath, "utf8")).toBe(userBefore);
+    expect(loadConfig({}, { settingsDir: proj }).theme).toBe("daylight");
+    const text = stripAnsi(out());
+    expect(text).toContain("已切换主题");
+    expect(text).toContain("已写入 " + projSettings);
+  });
+
+  test("经 handleCommand 分发：项目级文件原本没有 theme 键时新增 theme，其余键保留", async () => {
+    const { userPath, proj } = isolateHome();
+    const projSettings = join(proj, "settings.json");
+    writeFileSync(projSettings, JSON.stringify({ model: "glm-5.3-flash" }, null, 2));
+    const userBefore = JSON.stringify({ theme: "carbon" }, null, 2);
+    writeFileSync(userPath, userBefore);
+
+    const cfg = loadConfig({}, { settingsDir: proj });
+    expect(cfg.settingsPath).toBe(projSettings);
+    expect(cfg.theme).toBe("carbon");
+    const { ui } = captureConsole();
+    await handleCommand("/theme 曜石微光", { ui, cfg } as unknown as CommandContext);
+
+    expect(readJson(projSettings)).toEqual({ model: "glm-5.3-flash", theme: "obsidian" });
+    expect(readFileSync(userPath, "utf8")).toBe(userBefore);
+    expect(loadConfig({}, { settingsDir: proj }).theme).toBe("obsidian");
+  });
+
+  test("生效文件就是用户级时，行为不变：写用户级文件", async () => {
+    const { userPath, proj } = isolateHome();
+    const userBefore = JSON.stringify({ theme: "carbon", keep: 1 }, null, 2);
+    writeFileSync(userPath, userBefore);
+
+    const cfg = loadConfig({}, { settingsDir: proj });
+    expect(cfg.settingsPath).toBe(userPath);
+    const { ui } = captureConsole();
+    await handleCommand("/theme daylight", { ui, cfg } as unknown as CommandContext);
+    expect(readJson(userPath)).toEqual({ theme: "daylight", keep: 1 });
+    expect(existsSync(join(proj, "settings.json"))).toBe(false);
+    expect(loadConfig({}, { settingsDir: proj }).theme).toBe("daylight");
+  });
+
+  test("cfg.settingsPath === null（一份 settings.json 都不存在）时创建并写用户级文件", async () => {
+    const { home, userPath, proj } = isolateHome();
+    rmSync(join(home, ".neo"), { recursive: true, force: true });
+    const cfg = loadConfig({}, { settingsDir: proj });
+    expect(cfg.settingsPath).toBeNull();
+    const { ui, out } = captureConsole();
+    await handleCommand("/theme daylight", { ui, cfg } as unknown as CommandContext);
+    expect(readJson(userPath).theme).toBe("daylight");
+    expect(stripAnsi(out())).toContain("已写入 " + userPath);
+    expect(loadConfig({}, { settingsDir: proj }).theme).toBe("daylight");
+  });
+
+  for (const [label, content] of [
+    ["非法 JSON", '{ "theme": "carbon", '],
+    ["数组 []", "[]"],
+    ["null", "null"],
+  ] as const) {
+    test("目标文件损坏（" + label + "）时不覆盖原文件、给出告警且不误报「已写入」", async () => {
+      const { userPath, proj } = isolateHome();
+      const projSettings = join(proj, "settings.json");
+      writeFileSync(projSettings, content);
+      // 损坏文件仍是「第一份存在的文件」；非法 JSON 时 loadConfig 本身会拒绝启动，
+      // 这里直接构造 cfg，令 settingsPath 指向该文件，覆盖写回路径。
+      const cfg = { theme: "carbon", settingsPath: projSettings };
+      const { ui, out } = captureConsole();
+      await handleCommand("/theme daylight", { ui, cfg } as unknown as CommandContext);
+      expect(readFileSync(projSettings, "utf8")).toBe(content);
+      expect(getTheme()).toBe("daylight");
+      expect(cfg.theme).toBe("daylight");
+      const text = stripAnsi(out());
+      expect(text).toContain("写回 settings.theme 失败");
+      expect(text).toContain("已切换主题");
+      expect(text).not.toContain("已写入");
+      expect(existsSync(userPath)).toBe(false);
+    });
+  }
+
+  test("显式传入 settingsPath 仍优先于 cfg.settingsPath", async () => {
+    const { userPath, proj } = isolateHome();
+    const projSettings = join(proj, "settings.json");
+    writeFileSync(projSettings, JSON.stringify({ theme: "carbon" }, null, 2));
+    const explicitDir = mkTempDir("neo-167-explicit-");
+    const explicit = join(explicitDir, "settings.json");
+    const cfg = loadConfig({}, { settingsDir: proj });
+    expect(cfg.settingsPath).toBe(projSettings);
+    const { ui } = captureConsole();
+    await handleThemeCommand("daylight", { ui, cfg } as unknown as CommandContext, explicit);
+    expect(readJson(explicit).theme).toBe("daylight");
+    expect(readJson(projSettings).theme).toBe("carbon");
+    expect(existsSync(userPath)).toBe(false);
+  });
+
+  test("persistThemeSetting 对损坏或非对象文件抛错且不改文件", () => {
+    const dir = mkTempDir("neo-167-corrupt-");
+    for (const content of ["{bad", "[]", "null", '"str"', "42"]) {
+      const p = join(dir, "settings.json");
+      writeFileSync(p, content);
+      expect(() => persistThemeSetting("daylight", p)).toThrow();
+      expect(readFileSync(p, "utf8")).toBe(content);
+    }
   });
 });
 

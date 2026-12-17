@@ -232,7 +232,12 @@ export function themeMeta(name: ThemeName): ThemeMeta {
 }
 
 /**
- * 把选定主题写回用户级 settings.json（只更新 theme 键，其余原样保留）。
+ * 把选定主题写回 settings.json（只更新 theme 键，其余原样保留）。
+ *
+ * issue #167：调用方传入启动时实际载入的那份 settings.json（cfg.settingsPath），
+ * 一份 settings.json 都不存在时才落到用户级 ~/.neo/settings.json。
+ * 目标文件已存在但 JSON 解析失败、或解析结果不是纯对象（null / 数组 / 基础类型）时，
+ * 抛错且不覆盖原文件，由调用方告警。
  */
 export function persistThemeSetting(
   theme: ThemeName,
@@ -240,14 +245,18 @@ export function persistThemeSetting(
 ): void {
   let raw: Record<string, unknown> = {};
   if (existsSync(path)) {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
-      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        raw = parsed as Record<string, unknown>;
-      }
-    } catch {
-      raw = {};
+      parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    } catch (e) {
+      throw new Error(
+        path + " 不是合法 JSON（" + (e instanceof Error ? e.message : String(e)) + "），未覆盖原文件",
+      );
     }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error(path + " 的顶层不是 JSON 对象，未覆盖原文件");
+    }
+    raw = parsed as Record<string, unknown>;
   }
   raw["theme"] = theme;
   mkdirSync(dirname(path), { recursive: true });
