@@ -44,6 +44,7 @@ import { formatWorkflowUsageLines } from "../workflow/view.ts";
 import { handleFork } from "./forkSession.ts";
 import type { CommandContext } from "./commandContext.ts";
 import { handleOutputStyleCommand } from "../outputStyle/command.ts";
+import { persistSettingsKey, persistTargetPath, type PersistedDefaultKey } from "../config/persistDefaults.ts";
 
 /** /auto 列表里各实现的说明。 */
 const DESC: Record<string, string> = {
@@ -51,6 +52,26 @@ const DESC: Record<string, string> = {
   rule: "规则分类器，零延迟零成本（默认）",
   llm: "用 classifier_model_name 判定，多一次调用",
 };
+
+/**
+ * 用户显式 /provider、/tier 切换成功后保存选择，返回要附在成功提示后的说明。
+ * 写盘失败只告警并说明未保存，不谎称已保存。分类器自动切档与顾问临时切档不经过这里。
+ */
+function persistExplicitChoice(
+  ui: CommandContext["ui"],
+  cfg: Config,
+  key: PersistedDefaultKey,
+  value: string,
+): string {
+  const target = persistTargetPath(cfg.settingsPath);
+  try {
+    persistSettingsKey(target, key, value);
+    return ` ${c.dim(`（已保存 ${key} 到 ${target}）`)}`;
+  } catch (e) {
+    ui.warn(`未保存到 settings：${e instanceof Error ? e.message : String(e)}`);
+    return "";
+  }
+}
 
 /** 路由表描述是否就是当前正在用的 provider / model。不一致时不能再叫「生效路由」。 */
 function routeDescribesCurrent(cfg: Config): boolean {
@@ -472,7 +493,8 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
           }
           agent.noteModelChange(cfg);
           refreshCapabilitiesAfterModelSwitch(cfg);
-          ui.success(`provider → ${cfg.providerName}（${cfg.providerType}）`);
+          const saved = persistExplicitChoice(ui, cfg, "default_provider", cfg.providerName);
+          ui.success(`provider → ${cfg.providerName}（${cfg.providerType}）${saved}`);
           ui.kv("model", `${cfg.model} ${c.dim(`[${tierDisplayName(cfg.modelTier)}]`)}`);
           ui.kv("endpoint", cfg.baseUrl);
           return true;
@@ -504,7 +526,8 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       }
       agent.noteModelChange(cfg);
       refreshCapabilitiesAfterModelSwitch(cfg);
-      ui.success(`provider → ${cfg.providerName}（${cfg.providerType}）`);
+      const saved = persistExplicitChoice(ui, cfg, "default_provider", cfg.providerName);
+      ui.success(`provider → ${cfg.providerName}（${cfg.providerType}）${saved}`);
       ui.kv("model", `${cfg.model} ${c.dim(`[${tierDisplayName(cfg.modelTier)}]`)}`);
       ui.kv("endpoint", cfg.baseUrl);
       return true;
@@ -564,8 +587,9 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
               agent.noteModelChange(cfg);
               refreshCapabilitiesAfterModelSwitch(cfg);
               showTierNote(ui, r);
+              const saved = persistExplicitChoice(ui, cfg, "default_model_tier", cfg.modelTier);
               ui.success(
-                `档位 → ${tierChoiceLabel(cfg.modelTier)}（${cfg.providerName} / ${cfg.model}）`,
+                `档位 → ${tierChoiceLabel(cfg.modelTier)}（${cfg.providerName} / ${cfg.model}）${saved}`,
               );
             } else {
               ui.warn(r.error);
@@ -603,8 +627,9 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       agent.noteModelChange(cfg);
       refreshCapabilitiesAfterModelSwitch(cfg);
       showTierNote(ui, r);
+      const saved = persistExplicitChoice(ui, cfg, "default_model_tier", cfg.modelTier);
       ui.success(
-        `档位 → ${tierChoiceLabel(cfg.modelTier)}（${cfg.providerName} / ${cfg.model}）`,
+        `档位 → ${tierChoiceLabel(cfg.modelTier)}（${cfg.providerName} / ${cfg.model}）${saved}`,
       );
       // 剩余文本当作下一轮用户输入，不丢内容。
       // /tier 的 rest[0] 是档位名，已消费掉；快捷命令的 rest 全是剩余文本。
