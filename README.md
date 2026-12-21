@@ -64,6 +64,8 @@ neo 子进程的 cwd 是中性空目录、env 剥离密钥），避免 neo 因�
 | 其它 POSIX（dash/ksh/fish） | 自动探测 | ✅ 解析器支持；fish 不吃登录 PATH preamble |
 | Windows 11 | `pwsh` → `powershell` → `cmd` | 🟡 **实验性，未实机验证**（见 PD-1） |
 
+> **v0.5.10 发布验证（macOS arm64）**：类型检查通过，单测 3,592 项通过、0 失败，PTY 55 项通过、0 失败，`bash scripts/verify.sh` **ALL GREEN**。
+
 > **v0.5.8 发布验证（Linux）**：`bun x tsc --noEmit` exit 0；3526 pass / 3 skip / 0 fail（200 文件）；PTY 54/0；`bash scripts/verify.sh` **ALL GREEN**。**v0.5.9（macOS 验证）**：`tsc` exit 0；TUI/主题/卫生 25 文件 374/0；核心 TUI PTY 12/0（含 `S52`）；全量 macOS 单测 3557 pass / 14 fail（14 条为 macOS 既有非 TUI 基线项）。表内 macOS 历史数字保留为历史记录。
 
 Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 或 `bun run src/index.ts`。
@@ -108,6 +110,7 @@ Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 
 - **v0.5.7**：发布 v0.5.6 以来已合入的供应商切档、记忆去重、`/clear` 会话复位与残留写锁自愈。手动指定供应商后 `/tier` 与自动分类只改档位与该供应商模型（#154，对应 #153）；去重不计为已写入（#158，对应 #155）；`/clear` 回到普通会话并清派生态、保留 usage（#159，对应 #156）；`withLock` 默认 120s 自愈残留写锁（#160，对应 #157）。详见 `docs/release-notes/v0.5.7.md`。
 - **v0.5.8**：发布 v0.5.7 以来已合入的 `/advisor` 顾问与启动配置告警改写入 boot 日志。开启 `/advisor` 后，主模型可调用零参数 `advisor` 工具，把对话交给独立顾问模型，建议作为 tool result 留在主会话；默认顾问档为 `deep_reasoning`（PR #163，对应 #162）。启动时不阻断会话的配置告警写入按天 boot 日志，不再打到终端（#152）。详见 `docs/release-notes/v0.5.8.md`。
 - **v0.5.9**：现代 TUI 视觉与主题改版 + 非 TTY 管道 stdin（#161）。默认配色切换为 **暖炭陶墨（carbon）**，新增 `/theme` 支持 **暖炭陶墨 / 曜石微光 / 日光纸白** 三套 24 位真彩色主题即时切换并持久化；顶部 Banner 改为大写 `NEO v<版本>` 且与输入框、审批/菜单/回滚/帮助浮层 100% 同宽严格对齐；底部状态栏改为左右双区并自动探测显示当前打开项目版本号（`package.json` / `Cargo.toml` / `pyproject.toml`）；工具行启用语义前缀与 `⎿` 折线，`deep_reasoning` 解耦为鸢尾紫；`.neo/wiki/` 纳入 `.gitignore`。详见 `docs/release-notes/v0.5.9.md`。
+- **v0.5.10**：交互式 `/model` 会在每个模型名后显示探测动画，随后显示延迟（如 `[128ms]`）或 `[Off-line]`。可随时选择或按 Esc 退出。详见 [发布说明](docs/release-notes/v0.5.10.md)。
 
 ## 配置
 
@@ -697,6 +700,8 @@ Anthropic 路径的差异处理：`system` 提到顶层字段，连续 `tool` �
 **`max_tokens` 与模型上限。** Anthropic 协议里 `max_tokens` 必填，且服务端不会静默夹紧。上限因模型而异（MiniMax 实测：M3 / M3.1-Flash 为 524,288，M2.7 系为 196,608），而 provider 级的 `max_tokens` 四个档位共用。neo 会在收到「超过该模型上限」的 400 后解析出上限，夹紧并同轮重发一次（按 `provider|base_url|model` 记在进程内，不改写你的配置，并给出提示）。
 
 **学到的上限会入账（issue #8）。** 上面那次「解析出上限」不再只活在内存里：若该 provider 的 `max_output_tokens` 是空的，neo 会把这个精确上限写进 `settings.json`（只填空字段，手写值优先，`max_tokens` 永不被改），并把证据记进 env 事实（`~/.neo/env/<machineKey>.json`）。零额外请求，属于「本来就要撞的墙，顺手把结论记下来」。
+
+**查看模型是否能响应。** 每次打开交互式 `/model` 菜单，Neo 会向当前 provider 的每个不同模型发送固定的 `Hi`，最多生成 1 token，不带会话、文件或工具，可能产生少量费用。最多同时探测 4 个模型，每项限时 10 秒。延迟从发请求算到收到并解析回复，不含排队时间。`[Off-line]` 表示本次请求失败，也可能是限流或冷启动超时，仍允许选择。关闭菜单会停止探测。`/model <id>` 和非交互列表不发探测请求。
 
 **网关什么都不说时，可以显式让它去试边界（默认关）。** 瘦网关的 `/models` 常常只回 `id/object/created/owned_by`，这时可以给 provider 加：
 
