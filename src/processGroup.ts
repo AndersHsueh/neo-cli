@@ -54,7 +54,12 @@ export function groupHasNonZombie(pgid: number): boolean {
     }
     return false;
   } catch {
-    return true;
+    // macOS 等没有 /proc 的平台仍可区分进程组已消失和状态未知。
+    try {
+      return signalGroup(pgid, 0);
+    } catch {
+      return true; // EPERM 等错误不代表组已消失。
+    }
   }
 }
 

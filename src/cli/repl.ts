@@ -78,6 +78,8 @@ export interface ReplState {
   // ---- 队列 / turn 记账 ----
   queue: QueueItem[];
   draining: boolean;
+  /** 管道 EOF 时等待当前整批输入处理完毕。 */
+  drainDone: Promise<void>;
   turnSeq: number;
   autoTurnChain: number;
   turnStartedAt: number;
@@ -171,6 +173,7 @@ export function createRepl(s: AppSession): ReplState {
   // 跨会话消息（PRD v1.2 §4.4 P2）：合成行带 origin，与用户行共享同一队列。
   repl.queue = [];
   repl.draining = false;
+  repl.drainDone = Promise.resolve();
   /** 会话内 turn 序号（状态机审计用）。 */
   repl.turnSeq = 0;
   /** 连续自动 turn 计数（PRD §4.4 链条上限）；用户输入重置。 */
@@ -799,7 +802,9 @@ export function createRepl(s: AppSession): ReplState {
 
   /** 所有触发点统一走安全包装：drain 异常时复位 draining 并恢复提示符。 */
   repl.runDrainSafely = function runDrainSafely(): void {
-    void repl.drain().catch((e: unknown) => {
+    // 后续行由同一轮 while 消费，不能用重入时立即返回的 Promise 覆盖它。
+    if (repl.draining) return;
+    repl.drainDone = repl.drain().catch((e: unknown) => {
       repl.draining = false;
       ui.error(`队列处理异常: ${(e as Error).message}`);
       repl.promptInput();

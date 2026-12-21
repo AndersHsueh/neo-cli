@@ -759,12 +759,10 @@ describe("g 失败隔离", () => {
   test("超时被杀，且不留孤儿子进程", async () => {
     const pidFile = join(SANDBOX, "child.pid");
     // 后台子进程写自己的 pid 后长睡；超时必须整组杀掉。
-    const p = script(
-      "slow.sh",
-      `#!/bin/sh\nsleep 60 &\necho $! > ${pidFile}\nwait\n`,
-    );
+    // 直接在 hook shell 内派生子进程，避免新脚本首次执行的开销占掉 1 秒预算。
+    const command = "sleep 60 & echo $! > child.pid; wait";
     const started = Date.now();
-    const r = await runHook(hookDef({ command: p, timeout: 1 }), PAYLOAD, makeCfg());
+    const r = await runHook(hookDef({ command, timeout: 1 }), PAYLOAD, makeCfg());
     const elapsed = Date.now() - started;
     expect(r.kind).toBe("timeout");
     expect(elapsed).toBeLessThan(10_000);

@@ -872,17 +872,18 @@ export async function runInteractive(s: AppSession): Promise<number> {
       process.off("SIGINT", onSigint);
       if (process.stdout.isTTY) process.stdout.off("resize", onResize);
       ui.setPromptRestorer(null);
-      // issue #75：readline 路径同样走完整清理（含后台 shell），不只关 MCP。
-      try { s.cleanupEphemeralResources(); } catch { /* 清理失败不阻止退出 */ }
-      closeMailbox();
+      repl.promptInput = () => {};
       if (process.stdin.isTTY) process.stdout.write("\x1b[?2004l"); // 退出还原终端 bracketed paste 模式
     });
 
     repl.closeInput = () => rlC.close();
     repl.promptInput = () => rlC.prompt();
+    const closed = new Promise<void>((resolve) => rlC.once("close", resolve));
     await repl.fileIndexPreheat;
     prompt();
-    await new Promise<void>((resolve) => rlC.on("close", () => resolve()));
+    await closed;
+    // 管道 EOF 仅表示不会再有输入。等已提交的各行处理完成，再清理 MCP 等资源。
+    if (!process.stdin.isTTY) await repl.drainDone;
   }
 
   closeMailbox();

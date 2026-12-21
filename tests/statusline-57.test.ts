@@ -442,6 +442,13 @@ const payloadOnce: StatusLinePayloadInput = {
   tools: [],
 };
 
+// 登录 shell 的启动耗时随机器负载变化。等待本次命令真正结算，避免读到初始空行。
+async function waitForIdle(ctl: ReturnType<typeof createStatusLineController>): Promise<void> {
+  const deadline = performance.now() + 2500;
+  while (ctl.isRunning() && performance.now() < deadline) await Bun.sleep(10);
+  expect(ctl.isRunning()).toBe(false);
+}
+
 describe("#57 控制器：防抖、取消在途、失败隔离", () => {
   test("会话开始那一次立刻跑；300ms 内多次事件只跑一次", async () => {
     const dir = sandbox("neo-57-debounce-");
@@ -509,7 +516,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
     // 先跑一趟成功的 FAST，留下成功输出
     mode = "fast";
     ctl.start();
-    await new Promise((r) => setTimeout(r, 200));
+    await waitForIdle(ctl);
     expect(ctl.visibleRows(80).some((l) => l.includes("FAST"))).toBe(true);
     // 事件刷新走 300ms 防抖；SLOW 开始后自定义区仍保留上一趟 FAST。
     // 再调度 FAST 时杀掉在途的 SLOW，主会话不被拖死。
@@ -569,7 +576,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
       getShellConfig: () => ({ cwd: dir } as Config),
     });
     ctl.start();
-    await new Promise((r) => setTimeout(r, 200));
+    await waitForIdle(ctl);
     expect(ctl.visibleRows(80)).toEqual([]);
     ctl.dispose();
 
@@ -581,7 +588,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
       getShellConfig: () => ({ cwd: dir } as Config),
     });
     ctl2.start();
-    await new Promise((r) => setTimeout(r, 200));
+    await waitForIdle(ctl2);
     expect(ctl2.visibleRows(80)).toEqual([]);
     ctl2.dispose();
   });
@@ -609,7 +616,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
       getShellConfig: () => ({ cwd: dir } as Config),
     });
     ctl.start();
-    await new Promise((r) => setTimeout(r, 250));
+    await waitForIdle(ctl);
     expect(ctl.visibleRows(80).some((l) => l.includes("OK"))).toBe(true);
     const raw = readFileSync(out, "utf8");
     expect(raw.endsWith("\n")).toBe(true);
@@ -645,7 +652,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
     });
     const t0 = Date.now();
     ctl.start();
-    await new Promise((r) => setTimeout(r, 800));
+    await waitForIdle(ctl);
     expect(Date.now() - t0).toBeLessThan(4000);
     expect(ctl.isRunning()).toBe(false);
     const rows = ctl.visibleRows(80);
@@ -669,7 +676,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
       spawnFn: countingSpawn(calls),
     });
     ctl.start();
-    await new Promise((r) => setTimeout(r, 200));
+    await waitForIdle(ctl);
     expect(calls.length).toBe(1);
     const wide = ctl.visibleRows(80).join("");
     expect(wide).toContain("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
@@ -698,7 +705,7 @@ describe("#57 控制器：防抖、取消在途、失败隔离", () => {
     await new Promise((r) => setTimeout(r, 1100));
     expect(ctl.isRunning()).toBe(true);
     expect(calls.length).toBe(1);
-    await new Promise((r) => setTimeout(r, 800));
+    await waitForIdle(ctl);
     expect(ctl.visibleRows(80).some((l) => l.includes("FIRST-SCREEN-57"))).toBe(true);
     expect(calls.length).toBe(1);
     ctl.dispose();

@@ -404,7 +404,7 @@ describe("#161 验收 7：永不关闭 FIFO + SIGTERM → 143", () => {
   test("7: stderr 有提示，SIGTERM 退 143", async () => {
     const dir = project();
     const fifo = join(dir, "hang.fifo");
-    execFileSync("mkfifo", [fifo, "-m", "0600"]);
+    execFileSync("mkfifo", ["-m", "0600", fifo]);
     // O_RDWR 打开 FIFO，避免无人写端时 open 阻塞。
     const fifoFd = openSync(fifo, "r+");
     const proc = Bun.spawn(["bun", INDEX, "-p", "x", "-y"], {
@@ -595,7 +595,7 @@ describe("#161 切片 2：位置参数 + 非 TTY stdin", () => {
   test("S2-9: 永不关闭 FIFO + SIGTERM → 143（位置参数）", async () => {
     const dir = project();
     const fifo = join(dir, "hang-pos.fifo");
-    execFileSync("mkfifo", [fifo, "-m", "0600"]);
+    execFileSync("mkfifo", ["-m", "0600", fifo]);
     const fifoFd = openSync(fifo, "r+");
     const proc = Bun.spawn(["bun", INDEX, "summarize", "-y"], {
       cwd: dir,
@@ -631,14 +631,16 @@ describe("#161 切片 2：位置参数 + 非 TTY stdin", () => {
     const dir = project();
     const r = await run(dir, ["-y"], { stdin: "line-one\nline-two\n" });
     expect(r.code).toBe(0);
-    expect(requests.length).toBeGreaterThanOrEqual(1);
+    expect(requests.length).toBeGreaterThanOrEqual(2);
     const userTexts = requests.flatMap((req) =>
       req.messages.filter((m) => m.role === "user").map((m) =>
         typeof m.content === "string" ? m.content : JSON.stringify(m.content),
       ),
     );
     expect(userTexts.some((t) => t.includes("<stdin>"))).toBe(false);
-    expect(userTexts.some((t) => t.includes("line-one"))).toBe(true);
+    expect(userTexts).toContain("line-one");
+    expect(userTexts).toContain("line-two");
+    expect(userTexts.indexOf("line-one")).toBeLessThan(userTexts.indexOf("line-two"));
   }, 30_000);
 
   test("S2-11: -p 行为不变（切片 1 回归）", async () => {

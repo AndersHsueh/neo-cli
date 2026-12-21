@@ -134,15 +134,18 @@ function script(body: string): string {
 
 /** 输出固定文本并以指定退出码结束的 hook。 */
 function hook(output: string, code = 0): { command: string } {
-  return { command: script(`cat >/dev/null\nprintf '%s' '${output.replaceAll("'", "'\\''")}'\nexit ${code}`) };
+  return { command: hookCommand(output, code) };
+}
+
+function hookCommand(output: string, code: number): string {
+  return `cat >/dev/null\nprintf '%s' '${output.replaceAll("'", "'\\''")}'\nexit ${code}`;
 }
 
 /** 每次被调用就往 mark 文件追加一行的 hook（用于计数）。 */
 function countingHook(mark: string, tag: string, output = "", code = 0): { command: string } {
+  // 同一用例会反复计数。直接执行片段，避免每次创建新可执行文件的启动开销。
   return {
-    command: script(
-      `cat >/dev/null\necho ${tag} >> '${mark}'\nprintf '%s' '${output.replaceAll("'", "'\\''")}'\nexit ${code}`,
-    ),
+    command: `echo ${tag} >> '${mark.replaceAll("'", "'\\''")}'\n${hookCommand(output, code)}`,
   };
 }
 

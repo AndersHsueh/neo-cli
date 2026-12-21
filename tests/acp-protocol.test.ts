@@ -167,7 +167,7 @@ interface RunResult {
   timedOut: boolean;
 }
 
-/** 起一个 acp 子进程，喂完 stdin 后等它退出；超时则杀进程并标记 timedOut。 */
+/** 批量请求一次写入，等所有响应后再断连。单条握手仍覆盖写完即 EOF。 */
 async function runAcp(
   cwd: string,
   args: string[],
@@ -181,12 +181,32 @@ async function runAcp(
     stderr: "pipe",
     env: childEnv(envOverrides),
   });
-  try {
+  const pending = new Set(stdinText.trimEnd().split("\n").map(line => JSON.parse(line).id as number));
+  const exchange = async (): Promise<string> => {
     proc.stdin.write(stdinText);
-    await proc.stdin.end();
-  } catch {
-    /* 子进程可能已退出（红态：acp 不是合法入口时立刻 exit 2） */
-  }
+    if (pending.size === 1) {
+      await proc.stdin.end();
+      return new Response(proc.stdout).text();
+    }
+    // EOF 会立即取消在途工作。保持原有同批发送，避免把 session/new 与断连竞速。
+    await proc.stdin.flush();
+    const decoder = new TextDecoder();
+    let out = "";
+    let offset = 0;
+    for await (const chunk of proc.stdout as unknown as AsyncIterable<Uint8Array>) {
+      out += decoder.decode(chunk, { stream: true });
+      while (offset < out.length) {
+        const end = out.indexOf("\n", offset);
+        if (end === -1) break;
+        const msg = JSON.parse(out.slice(offset, end)) as JsonRpcMessage;
+        offset = end + 1;
+        if (typeof msg.id === "number" && (msg.result !== undefined || msg.error !== undefined)) {
+          if (pending.delete(msg.id) && pending.size === 0) await proc.stdin.end();
+        }
+      }
+    }
+    return out + decoder.decode();
+  };
 
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -196,11 +216,14 @@ async function runAcp(
 
   try {
     const [out, err, code] = (await Promise.all([
-      new Response(proc.stdout).text(),
+      exchange(),
       new Response(proc.stderr).text(),
       proc.exited,
     ])) as [string, string, number];
     return { out, err, code, timedOut };
+  } catch (err) {
+    killSpawnedBun(proc);
+    throw err;
   } finally {
     clearTimeout(timer);
   }

@@ -3661,7 +3661,7 @@ async function scenarioS43(tmpRoot: string): Promise<void> {
   try {
     await waitPrompt(run);
     await run.type("/add-dir ../shared ../nope");
-    await waitFor(() => run.screen.text().includes("已加入 1 个，失败 1 个；当前额外根："), {
+    await waitFor(() => run.screen.text().replace(/\s+/g, " ").includes("已加入 1 个，失败 1 个；当前额外根："), {
       label: "/add-dir 部分失败：每条失败一行 + 汇总",
       run,
       timeoutMs: 8000,
@@ -3704,7 +3704,7 @@ async function scenarioS44(tmpRoot: string): Promise<void> {
       timeoutMs: 6000,
     });
     check(!run.screen.text().includes("已加入 1 个"), "忙碌时 /add-dir 不应立刻生效", run.screen);
-    await waitFor(() => run.screen.text().includes("已加入 1 个，失败 0 个"), {
+    await waitFor(() => run.screen.text().replace(/\s+/g, " ").includes("已加入 1 个，失败 0 个"), {
       label: "轮末作为独立命令执行",
       run,
       timeoutMs: 15_000,
