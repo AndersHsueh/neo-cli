@@ -30,6 +30,7 @@ import { additionalRootsReport } from "./additionalDirs.ts";
 import { worktreeContextLines } from "./sessionWorktree.ts";
 import { toolNames } from "../tools/index.ts";
 import { repoMapSummary } from "../prompt/repoMap.ts";
+import { chooseModel } from "./modelPicker.ts";
 import { listModels } from "../llm.ts";
 import type { PromptSelection } from "../prompt/select.ts";
 import type { ToolVisibility } from "../prompt/visibility.ts";
@@ -701,15 +702,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
           // TTY：可选。当前模型 hint「当前」+ initial 定位（D8）
           ui.stopSpinner(); // C1：进入前收尾 spinner
           ui.blank();
-          const options = models.map((m) => ({
-            label: m,
-            hint: m === cfg.model ? "当前" : undefined,
-            value: m,
-          }));
-          const picked = await select("切换到哪个模型？", options, {
-            ...selectDeps,
-            initial: Math.max(0, models.indexOf(cfg.model)),
-          });
+          const picked = await chooseModel(cfg, models, selectDeps);
           if (picked) {
             // 与显式 /model <id> 同一收尾（F2 缺口补齐）
             cfg.model = picked;

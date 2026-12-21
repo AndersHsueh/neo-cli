@@ -296,14 +296,32 @@ async function chatOnce(
   ep: Endpoint,
   messages: Message[],
   tools: ToolSpec[],
+  signal?: AbortSignal,
 ): Promise<StreamResult> {
   const res = await fetch(endpointUrl(ep, "chat"), {
+    signal,
     method: "POST",
     headers: protoHeaders(cfg, ep.proto),
     body: JSON.stringify(bodyFor(ep.proto, cfg, messages, tools, false)),
   });
   if (!res.ok) throw await describeError(res);
   return parseChatResponse(ep, res);
+}
+
+/** /model 只探测这一项，沿用协议顺序，不写回协议或模型能力缓存。 */
+export async function probeModel(cfg: Config, model: string, signal: AbortSignal): Promise<boolean> {
+  const probe = { ...cfg, model, maxTokens: 1, thinking: undefined, promptCache: false };
+  for (const ep of orderedPlan(cfg)) {
+    try {
+      const r = await chatOnce(probe, ep, [{ role: "user", content: "Hi" }], [], signal);
+      // 1 token 可能全用于推理，length 截断也是有效响应。拒绝 HTTP 200 的错误信封。
+      return r.finishReason === "length" ||
+        [r.content, r.reasoning].some(text => typeof text === "string" && text.length > 0);
+    } catch (e) {
+      if (signal.aborted || !isEndpointAbsent(e)) return false;
+    }
+  }
+  return false;
 }
 
 /** 非流式响应 → StreamResult（OpenAI / Anthropic 两种协议）。 */

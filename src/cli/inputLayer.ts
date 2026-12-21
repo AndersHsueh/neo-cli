@@ -393,6 +393,7 @@ export async function runInteractive(s: AppSession): Promise<number> {
       asker: (q: string) => repl.composer!.ask(q),
       clearLine: () => {},
       onActiveChange: () => {},
+      refresh: () => repl.composer!.rerender(),
       present: (question, options, initial) => {
         repl.selectActive = true;
         return repl.composer!.choose(question, options, initial).finally(() => {

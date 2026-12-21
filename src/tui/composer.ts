@@ -29,7 +29,7 @@ import {
   truncate,
 } from "../ui/theme.ts";
 import type { CommandEntry } from "../input/completion.ts";
-import { type SelectOption, type SelectState } from "../ui/select.ts";
+import { selectLabel, type SelectOption, type SelectState } from "../ui/select.ts";
 import {
   buildAskOptions,
   reduceAskUser,
@@ -803,7 +803,7 @@ export class Composer {
       const marker = marked ? c.bold(c.accent("▸ ")) : "  ";
       const hintText = o.hint ? truncate(o.hint, Math.max(4, Math.floor(innerW / 2))) : "";
       const avail = Math.max(4, innerW - 2 - (hintText ? displayWidth(hintText) + 2 : 0));
-      const label = truncate(o.label, avail);
+      const label = selectLabel(o, avail);
       const left = marker + (marked ? c.bold(c.text(label)) : c.ink2(label));
       const right = hintText ? (marked ? c.accent(hintText) : c.muted(hintText)) : "";
       rows.push(boxRow(width, left, right, { bg: marked ? palette.bgSel : palette.bgBand }));

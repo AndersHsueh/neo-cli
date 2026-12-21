@@ -83,11 +83,22 @@ const MAX_VIEWPORT = 10;
 
 export interface SelectOption<T> {
   label: string; // 主文本（渲染前按终端宽度截断，C6）
+  suffix?: () => string; // 动态状态，优先截断主文本
   hint?: string; // 右侧暗色提示，如 "当前" / "12轮"
   value: T; // 选中后返回的载荷（会话 id、模型 id…）
 }
 
+export function selectLabel(option: SelectOption<unknown>, width: number): string {
+  const suffix = option.suffix?.();
+  if (!suffix) return truncate(option.label, width);
+  const remaining = width - displayWidth(suffix) - 1;
+  return remaining > 0 ? truncate(option.label, remaining) + " " + suffix : truncate(suffix, width);
+}
+
 export interface SelectDeps {
+  /** 动态选项在菜单关闭时解除订阅。 */
+  watch?: (repaint: () => void) => () => void;
+  refresh?: () => void; // composer 的重绘入口
   /** HotkeyRouter 的结构化子集，便于测试注入假 router */
   router: { on(key: HotkeyKey, fn: () => void): () => void };
   isTTY?: boolean; // 默认 process.stdin.isTTY
@@ -164,7 +175,14 @@ export async function select<T>(
   if (options.length === 0) return null;
   const isTTY = deps.isTTY ?? process.stdin.isTTY;
   if (!isTTY) return fallbackNumeric(question, options, deps);
-  if (deps.present) return deps.present(question, options, deps.initial);
+  if (deps.present) {
+    const stop = deps.watch?.(deps.refresh ?? (() => {}));
+    try {
+      return await deps.present(question, options, deps.initial);
+    } finally {
+      stop?.();
+    }
+  }
   if (!deps.router) return fallbackNumeric(question, options, deps);
 
   const out = deps.out ?? process.stdout;
@@ -195,7 +213,7 @@ export async function select<T>(
       const hint = o.hint ? truncate(o.hint, Math.max(4, Math.floor(w / 2))) : undefined;
       const hintW = hint ? displayWidth(hint) + 2 : 0;
       const labelMax = Math.max(4, avail - hintW);
-      const label = truncate(o.label, labelMax);
+      const label = selectLabel(o, labelMax);
       let line = `${bright ? c.accent("❯") : " "} ${bright ? c.bold(label) : c.dim(label)}`;
       if (hint) {
         const pad = Math.max(1, labelMax - displayWidth(label));
@@ -257,6 +275,7 @@ export async function select<T>(
     }),
   ];
   out.on("resize", onResize);
+  if (deps.watch) offs.push(deps.watch(repaint));
 
   deps.onActiveChange?.(true, () => finish(null)); // C9：把取消函数交给 SIGINT 协调方
   try {
