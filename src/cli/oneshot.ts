@@ -77,7 +77,8 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
     });
     // issue #161：`-p -` 把 stdin 整体当提示词（不做斜杠拦截、不做 @ 展开）。
     const printIsDash = args.print === "-";
-    let prompt = args.print || args.rest.join(" ");
+    const original = args.print || args.rest.join(" ");
+    let prompt = original;
     /** issue #98：@ 引用展开出的图片 data URL（agent.send 的 images 输入）。 */
     let atImages: string[] = [];
 
@@ -267,6 +268,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
       }
     }
 
+    const classificationInput = printIsDash ? prompt : original;
     let stats: Awaited<ReturnType<typeof agent.send>>;
     // issue #51：驱动终态（普通 -p 为 null）。
     let driveResult: DriveRunResult | null = null;
@@ -280,7 +282,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
     try {
       if (!oneShotDrive) {
         streamBeginTurn();
-        stats = await agent.send({ text: prompt, images: atImages });
+        stats = await agent.send({ text: prompt, images: atImages }, { classificationInput });
       } else {
         // 本地 while 循环消费 DriveManager 的 action（不排交互队列）。
         const dm = new DriveManager({
@@ -322,7 +324,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
         let final: DriveRunResult;
         for (;;) {
           streamBeginTurn();
-          stats = await agent.send({ text: prompt, images: atImages });
+          stats = await agent.send({ text: prompt, images: atImages }, { classificationInput });
           round += 1;
           // #64：hook 阻断 / 用户中断时不得继续花模型
           // （不跑检查命令、不问 judge、不再排下一轮）。终态按「未达成」收口，
@@ -638,7 +640,7 @@ export async function runOneshotOrPiped(s: AppSession): Promise<number | null> {
     });
     try {
       sessionMonitors.configure({ isBusy: () => true, isOneshot: () => true, cfg });
-      const restStats = await agent.send(restPrompt);
+      const restStats = await agent.send(restPrompt, { classificationInput: args.rest.join(" ") });
       sessionMonitors.configure({ isBusy: () => false, isOneshot: () => true, cfg });
       await flushOneshotMonitors(s, restStats);
     } finally {
@@ -730,7 +732,7 @@ async function validateFinalAnswer(
     beginTurn();
     let next: Awaited<ReturnType<AppSession["agent"]["send"]>>;
     try {
-      next = await agent.send(feedbackMessage(check.diagnostic));
+      next = await agent.send(feedbackMessage(check.diagnostic), { skipClassification: true });
     } catch {
       // 回喂请求本身失败：保留已有诊断，不再重试（退出码仍由原 stats 决定）。
       return { diagnostic: check.diagnostic, aborted: false };

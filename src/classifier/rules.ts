@@ -1,5 +1,5 @@
 /**
- * 规则分类器 —— 默认实现。
+ * 规则分类器 —— 保留旧策略供对照。
  *
  * 为什么默认不是 LLM：
  *  1. 延迟。规则是零网络往返；LLM 分类每次请求多 1~3 秒。
@@ -18,7 +18,7 @@ import {
   type ClassifyResult,
   type TierClassifier,
 } from "./types.ts";
-import type { ModelTier } from "../config.ts";
+import { normalizeTierName, type ModelTier } from "../config.ts";
 
 /** 单条规则。返回 null 表示未命中。 */
 interface Rule {
@@ -30,11 +30,9 @@ interface Rule {
 /** 显式指令：`/fast`、`/deep` 之类。优先级最高，用户说了算。 */
 const OVERRIDE_PREFIX = /^\s*\/(fast|balanced|default|deep|deep_reasoning)\b/i;
 
-function toTier(word: string): ModelTier {
-  const w = word.toLowerCase();
-  if (w === "deep") return "deep_reasoning";
-  if (w === "fast" || w === "balanced" || w === "default") return w;
-  return "default";
+export function explicitTier(input: string): ModelTier | null {
+  const word = OVERRIDE_PREFIX.exec(input)?.[1];
+  return word ? normalizeTierName(word) : null;
 }
 
 /**
@@ -105,10 +103,7 @@ const RULES: Rule[] = [
   {
     id: "override",
     desc: "用户显式指令",
-    test: (ctx) => {
-      const m = OVERRIDE_PREFIX.exec(ctx.userInput);
-      return m?.[1] ? toTier(m[1]) : null;
-    },
+    test: (ctx) => explicitTier(ctx.userInput),
   },
   {
     id: "tool_failure",

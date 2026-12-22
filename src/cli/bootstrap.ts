@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { loadConfig, switchProvider, applyTier, isImplemented, IMPLEMENTED_PROVIDER_TYPES, ConfigError, parseFallbackTarget, MAX_MODEL_FALLBACKS, normalizeTierName, type Config, type ModelTarget } from "../config.ts";
-import { Classifier, CLASSIFIER_NAMES, isClassifierName, type ClassifierName } from "../classifier/index.ts";
+import { Classifier, DEFAULT_CLASSIFIER, CLASSIFIER_NAMES, isClassifierName, type ClassifierName } from "../classifier/index.ts";
 import { ModelFallbackController } from "../modelFallback.ts";
 import { JsonlWriter, clipFallbackReason } from "../streamJson.ts";
 import { printSessions } from "./sessions.ts";
@@ -318,6 +318,7 @@ export async function bootstrap() {
         return 2;
       }
     }
+    if (args.model) cfg.model = args.model; // --provider / --tier 绑定后，仍以显式模型为准
     // A2：启动时用 env 事实校正窗口（配置可能配错，/model、/tier 也可能换模型）。
     resolveAndApplyModelWindow(cfg);
   } catch (e) {
@@ -680,8 +681,9 @@ export async function bootstrap() {
     }
   }
 
-  // 分类器。默认规则版；用 --auto 可换成 off 或 llm。
-  const classifier = new Classifier(cfg, (args.auto ?? "rule") as ClassifierName);
+  // 默认本地判断；直接指定模型或档位时保留用户选择。
+  const fixed = args.model || process.env["NEO_MODEL"] || requestedTier;
+  const classifier = new Classifier(cfg, (args.auto ?? (fixed ? "off" : DEFAULT_CLASSIFIER)) as ClassifierName);
 
   // 会话文件先建：记忆桥需要 sessionId 作为审计键，必须在 Agent 构造前就位。
   // --resume：沿用被恢复会话的 id/path（真续接），而不是新开一个 fork。

@@ -5,21 +5,10 @@
  * 本模块只做「一个切点取走全部条目 → 每条各跑一次 UPS → 按原序各追加一条 user」。
  * 不打断进行中的工具、不碰已回填的结果，也不另发请求：调用方照常发下一次请求，模型就能看到。
  */
-import type { Message } from "../llm.ts";
+import { userMessage } from "./userInput.ts";
 import { reportLifecycle, runSteerPromptSubmit } from "./lifecycle.ts";
 import type { Agent } from "./loop.ts";
 import type { SteerItem } from "./types.ts";
-
-function userMessage(item: SteerItem): Message {
-  if (item.images.length === 0) return { role: "user", content: item.text };
-  return {
-    role: "user",
-    content: [
-      { type: "text", text: item.text },
-      ...item.images.map((url) => ({ type: "image_url" as const, image_url: { url } })),
-    ],
-  };
-}
 
 /**
  * 返回本切点实际写入历史的转向条数（> 0 时调用方关掉本轮回滚，见合同第 11 条）。
@@ -51,7 +40,7 @@ export async function injectSteers(agent: Agent, signal: AbortSignal): Promise<n
       break;
     }
     if (!item.claim()) continue;
-    agent.messages.push(userMessage(item));
+    agent.messages.push(userMessage(item, true));
     injected++;
   }
   return injected;

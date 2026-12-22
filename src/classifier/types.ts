@@ -14,6 +14,9 @@ import type { ModelTier } from "../config.ts";
 export interface ClassifyContext {
   /** 用户的原始输入。 */
   userInput: string;
+  /** 仅供本地消解追问，禁止传给分类模型。 */
+  previous?: string;
+  signal?: AbortSignal;
   /** 当前上下文占用率，0..1。 */
   contextUsage: number;
   /** 最近连续的工具失败次数。连续失败说明当前档位撑不住。 */
@@ -34,15 +37,16 @@ export interface ClassifyResult {
    * LLM 分类器出错时无从追溯，所以规则版的可解释性反而是它不可替代的优势。
    */
   reason: string;
+  elapsedMs?: number;
   /** 决策来源，用于 /why 与统计。 */
-  source: "override" | "rule" | "llm" | "fallback";
+  source: "override" | "rule" | "local" | "llm" | "fallback";
 }
 
 /**
  * 分类器实现。
  *
  * 实现者：
- *   - RuleClassifier（规则，零延迟零成本，当前默认）
+ *   - SmartClassifier（本地判断或按需复核），RuleClassifier（旧规则）
  *   - LlmClassifier（用 classifier_model_name 判定，一次额外调用）
  */
 export interface TierClassifier {

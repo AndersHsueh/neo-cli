@@ -50,7 +50,9 @@ import { persistSettingsKey, persistTargetPath, type PersistedDefaultKey } from 
 /** /auto 列表里各实现的说明。 */
 const DESC: Record<string, string> = {
   off: "关闭自动分类，始终用手动选的档位",
-  rule: "规则分类器，零延迟零成本（默认）",
+  smart: "本地动作与相似任务评分，结合上下文（默认，无额外请求）",
+  hybrid: "仅在本地把握不足时向分类模型发送当前任务片段，最多等待 1.2 秒",
+  rule: "旧版关键字规则，无额外请求",
   llm: "用 classifier_model_name 判定，多一次调用",
 };
 
@@ -635,7 +637,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       // 剩余文本当作下一轮用户输入，不丢内容。
       // /tier 的 rest[0] 是档位名，已消费掉；快捷命令的 rest 全是剩余文本。
       const leftover = cmd === "tier" ? rest.slice(1) : rest;
-      if (leftover.length > 0) await agent.send(leftover.join(" "));
+      if (leftover.length > 0) await agent.send(leftover.join(" "), { skipClassification: true });
       return true;
     }
 
@@ -652,7 +654,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
               `${n === classifier.name ? c.bright(n) : c.muted(n)} ${c.dim(DESC[n] ?? "")}`,
           );
         }
-        ui.line(c.dim("  用 /auto <off|rule|llm> 切换"));
+        ui.line(c.dim(`  用 /auto <${CLASSIFIER_NAMES.join("|")}> 切换`));
         ui.blank();
         return true;
       }
@@ -679,6 +681,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
         ui.kv("判定档位", c.accent(last.tier));
         ui.kv("来源", c.muted(last.source));
         ui.kv("理由", c.text(last.reason));
+        if (last.elapsedMs !== undefined) ui.kv("分类耗时", `${last.elapsedMs.toFixed(2)} ms`);
       }
       const fail = classifier.lastFailure;
       if (fail) ui.kv("上次失败", c.err(fail));
@@ -706,9 +709,10 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
           if (picked) {
             // 与显式 /model <id> 同一收尾（F2 缺口补齐）
             cfg.model = picked;
+            classifier.use("off");
             agent.noteModelChange(cfg);
             refreshCapabilitiesAfterModelSwitch(cfg);
-            ui.success(`模型已切到 ${picked}（本次会话内生效，已绕过档位）。`);
+            ui.success(`模型已切到 ${picked}（本次会话已关闭自动分类，/auto smart 可恢复）。`);
             ctx.onStatusLineRefresh?.();
           } else {
             ui.info("已取消。");
@@ -725,9 +729,10 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
         return true;
       }
       cfg.model = arg;
+      classifier.use("off");
       agent.noteModelChange(cfg);
       refreshCapabilitiesAfterModelSwitch(cfg);
-      ui.success(`模型已切到 ${arg}（本次会话内生效，已绕过档位）。`);
+      ui.success(`模型已切到 ${arg}（本次会话已关闭自动分类，/auto smart 可恢复）。`);
       ctx.onStatusLineRefresh?.();
       return true;
     }

@@ -9,6 +9,7 @@ import { isContextOverflowError, parseContextLimitFromError } from "../contextWi
 import { CompactBlockedError, reportLifecycle } from "./lifecycle.ts";
 import { previewArgs } from "./render.ts";
 import { injectSteers } from "./midTurnSteer.ts";
+import { userMessage } from "./userInput.ts";
 import type {
   ToolEndEventData,
   ToolEventStatus,
@@ -31,10 +32,18 @@ export function toolStatusOf(r: { ok: boolean; executed?: boolean }): ToolEventS
   return r.ok ? "success" : "failure";
 }
 
+export interface SendOptions {
+  rollbackOnAbort?: boolean;
+  /** 宿主本轮已显式指定档位，仍记为真人输入。 */
+  skipClassification?: boolean;
+  /** 仅用展开 @文件、MCP 与附加 stdin 之前的请求做分类。 */
+  classificationInput?: string;
+}
+
 export async function sendTurn(
   this: Agent,
   userInput: string | { text: string; images: string[] },
-  opts: { rollbackOnAbort?: boolean } = {},
+  opts: SendOptions = {},
 ): Promise<TurnStats> {
   const started = Date.now();
   this.turnCounter += 1;
@@ -52,6 +61,12 @@ export async function sendTurn(
   // 阻断结果留在 userTurn.blocked 上：宿主重复 send 同一条输入时直接复用，
   // 不会因为「再 send 一次」就绕过用户策略。
   const ups = await this.ensureUserPromptSubmit(text);
+  const boundary = this.userTurn;
+  // 无真人输入的自动轮预填 UPS 结果，没有 prompt。续跑沿用已选档位。
+  const human = boundary?.prompt !== undefined && !boundary.inputSent;
+  const tierSwitch = !ups.blocked && !signal.aborted && human && !opts.skipClassification
+    ? await this.classifyTurn(opts.classificationInput ?? text, signal)
+    : null;
   if (ups.blocked || signal.aborted) {
     const msg = signal.aborted ? null : `UserPromptSubmit hook 阻断了本次输入：${ups.reason}`;
     if (msg) reportLifecycle(this, msg);
@@ -82,8 +97,6 @@ export async function sendTurn(
 
   this.lastCompact = null;
 
-  // 分类在消息入队之前完成，这样本轮从一开始就用对模型
-  const tierSwitch = await this.classifyTurn(text);
   // 分类可能切 provider/model（v0.4.1 A2）：切完再解析当前模型的窗口事实。
   this.opt.refreshContextWindow?.();
   // 请求边界：窗口/来源/会话名/模型任何一项在上一轮之后变了，档位与正文都要重选。
@@ -112,17 +125,8 @@ export async function sendTurn(
   const startLen = turnStart;
   // #66：一旦有转向写进本轮，Esc / busy Ctrl+C 改为只停不删（合同第 11 条）。
   let rollbackOnAbort = opts.rollbackOnAbort === true;
-  this.messages.push(
-    images.length > 0
-      ? {
-          role: "user",
-          content: [
-            { type: "text", text },
-            ...images.map((url) => ({ type: "image_url" as const, image_url: { url } })),
-          ],
-        }
-      : { role: "user", content: text },
-  );
+  if (boundary) boundary.inputSent = true;
+  this.messages.push(userMessage({ text, images }, human, opts.classificationInput));
 
   let specs: ToolSpec[] = this.toolSpecsFor();
   const maxIter = this.opt.cfg.maxToolIterations;

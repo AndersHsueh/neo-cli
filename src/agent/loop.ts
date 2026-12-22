@@ -65,7 +65,8 @@ import type { RuleMatch } from "../rules/index.ts";
 import type { CompactTrigger } from "../hooks/index.ts";
 import { hasAnyHook } from "../hooks/index.ts";
 
-import { sendTurn } from "./sendTurn.ts";
+import { sendTurn, type SendOptions } from "./sendTurn.ts";
+import { previousHumanText } from "./userInput.ts";
 import {
   writeTurnLog,
   trimOldToolOutputs,
@@ -874,9 +875,7 @@ export class Agent {
    * 一个轮次里反复切换供应商会让转换次数和出错概率都上升。
    * 代价是「工具报错立刻升档」做不到 —— 改为记录失败数，下轮生效。这个代价值得付。
    */
-  async classifyTurn(
-    userInput: string,
-  ): Promise<TurnStats["tierSwitch"]> {
+  async classifyTurn(userInput: string, signal?: AbortSignal): Promise<TurnStats["tierSwitch"]> {
     const cls = this.opt.classifier;
     if (!cls) return null;
     // #59：备用链保持期间自动分类不得把模型切走（会话内保持）。
@@ -890,7 +889,9 @@ export class Agent {
       before,
       this.contextUsage(),
       this.consecutiveFailures,
+      { signal, previous: previousHumanText(this.messages) },
     );
+    if (signal?.aborted) return null;
     if (!decision || decision.tier === before) {
       // 即便没切档，失败计数也该清零 —— 下一轮是新任务
       this.consecutiveFailures = 0;
@@ -946,7 +947,7 @@ export class Agent {
    */
   async send(
     userInput: string | { text: string; images: string[] },
-    opts: { rollbackOnAbort?: boolean } = {},
+    opts: SendOptions = {},
   ): Promise<TurnStats> {
     const ownsBoundary = this.userTurn === null;
     if (ownsBoundary) this.beginUserTurn();

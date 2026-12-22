@@ -62,6 +62,7 @@ ${c.bold("选项")}
   -m, --model <id>      直接指定模型 ID（绕过档位）
   -P, --provider <name> 切换 provider
   -t, --tier <name>     模型档位：${MODEL_TIERS.join(" / ")}
+      --auto <name>     smart 本地分类（默认）/ hybrid 按需复核 / rule 旧规则 / llm / off
       --advisor <spec>   本会话开启顾问：off | deep|balanced|fast|default | provider/model（不改 settings 默认）
   -C, --cwd <dir>       切换工作目录
   -w, --worktree <name> 在托管 worktree 里开会话：<仓库>/.neo/worktrees/<name>，
@@ -214,7 +215,7 @@ ${c.bold("交互命令")}
   /output-style [name] 查看/切输出风格（只改本会话；Default 不加 style 段）
   /advisor [spec]  顾问：on|off|status|档位|provider/model；TTY 无参出 picker，非 TTY 打印状态
                    开启后主模型可调零参数 advisor 工具做只读审阅（建议入历史；≠ /btw 旁问）
-  /tier [name]     查看/切档位      /auto [name] 切换分类器（off/rule/llm）
+  /tier [name]     查看/切档位      /auto [name] 切换分类器（off/smart/hybrid/rule/llm）
   /fast /balanced /deep            档位快捷方式（等价 /tier）
   /why             上次分类判定与理由
   /exit            退出（别名 /quit）

@@ -280,6 +280,8 @@ function firstOutcomeReason(outcomes: Array<{ kind: string; reason: string }>): 
  * 这是纯状态，不改 drive/loop 的业务行为 —— 它们照旧决定发几轮。
  */
 export interface UserTurnState {
+  /** 同一条输入的自动续跑沿用首次选档。 */
+  inputSent?: boolean;
   /** 这条用户输入是否已用掉唯一一次 Stop 续跑。 */
   stopContinued: boolean;
   controller: AbortController;
@@ -355,7 +357,8 @@ export async function ensureUserPromptSubmit(
     }
     return state.result;
   }
-  state.result = await runUserPromptSubmit.call(this, state.prompt ?? prompt);
+  state.prompt ??= prompt;
+  state.result = await runUserPromptSubmit.call(this, state.prompt);
   if (state.result.context) state.contextMessage = this.messages.at(-1) ?? null;
   return state.result;
 }

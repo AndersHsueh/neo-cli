@@ -659,7 +659,7 @@ provider 里的 `*_model_name` 表示「**这个 provider** 在各档位上用�
 
 ### 关于 classifier_provider
 
-分类器**固定绑在外部指定的 provider 上**，不用自己的分类结果决定自己跑在哪 —— 那是循环依赖。必须绑 ipsa：成本为零、永远能调通、智力足够（分类是分类问题不是推理问题）。
+只有 `hybrid` 和 `llm` 调用分类模型。它们固定使用 `classifier_provider` 和 `classifier_model_name`，缺省为默认供应商及其 fast 模型。可用 `NEO_CLASSIFIER_PROVIDER` 和 `NEO_CLASSIFIER_MODEL` 覆盖。启用前请确认允许将请求片段发给该供应商。
 
 ### provider 字段
 
@@ -735,7 +735,7 @@ Anthropic 路径的差异处理：`system` 提到顶层字段，连续 `tool` �
 | `-m, --model <id>` | 直接指定模型 ID，绕过档位 |
 | `-P, --provider <name>` | 切换 provider |
 | `-t, --tier <name>` | 模型档位：`fast` / `balanced` / `default` / `deep_reasoning` |
-| `--auto <name>` | 分类器：`off` / `rule`（默认）/ `llm` |
+| `--auto <name>` | 分类器：`smart`（默认）/ `hybrid` / `rule` / `llm` / `off` |
 | `-C, --cwd <dir>` | 切换工作目录 |
 | `-w, --worktree <name>` | 在托管 worktree 里开会话：`<仓库>/.neo/worktrees/<name>`，分支 `neo/<name>`（已存在则复用） |
 | `-y, --yes` | 自动批准全部操作 |
@@ -1008,43 +1008,23 @@ bun run verify  # 全量闸门：tsc → test → pty，证据落 docs/evidence/
 
 ## 分类器
 
-分类器是一个接口（`src/classifier/types.ts` 的 `TierClassifier`），有两个实现：
+默认使用 `smart`。在交互会话中输入 `/auto` 查看策略，`/why` 查看上次判断的来源、理由、耗时和当前模型。切换策略仅影响本次会话。也可在启动时使用 `neo --auto hybrid`。
 
-| 实现 | 延迟 | 成本 | 可解释性 | 何时用 |
-|---|---|---|---|---|
-| `RuleClassifier` | 0 | 0 | 每条规则都有文字理由 | 默认 |
-| `LlmClassifier` | 1~3s | 一次调用 | 无法追溯 | 规则判不准时 |
-
-新增实现只需在 `src/classifier/index.ts` 的 `build()` 里加一个 `case`。
-
-### 规则版的行为
-
-按优先级从高到低，第一个命中即返回：
-
-| 规则 | 触发条件 | 结果 |
+| 模式 | 行为 | 额外分类请求 |
 |---|---|---|
-| `override` | `/fast` `/deep` 等显式指令 | 指定档位 |
-| `tool_failure` | 工具连续失败 ≥2 次 | 升 1~2 档（失败越多升越多） |
-| `context_pressure` | 上下文占用 >50% | 升到 `balanced` 或 `deep_reasoning` |
-| `deep_strong` | 命中架构/设计/根因类词 | `deep_reasoning` |
-| `deep_weak` | 命中为什么/分析类词 | `balanced` |
-| `fast_signal` | 命中列一下/读一下/grep 类词 | `fast` |
-| `long_input` | 输入 >500 字 | `balanced` |
-| — | 都没命中 | 维持当前档位 |
+| `smart` | 在本地根据动作、约束、相似任务与追问选择档位 | 无 |
+| `hybrid` | 本地把握不足且有多个候选档位时，请分类模型复核 | 按需，等待上限 1.2 秒 |
+| `rule` | 保留原来的关键字策略，便于对照 | 无 |
+| `llm` | 交给配置的分类模型判断，失败时维持当前档 | 每次分类，等待上限 8 秒 |
+| `off` | 保留手动选择 | 无 |
 
-**升档意图被拒绝时只能向上回落，绝不向下。** 高难度任务掉到更笨的模型上比留在原地更糟。
+`smart` 和 `hybrid` 会区分“打印并发日志”和“排查并发写入丢数据”。本地计算中英文 TF-IDF 近邻分数，结合动作和约束判断。分差衡量候选的相对强弱，不是概率。拿不准时保留当前档。简单追问参考当前进程内最近的真人纯文本，最多 240 个码点。连续工具失败或上下文压力会设置升档下限，档位越高并不保证模型窗口越大。
 
-### 分类时机
+只在用户输入通过 UserPromptSubmit 后、首个模型请求前判定。同一输入的自动续跑沿用原档位。手动 `/provider` 仍限定供应商，`/deep 列出文件` 等指令保护当轮选择。`/model <id>` 或菜单选中会关闭自动分类，`/auto smart` 可恢复。启动参数 `-m`、`--tier` 或环境变量 `NEO_MODEL` 在未显式指定 `--auto` 时也默认关闭分类。
 
-只在**轮次开始**时分类，不在工具循环内部切。原因：跨 provider 的对话历史需要格式转换，一个轮次里反复切换会让转换次数和出错概率都上升。代价是「工具报错立刻升档」做不到，改为记录失败数、下一轮生效。
+**数据范围。** 远程分类仅使用当前输入的首尾，最多 600 个 Unicode 码点。不会附带前文、工具、图片、展开的 @文件内容或附加 stdin。使用 `-p -` 时 stdin 本身是用户请求。模型只允许返回单个候选档位名。hybrid 连续失败两次后暂停复核 30 秒，期间继续本地判断。仅作用于 CLI 主 Agent，ACP 与子代理保持原策略。
 
-### 为什么规则版是默认
-
-不是 LLM 不好，是这三件事对**每轮都要跑的**分类不利：网络延迟、付费模型的鉴定费、以及判错时无法追溯。规则版判错时 `/why` 能直接告诉你哪条规则错了 —— 这是调试期最需要的东西。
-
-### 为什么 LLM 分类器也一并写了
-
-两个原因：一是规则判不准时（「分析这段代码为什么慢」不含任何关键词但确实需要智力）可以切过去；二是它验证了接口抽象是干净的 —— 两个独立实现在同一批用例上给出相同判定，说明 `TierClassifier` 确实容纳得住不同实现。
+运行 `bun run scripts/classifier-eval.ts --final` 比较本地策略和旧规则。加 `--errors` 查看错例，换用 `--stress` 查看压力样例，`--unseen` 查看第四批样例。评测数据和限制见 [设计说明](docs/smart-classifier-prd.md)。
 
 ## 工具
 
@@ -1191,7 +1171,7 @@ neo -w fix-9 -p "跑一下测试"  # 与 -p / --resume / -C 等入口兼容
 
 **provider 与档位是两个正交轴。** provider 的 `*_model_name` 是「这个 provider 在各档用什么模型」，`model_routes` 是「这个档位打到哪里」。所以切档位会连带换供应商，切 provider 会连带换模型。`switchTier`（只换 model 不换 base_url）按跨供应商调度必然失败 —— 这是早期版本的真实 bug。
 
-**分类器做成接口而非 if/else。** `TierClassifier` 有两个独立实现（规则、LLM），`off` 状态也实现接口（是个「维持当前档」的分类器），这样调用方不必为它写特例分支。加新实现在 `build()` 里加一个 `case` 即可。
+**分类器做成接口而非 if/else。** `TierClassifier` 支持本地、混合、旧规则和模型分类，`off` 状态也实现接口（是个「维持当前档」的分类器），这样调用方不必为它写特例分支。加新实现在 `build()` 里加一个 `case` 即可。
 
 **升档失败只能向上回落。** 目标档不可用时，`firstAvailableAtOrAbove` 从目标档往上找可用档，不往下。往下降会让高难度任务掉到更笨的模型上，比不升更糟 —— 这是实测发现的：`deep` 不可用时，「排查内存泄漏根因」曾被判成 `fast`。
 
@@ -1278,7 +1258,10 @@ neo/
     ├── wiki/               # wiki 知识库：回填校验/lint/检索/ingest
     ├── classifier/         # 档位分类器
     │   ├── types.ts        # TierClassifier 接口
-    │   ├── rules.ts        # 规则实现（默认）
+    │   ├── smart.ts        # 本地判断（默认）和按需复核
+    │   ├── intent.ts       # 动作、约束与分差
+    │   ├── neighbors.ts    # 中英任务样例与稀疏索引
+    │   ├── rules.ts        # 旧规则
     │   ├── llm.ts          # LLM 实现（可选）
     │   └── index.ts        # 注册表与选择
     ├── tools/

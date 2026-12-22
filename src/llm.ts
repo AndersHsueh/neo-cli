@@ -249,6 +249,7 @@ export async function chat(
   cfg: Config,
   messages: Message[],
   tools: ToolSpec[] = [],
+  signal?: AbortSignal,
 ): Promise<StreamResult> {
   const plan = orderedPlan(cfg);
   let lastErr: unknown;
@@ -262,10 +263,13 @@ export async function chat(
   for (let i = 0; i < plan.length; i++) {
     const ep = plan[i]!;
     try {
-      const r = await chatOnce(activeCfg, ep, messages, tools);
+      signal?.throwIfAborted();
+      const r = await chatOnce(activeCfg, ep, messages, tools, signal);
+      signal?.throwIfAborted();
       if (plan.length > 1) workingProto.set(planKey(cfg), ep.proto);
       return r;
     } catch (e) {
+      signal?.throwIfAborted();
       lastErr = e;
       const limit = clamped ? null : parseMaxTokensLimit(e, effectiveMaxTokens(activeCfg));
       if (limit !== null) {

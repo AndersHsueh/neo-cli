@@ -678,7 +678,7 @@ export function createRepl(s: AppSession): ReplState {
             // #66：本轮一旦写入过运行中转向，sendTurn 会把回滚关掉（只停不删）。
             turnStats = await agent.send(
               resolved.images.length > 0 ? { text: resolved.text, images: resolved.images } : resolved.text,
-              { rollbackOnAbort: origin === "user" },
+              { rollbackOnAbort: origin === "user", classificationInput: line, skipClassification: q.synthetic },
             );
             outcome = outcomeOf(turnStats);
             // issue #109：取本轮最后一段助手正文，供通道轮末自动回写。

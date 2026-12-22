@@ -4,14 +4,15 @@
  * agent 只依赖 TierClassifier 接口，不知道背后是谁在判。
  * 新增实现只需在这里注册一行 —— 这正是做成接口而非 if/else 的收益。
  */
-import type { Config, ModelTier } from "../config.ts";
+import { isImplemented, tierAvailable, type Config, type ModelTier } from "../config.ts";
+import { SmartClassifier } from "./smart.ts";
 import { RuleClassifier } from "./rules.ts";
 import { LlmClassifier } from "./llm.ts";
 import { ClassifierError, type ClassifyContext, type ClassifyResult, type TierClassifier } from "./types.ts";
 
-export type ClassifierName = "off" | "rule" | "llm";
-
-export const CLASSIFIER_NAMES: readonly ClassifierName[] = ["off", "rule", "llm"];
+export const CLASSIFIER_NAMES = ["off", "smart", "hybrid", "rule", "llm"] as const;
+export type ClassifierName = typeof CLASSIFIER_NAMES[number];
+export const DEFAULT_CLASSIFIER: ClassifierName = "smart";
 
 export function isClassifierName(v: string): v is ClassifierName {
   return (CLASSIFIER_NAMES as readonly string[]).includes(v);
@@ -29,6 +30,10 @@ function build(name: ClassifierName, cfg: Config): TierClassifier {
           return { tier: ctx.currentTier, reason: "自动分类已关闭", source: "fallback" as const };
         },
       };
+    case "smart":
+      return new SmartClassifier();
+    case "hybrid":
+      return new SmartClassifier(new LlmClassifier(cfg, 1200));
     case "rule":
       return new RuleClassifier();
     case "llm":
@@ -51,7 +56,7 @@ export class Classifier {
 
   constructor(
     private cfg: Config,
-    public enabled: ClassifierName = "rule",
+    public enabled: ClassifierName = DEFAULT_CLASSIFIER,
   ) {
     this.impl = build(enabled, cfg);
   }
@@ -66,7 +71,10 @@ export class Classifier {
       throw new ClassifierError(`未知分类器 "${name}"。可选：${CLASSIFIER_NAMES.join(", ")}`);
     }
     this.enabled = name;
-    this.impl = build(name, cfg ?? this.cfg);
+    this.cfg = cfg ?? this.cfg;
+    this.last = null;
+    this.lastError = null;
+    this.impl = build(name, this.cfg);
   }
 
   /** 最近一次判定，供 /why 展示。 */
@@ -83,27 +91,30 @@ export class Classifier {
    *
    * 判定结果不等于目标时调用方才需要动。
    */
-  async classify(input: string, currentTier: ModelTier, contextUsage: number, consecutiveToolFailures: number): Promise<ClassifyResult | null> {
-    if (this.enabled === "off") return null;
-
+  async classify(
+    input: string, currentTier: ModelTier, contextUsage: number, consecutiveToolFailures: number,
+    extra: Pick<ClassifyContext, "signal" | "previous"> = {},
+  ): Promise<ClassifyResult | null> {
+    if (this.enabled === "off" || extra.signal?.aborted) return null;
+    const started = performance.now();
+    const pinned = this.cfg.manualProvider;
     const ctx: ClassifyContext = {
       userInput: input,
       contextUsage,
       consecutiveToolFailures,
       currentTier,
-      tierAvailable: (t) => {
-        const route = this.cfg.routes[t];
-        if (!route) return false;
-        const p = this.cfg.providers.find((x) => x.name === route.provider);
-        // 这里只判断「配置上存在且 provider 已声明类型」，
-        // 协议是否已接入由 applyTier 决定并负责降级。
-        return p !== undefined;
+      ...extra,
+      tierAvailable: (tier) => {
+        if (!pinned) return tierAvailable(this.cfg, tier);
+        const p = this.cfg.providers.find(x => x.name === pinned);
+        return !!p && isImplemented(p.type) && !!p.models[tier];
       },
     };
 
     try {
       const r = await this.impl.classify(ctx);
-      this.last = r;
+      if (extra.signal?.aborted) return null;
+      this.last = { ...r, elapsedMs: performance.now() - started };
       this.lastError = null;
       return r;
     } catch (e) {
@@ -118,5 +129,5 @@ export class Classifier {
   }
 }
 
-export { RuleClassifier, LlmClassifier };
+export { RuleClassifier, LlmClassifier, SmartClassifier };
 export type { ClassifyContext, ClassifyResult, TierClassifier };
