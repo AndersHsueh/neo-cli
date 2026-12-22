@@ -425,7 +425,8 @@ async function startFake(
     | "slow-800"
     | "write-then-answer"
     | "ask-user"
-    | "steer",
+    | "steer"
+    | "shell-exit",
 ): Promise<FakeServer> {
   const proc = Bun.spawn([BUN, "run", FAKE_LLM], {
     cwd: ROOT,
@@ -1041,6 +1042,54 @@ async function scenarioS2(tmpRoot: string): Promise<void> {
     }
 
     maybeDumpScreen(run.screen);
+    await run.type("/exit");
+    await run.waitExit();
+  } catch (e) {
+    throw attachScreen(e, run.screen, run.stderr);
+  } finally {
+    await run.close();
+    await fake.stop();
+  }
+}
+
+async function scenarioShellExit(tmpRoot: string): Promise<void> {
+  const dirs = await makeDirs(tmpRoot, "s-shell-exit");
+  const fake = await startFake("shell-exit");
+  const run = await startNeo({
+    fake,
+    dirs,
+    name: "shell-exit",
+    args: [...BASE_ARGS, "--yes", "--no-reasoning"],
+    cols: DEFAULT_COLS,
+    rows: DEFAULT_ROWS,
+  });
+  try {
+    await waitPrompt(run);
+    await run.type("跑两条命令");
+    await waitFor(() => run.screen.text().includes("SHELL_DONE"), {
+      label: "shell-exit 回合结束",
+      run,
+    });
+    await waitPrompt(run, "shell-exit 回到提示符");
+    const screen = run.screen.text();
+    check(!screen.includes("退出码"), "实时紧凑界面不应再出现单独的退出码行", run.screen);
+    check(screen.includes("printf SHELL_OK") || screen.includes("SHELL_OK"), "成功 shell 仍保留命令行", run.screen);
+    check(
+      findLine(run.screen, (l) => l.includes("shell") && l.includes("✓")) !== null,
+      "退出码 0 的 shell 行末仍是 ✓",
+      run.screen,
+    );
+    check(
+      findLine(run.screen, (l) => l.includes("shell") && l.trimEnd().endsWith("x") && !l.includes("✓") && !l.includes("✗")) !== null,
+      "退出码非 0 且调用完成时，shell 行末是 x",
+      run.screen,
+    );
+    maybeDumpScreen(run.screen);
+    await run.type("/last");
+    await waitFor(() => run.screen.text().includes("退出码"), {
+      label: "/last 仍显示 shell 退出码效果行",
+      run,
+    });
     await run.type("/exit");
     await run.waitExit();
   } catch (e) {
@@ -4179,6 +4228,12 @@ const SCENARIOS: Scenario[] = [
     title: "S2 /last：回看 read_file 的完整输出",
     fn: scenarioS2,
     focus: ["/last", "hello", "read_file"],
+  },
+  {
+    id: "s-shell-exit",
+    title: "紧凑 shell 不占退出码行：成功 ✓，非零完成 x，/last 仍显示退出码",
+    fn: scenarioShellExit,
+    focus: ["SHELL_DONE", "退出码", "shell"],
   },
   {
     id: "s3",

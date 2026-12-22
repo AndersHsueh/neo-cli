@@ -15,7 +15,7 @@
  *
  * 环境变量：
  *   PORT      监听端口，默认 18123；0 = 自动分配
- *   SCENARIO  tool-then-answer（默认）| narration | resume | echo-ref | steer（#66 运行中转向）
+ *   SCENARIO  tool-then-answer（默认）| narration | resume | echo-ref | steer（#66 运行中转向）| shell-exit
  *   HOST      监听地址，默认 127.0.0.1
  *
  * 路由：
@@ -27,7 +27,7 @@
  * 所有请求体仅在内存中读取、不落盘；不记录日志（避免把测试数据写进仓库）。
  */
 
-type Scenario = "tool-then-answer" | "narration" | "resume" | "echo-ref" | "slow" | "slow-500" | "slow-800" | "write-then-answer" | "ask-user" | "steer";
+type Scenario = "tool-then-answer" | "narration" | "resume" | "echo-ref" | "slow" | "slow-500" | "slow-800" | "write-then-answer" | "ask-user" | "steer" | "shell-exit";
 
 const SCENARIOS: readonly Scenario[] = [
   "tool-then-answer",
@@ -40,6 +40,7 @@ const SCENARIOS: readonly Scenario[] = [
   "write-then-answer",
   "ask-user",
   "steer",
+  "shell-exit",
 ];
 
 function pickScenario(raw: string | undefined): Scenario {
@@ -148,6 +149,31 @@ function writeFileToolFrames(): string[] {
         {
           index: 0,
           function: { arguments: '"content":"written by neo\\n"}' },
+        },
+      ],
+    }),
+  ];
+}
+
+/** shell 工具调用帧：先成功命令，再非零命令，用来验紧凑卡片尾标。 */
+function shellToolFrames(id: string, command: string): string[] {
+  const args = JSON.stringify({ command });
+  return [
+    frame({
+      tool_calls: [
+        {
+          index: 0,
+          id,
+          type: "function",
+          function: { name: "shell", arguments: "" },
+        },
+      ],
+    }),
+    frame({
+      tool_calls: [
+        {
+          index: 0,
+          function: { arguments: args },
         },
       ],
     }),
@@ -291,6 +317,16 @@ function framesFor(scenario: Scenario, messages: WireMessage[]): string[] {
         return [...contentFrames("准备写文件。"), ...writeFileToolFrames(), ...finishFrames("tool_calls")];
       }
       return [...contentFrames("写完了。"), ...finishFrames("stop")];
+    }
+
+    case "shell-exit": {
+      if (toolRounds === 0) {
+        return [...contentFrames("先跑一条成功命令。"), ...shellToolFrames("call_shell_ok", "printf SHELL_OK"), ...finishFrames("tool_calls")];
+      }
+      if (toolRounds === 1) {
+        return [...contentFrames("再跑一条非零命令。"), ...shellToolFrames("call_shell_bad", "false"), ...finishFrames("tool_calls")];
+      }
+      return [...contentFrames("SHELL_DONE"), ...finishFrames("stop")];
     }
 
     case "steer": {

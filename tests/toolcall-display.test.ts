@@ -42,6 +42,8 @@ describe("A 紧凑工具行", () => {
     expect(running.tail).toBe("..");
     const ok = toolLineSegments({ name: "list_dir", args: "", width: 100, status: "ok" });
     expect(ok.tail).toBe("✓");
+    const partial = toolLineSegments({ name: "shell", args: "", width: 100, status: "partial" });
+    expect(partial.tail).toBe("x");
     const err = toolLineSegments({
       name: "send_message",
       args: "{}",

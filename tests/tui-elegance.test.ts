@@ -74,7 +74,8 @@ describe("E0 实时工具卡片进历史", () => {
     expect(text).toContain("替换 1 处");
     expect(text).toContain("shell");
     expect(text).toContain("bun test tests/auth/login.test.ts");
-    expect(text).toContain("退出码 0");
+    expect(text).not.toContain("退出码");
+    expect(lines.some((l) => l.includes("shell") && l.includes("✓"))).toBe(true);
     expect(text).toContain("read_file");
     expect(text).toContain("grep");
     expect(text).toContain("glob");
@@ -136,6 +137,87 @@ describe("E0 实时工具卡片进历史", () => {
     }, 80).map(stripAnsi);
     expect(lines.some((l) => l.includes("src/auth/login.ts"))).toBe(true);
     expect(lines.some((l) => l.includes("替换 1 处"))).toBe(true);
+  });
+
+  test("E0 紧凑 shell：成功不占退出码行且行末 ✓；非零完成改行末 x；失败仍 ✗", () => {
+    const ok = compactToolResultRows({
+      name: "shell",
+      args: '{"command":"true"}',
+      output: "$ true\n[exit 0]",
+      ok: true,
+      width: 80,
+    }).map(stripAnsi);
+    expect(ok.join("\n")).not.toContain("退出码");
+    expect(ok[0]).toContain("shell");
+    expect(ok[0]).toContain("✓");
+    expect(ok.some((l) => l.includes("true"))).toBe(true);
+
+    const nonzero = compactToolResultRows({
+      name: "shell",
+      args: '{"command":"false"}',
+      output: "$ false\n[exit 1]",
+      ok: true,
+      width: 80,
+    }).map(stripAnsi);
+    expect(nonzero.join("\n")).not.toContain("退出码");
+    expect(nonzero[0]!.trimEnd().endsWith("x")).toBe(true);
+    expect(nonzero[0]).not.toContain("✓");
+    expect(nonzero[0]).not.toContain("✗");
+    expect(nonzero.join("\n")).not.toContain("/last");
+
+    const unknown = compactToolResultRows({
+      name: "shell",
+      args: '{"command":"echo hi"}',
+      output: "后台命令已启动（id=sh-1）。",
+      ok: true,
+      width: 80,
+    }).map(stripAnsi);
+    expect(unknown.join("\n")).not.toContain("退出码");
+    expect(unknown[0]).toContain("✓");
+
+    const failed = compactToolResultRows({
+      name: "shell",
+      args: '{"command":"false"}',
+      output: "$ false\n[stderr] boom\n[exit 1]",
+      ok: false,
+      width: 80,
+    }).map(stripAnsi);
+    const failText = failed.join("\n");
+    expect(failText).toContain("✗");
+    expect(failText).toContain("boom");
+    expect(failText).toContain("/last");
+    expect(failText).not.toContain("退出码");
+    expect(failed[0]).not.toMatch(/\bx\b/);
+
+    expect(toolCardEffect("write_file", "已创建 /tmp/a.ts（12 字符，3 行）", true)).toBe("已创建 · 12 字符 · 3 行");
+    expect(toolCardEffect("edit_file", "已修改 src/a.ts（2 处）", true)).toBe("替换 2 处");
+    expect(toolCardEffect("remember", "已写入用户记忆：偏好深色主题", true)).toContain("已写入用户记忆");
+    expect(toolCardEffect("wiki_write", "已写入 wiki 页 notes.md", true)).toContain("已写入 wiki 页");
+
+    const last = formatToolCall({
+      name: "shell",
+      args: '{"command":"true"}',
+      ok: true,
+      ms: 8,
+      output: "$ true\n[exit 0]",
+      at: 1,
+    }, 80).map(stripAnsi);
+    expect(last.join("\n")).toContain("退出码 0");
+    expect(last[0]).toContain("✓");
+  });
+
+  test("E0 实时紧凑 shell 非零完成：历史行末是 x，没有单独退出码行", () => {
+    const { ui, history } = dockConsole(80);
+    ui.toolHeader("shell", '{"command":"false"}');
+    ui.toolResult("$ false\n[exit 1]", 2, true);
+    const lines = history();
+    const text = lines.join("\n");
+    expect(text).not.toContain("退出码");
+    const head = lines.find((l) => l.includes("shell"));
+    expect(head).toBeDefined();
+    expect(head!.trimEnd().endsWith("x")).toBe(true);
+    expect(head).not.toContain("✓");
+    expect(head).not.toContain("✗");
   });
 
   test("E0 并行按实例落历史：失败挂在自己的工具名上，活动槽不点名", () => {

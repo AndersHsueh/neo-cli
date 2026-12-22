@@ -178,7 +178,7 @@ function effectSource(text: string): string {
 /**
  * 从工具结果里提炼卡片的「效果行」——**只读真实输出，解析不到就返回空串**。
  *
- *  - shell：`[exit N]` 末行（成功显示 `退出码 0`，失败交给失败摘要）；
+ *  - shell：`/last` 仍用 `[exit N]` 末行显示 `退出码 N`；实时紧凑卡片不再画这一行；
  *  - write_file / edit_file：工具输出里的真实行数/处数（**不编加减行**：
  *    当前工具协议没有统一的 diff 摘要，只有「N 行」「N 处」）；
  *  - remember / wiki_write：工具自己给的落页回执首句。
@@ -189,10 +189,8 @@ function effectSource(text: string): string {
 export function toolCardEffect(name: string, output: string, ok: boolean): string {
   const text = sanitizeOutput(output ?? "");
   if (name === "shell") {
-    const lines = text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim() !== "");
-    const m = shellMarks.exitRe.exec(lines.at(-1) ?? "");
-    if (!m) return "";
-    const code = Number(m[1]);
+    const code = shellExitCode(text);
+    if (code === null) return "";
     return ok ? `退出码 ${code}` : `退出码 ${code}（非零）`;
   }
   if (name === "write_file") {
@@ -210,6 +208,16 @@ export function toolCardEffect(name: string, output: string, ok: boolean): strin
     return first === "" ? "" : truncate(oneLine(first), 60);
   }
   return "";
+}
+
+/** 从 shell 输出末行解析 `[exit N]`；解析不到返回 null。 */
+function shellExitCode(output: string): number | null {
+  const text = sanitizeOutput(output ?? "");
+  const lines = text.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim() !== "");
+  const m = shellMarks.exitRe.exec(lines.at(-1) ?? "");
+  if (!m) return null;
+  const code = Number(m[1]);
+  return Number.isFinite(code) ? code : null;
 }
 
 /**
@@ -234,7 +242,7 @@ export function formatToolCall(
     errorText: summary?.tail ?? "",
   });
   const head = toolLineText(seg, paintTail(seg, rec.ok ? "ok" : "error") + c.dim(` ${duration}`));
-  // 与实时卡片同一套 subject / effect。没有效果数据就不出效果行，不编 +a -b。
+  // /last 仍画出 shell 的退出码效果行；实时紧凑卡片不画。没有效果数据就不出效果行。
   const subject = isCardTool(rec.name) ? cardSubject(rec.name, rec.args) : "";
   const effect = isCardTool(rec.name) ? toolCardEffect(rec.name, rec.output, rec.ok) : "";
   const card = toolCardRows({ name: rec.name, subject, effect, width: w, status: rec.ok ? "ok" : "error" });
@@ -247,6 +255,7 @@ export function formatToolCall(
  * 写/执行类：头行（有路径/命令时不再重复 JSON）+ subject + effect。
  * 只读类：只有头行。成功不附全文。失败在卡片后追加 ≤3 行详情和 /last 提示。
  * 协议里没有效果数据时省略效果行。
+ * shell 不画退出码效果行：退出码 0 或解析不到时行末 ✓；非 0 且调用仍完成时行末 x。
  */
 export function compactToolResultRows(opts: {
   name: string;
@@ -257,10 +266,11 @@ export function compactToolResultRows(opts: {
   tier?: string;
 }): string[] {
   const summary = opts.ok ? null : summarizeFailure(opts.output, { maxLines: FAILURE_DETAIL_LINES });
-  const status: ToolLineStatus = opts.ok ? "ok" : "error";
+  const status = compactToolStatus(opts.name, opts.output, opts.ok);
   const card = isCardTool(opts.name);
   const subject = card ? cardSubject(opts.name, opts.args) : "";
-  const effect = card ? toolCardEffect(opts.name, opts.output, opts.ok) : "";
+  // 实时紧凑界面不把 shell 退出码画成单独一行；/last 仍走 formatToolCall。
+  const effect = card && opts.name !== "shell" ? toolCardEffect(opts.name, opts.output, opts.ok) : "";
   const seg = toolLineSegments({
     name: opts.name,
     args: card && subject !== "" ? "" : opts.args,
@@ -279,4 +289,11 @@ export function compactToolResultRows(opts: {
   })];
   if (!opts.ok && summary) rows.push(...failureDetailRows(summary, opts.width));
   return rows;
+}
+
+function compactToolStatus(name: string, output: string, ok: boolean): ToolLineStatus {
+  if (!ok) return "error";
+  if (name !== "shell") return "ok";
+  const code = shellExitCode(output);
+  return code !== null && code !== 0 ? "partial" : "ok";
 }

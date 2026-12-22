@@ -175,6 +175,7 @@ describe("D3c Console 缓存与紧凑失败展示", () => {
     expect(text).toContain("boom");
     expect(text).toContain("/last");
     expect(text).not.toContain("fourth");
+    expect(text).not.toContain("退出码");
     // 卡片头/路径/效果之外，失败正文仍是 ≤3 行 + /last。
     const detail = text.split("\n").filter((l) => l.includes("│") || l.includes("/last"));
     expect(detail.length).toBeLessThanOrEqual(4);
@@ -219,5 +220,15 @@ describe("D3c Console 缓存与紧凑失败展示", () => {
     ui.toolResult("hello", 2, true);
     expect(out()).toContain("hello"); // 详情模式正文上屏
     expect(ui.recentToolCalls(1)[0]!.name).toBe("read_file");
+  });
+
+  test("详情模式仍打印 shell 完整输出，不改成紧凑卡片", () => {
+    const { ui, out } = captureConsole({ compact: false });
+    ui.toolHeader("shell", '{"command":"echo hi"}');
+    ui.toolResult("$ echo hi\nhi\n[exit 0]", 18, true);
+    const text = out();
+    expect(text).toContain("hi");
+    expect(text).toContain("[exit 0]");
+    expect(text).not.toContain("退出码 0");
   });
 });

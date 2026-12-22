@@ -4,23 +4,24 @@
  * 交互模式下进行中只显示一行：` ⚡ name args .`，`.`/`..`/`...` 循环表示运行中。
  * 结束后写入历史：写/执行类是短卡片，只读成功也留一行，下一刀不能擦掉。
  * 详情显示由 settings.json 的 `toolcall_info_details` 控制（默认 false）。
+ * 紧凑 shell 若命令退出码非 0、但工具调用本身仍完成，行末用 `x` 而不是 `✓`。
  *
  * v0.2.3：单行文本的拼装与尾标着色收敛到这里（`toolLineText` / `paintTail`），
  * console 的原地刷新与 `/last` 的回看共享同一份实现，避免三处各写一遍。
  *
  * v0.4.59（P0 工具卡片）：写/执行类工具（write_file / edit_file / shell / remember /
- * wiki_write）完成后不再只留一行 —— 卡片 = 头行 + 路径/命令行 + 效果行（加减行、
- * 退出码或失败摘要）。头行仍是 `toolLineSegments` 那一套（宽度收敛、尾标三态），
+ * wiki_write）完成后不再只留一行 —— 卡片 = 头行 + 路径/命令行 + 效果行（写盘摘要
+ * 或失败详情）。shell 的退出码不占效果行。头行仍是 `toolLineSegments` 那一套（宽度收敛、尾标），
  * 下面两行由 `toolCardRows` 拼装，宽度同样走 `displayWidth` / `truncate`。
  */
 import { c, displayWidth, truncate } from "./theme.ts";
 
-export type ToolLineStatus = "running" | "ok" | "error";
+export type ToolLineStatus = "running" | "ok" | "partial" | "error";
 
 export interface ToolLineSegments {
   name: string;
   args: string;
-  /** 尾标：运行中的点 / ✓ / ✗ + 错误摘要。 */
+  /** 尾标：运行中的点 / ✓ / x / ✗ + 错误摘要。 */
   tail: string;
 }
 
@@ -84,7 +85,9 @@ export function toolLineSegments(opts: {
       ? dotsText(opts.dots ?? 0)
       : status === "ok"
         ? "✓"
-        : `✗ ${firstLine(opts.errorText ?? "")}`.trimEnd();
+        : status === "partial"
+          ? "x"
+          : `✗ ${firstLine(opts.errorText ?? "")}`.trimEnd();
   // 失败摘要不能把整行撑爆：摘要最多占一半宽度，name/args 至少各留 8 列。
   // （v0.2.3 实测：只按 width-13 限高的旧算法在长路径错误下会把 read_file 压成 "read_fi…"）
   const tailCap = Math.max(12, Math.min(width - displayWidth(prefix) - 16, Math.floor(width * 0.5)));
@@ -102,13 +105,16 @@ export function toolLineSegments(opts: {
   return { name, args, tail };
 }
 
-/** 尾标三态着色（运行中按 tier / ✓ / ✗）。 */
+/** 尾标着色（运行中按 tier / ✓ / 非零完成 x / ✗）。 */
 export function paintTail(
   seg: ToolLineSegments,
   status: ToolLineStatus,
   tier = "balanced",
 ): string {
-  return status === "ok" ? c.ok(seg.tail) : status === "error" ? c.err(seg.tail) : c.tier(tier, seg.tail);
+  if (status === "ok") return c.ok(seg.tail);
+  if (status === "partial") return c.warn(seg.tail);
+  if (status === "error") return c.err(seg.tail);
+  return c.tier(tier, seg.tail);
 }
 
 /** 单行工具文本：` <glyph> name args tail`（语义字形按工具分类着色）。 */
