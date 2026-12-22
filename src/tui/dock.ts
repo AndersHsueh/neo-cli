@@ -25,6 +25,8 @@ export interface DockHost {
   setPending(rows: string[]): void;
   /** 更新活动行（spinner / 当前工具）。persist=true 时 stop/finish 会把它提交成历史。 */
   setActivity(text: string | null, persist: boolean): void;
+  /** 同一轮工具调用的固定高度滚动区；null = 收起。不进入 scrollback。 */
+  setToolPane(rows: string[] | null): void;
   /** 把活动行提交成历史行（工具成功后由下一次输出触发；失败时立刻触发）。 */
   commitActivity(): void;
   /** 丢弃活动行（spinner 停止）。 */
@@ -114,6 +116,17 @@ export class TranscriptDock {
     this.activity = text;
     this.activityPersist = true;
     this.host.setActivity(text, true);
+  }
+
+  /** 工具阶段滚动区：只画在 live 帧里，收起前不进历史。 */
+  toolPane(rows: string[]): void {
+    this.flushPending();
+    this.dropActivity();
+    this.host.setToolPane(rows);
+  }
+
+  clearToolPane(): void {
+    this.host.setToolPane(null);
   }
 
   /** spinner：transient 且不 persist（停止即丢弃）。 */

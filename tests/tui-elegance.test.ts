@@ -34,6 +34,7 @@ function dockConsole(width = 80): { ui: Console; history: () => string[]; activi
     commitAbove: (rows) => { history.push(...rows); },
     setPending: () => {},
     setActivity: (text) => { activity = text; },
+    setToolPane: (rows) => { activity = rows === null ? null : rows.join("\n"); },
     commitActivity: () => {
       if (activity !== null) history.push(activity);
       activity = null;
@@ -58,7 +59,7 @@ function dockConsole(width = 80): { ui: Console; history: () => string[]; activi
 
 describe("E0 实时工具卡片进历史", () => {
   test("E0 edit + shell 留路径和效果，连续只读不擦掉写卡片，成功不刷全文", () => {
-    const { ui, history } = dockConsole(60);
+    const { ui, history, activity } = dockConsole(60);
     ui.toolHeader("edit_file", '{"path":"src/auth/login.ts","old_string":"a","new_string":"b"}');
     ui.toolResult("已修改 src/auth/login.ts（1 处）", 2, true);
     ui.toolHeader("shell", '{"command":"bun test tests/auth/login.test.ts"}');
@@ -67,22 +68,19 @@ describe("E0 实时工具卡片进历史", () => {
       ui.toolHeader(name, '{"path":"src/auth/login.ts"}');
       ui.toolResult("SECRET_BODY", 2, true);
     }
+    const live = activity() ?? "";
+    expect(live).toContain("正在执行");
+    expect(live).toContain("已完成 5 次");
+    expect(live).not.toContain("SECRET_BODY");
+    expect(live).not.toContain("退出码");
+    expect(history().join("\n")).not.toContain("edit_file");
+    ui.beginStream("answer");
     const lines = history();
     const text = lines.join("\n");
-    expect(text).toContain("edit_file");
-    expect(text).toContain("src/auth/login.ts");
-    expect(text).toContain("替换 1 处");
-    expect(text).toContain("shell");
-    expect(text).toContain("bun test tests/auth/login.test.ts");
-    expect(text).not.toContain("退出码");
-    expect(lines.some((l) => l.includes("shell") && l.includes("✓"))).toBe(true);
-    expect(text).toContain("read_file");
-    expect(text).toContain("grep");
-    expect(text).toContain("glob");
-    expect(text).toContain("✓");
+    expect(text).toContain("已执行 5 次工具调用");
     expect(text).not.toContain("SECRET_BODY");
+    expect(text).not.toContain("退出码");
     expect(text).not.toMatch(/\+\d+\s+-\d+/);
-    expect(lines.some((l) => l.trim() === "")).toBe(false);
   });
 
   test("E0 只读成功只占一行；写卡片 2–3 行；协议没有效果就不编造", () => {
@@ -207,17 +205,17 @@ describe("E0 实时工具卡片进历史", () => {
   });
 
   test("E0 实时紧凑 shell 非零完成：历史行末是 x，没有单独退出码行", () => {
-    const { ui, history } = dockConsole(80);
+    const { ui, history, activity } = dockConsole(80);
     ui.toolHeader("shell", '{"command":"false"}');
     ui.toolResult("$ false\n[exit 1]", 2, true);
-    const lines = history();
-    const text = lines.join("\n");
-    expect(text).not.toContain("退出码");
-    const head = lines.find((l) => l.includes("shell"));
+    const live = activity() ?? "";
+    expect(live).not.toContain("退出码");
+    const head = live.split("\n").find((l) => l.includes("shell"));
     expect(head).toBeDefined();
     expect(head!.trimEnd().endsWith("x")).toBe(true);
     expect(head).not.toContain("✓");
     expect(head).not.toContain("✗");
+    expect(history().join("\n")).not.toContain("shell");
   });
 
   test("E0 并行按实例落历史：失败挂在自己的工具名上，活动槽不点名", () => {
@@ -230,12 +228,14 @@ describe("E0 实时工具卡片进历史", () => {
     expect(mid).not.toContain("read_file");
     ui.toolResult("错误: 文件不存在", 2, false);
     ui.toolResult("matches", 2, true);
-    const lines = history();
-    const fail = lines.find((l) => l.includes("✗"));
+    const live = activity() ?? "";
+    const fail = live.split("\n").find((l) => l.includes("✗"));
     expect(fail).toContain("read_file");
     expect(fail).not.toContain("grep");
-    expect(lines.some((l) => l.includes("grep") && l.includes("✓"))).toBe(true);
-    expect(lines.join("\n")).not.toContain("matches");
+    expect(live.split("\n").some((l) => l.includes("grep") && l.includes("✓"))).toBe(true);
+    expect(history().join("\n")).not.toContain("matches");
+    ui.beginStream("answer");
+    expect(history().join("\n")).toContain("1 次失败");
   });
 
   test("E0 窄终端 40/60 列卡片不超宽", () => {
@@ -262,6 +262,8 @@ describe("E1 回合恰好一行空行", () => {
       line: (t = "") => { calls.push(`line:${t}`); },
       blank: () => { calls.push("blank"); },
       tool: () => {},
+      toolPane: () => {},
+      clearToolPane: () => {},
       spinner: () => {},
       dropActivity: () => {},
       finishActivity: () => {},

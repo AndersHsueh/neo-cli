@@ -27,7 +27,7 @@
  * 所有请求体仅在内存中读取、不落盘；不记录日志（避免把测试数据写进仓库）。
  */
 
-type Scenario = "tool-then-answer" | "narration" | "resume" | "echo-ref" | "slow" | "slow-500" | "slow-800" | "write-then-answer" | "ask-user" | "steer" | "shell-exit";
+type Scenario = "tool-then-answer" | "narration" | "resume" | "echo-ref" | "slow" | "slow-500" | "slow-800" | "write-then-answer" | "ask-user" | "steer" | "shell-exit" | "tool-burst";
 
 const SCENARIOS: readonly Scenario[] = [
   "tool-then-answer",
@@ -41,6 +41,7 @@ const SCENARIOS: readonly Scenario[] = [
   "ask-user",
   "steer",
   "shell-exit",
+  "tool-burst",
 ];
 
 function pickScenario(raw: string | undefined): Scenario {
@@ -317,6 +318,15 @@ function framesFor(scenario: Scenario, messages: WireMessage[]): string[] {
         return [...contentFrames("准备写文件。"), ...writeFileToolFrames(), ...finishFrames("tool_calls")];
       }
       return [...contentFrames("写完了。"), ...finishFrames("stop")];
+    }
+
+    case "tool-burst": {
+      // 同一轮连续 12 次 shell，用来验证执行中滚动区和结束后的一行摘要。
+      if (toolRounds < 12) {
+        const cmd = toolRounds === 11 ? "false" : `printf BURST_${toolRounds}`;
+        return [...shellToolFrames(`call_burst_${toolRounds}`, cmd), ...finishFrames("tool_calls")];
+      }
+      return [...contentFrames("BURST_DONE"), ...finishFrames("stop")];
     }
 
     case "shell-exit": {

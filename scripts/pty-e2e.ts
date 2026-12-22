@@ -426,7 +426,8 @@ async function startFake(
     | "write-then-answer"
     | "ask-user"
     | "steer"
-    | "shell-exit",
+    | "shell-exit"
+    | "tool-burst",
 ): Promise<FakeServer> {
   const proc = Bun.spawn([BUN, "run", FAKE_LLM], {
     cwd: ROOT,
@@ -1073,21 +1074,59 @@ async function scenarioShellExit(tmpRoot: string): Promise<void> {
     await waitPrompt(run, "shell-exit 回到提示符");
     const screen = run.screen.text();
     check(!screen.includes("退出码"), "实时紧凑界面不应再出现单独的退出码行", run.screen);
-    check(screen.includes("printf SHELL_OK") || screen.includes("SHELL_OK"), "成功 shell 仍保留命令行", run.screen);
+    check(screen.includes("已执行 1 次工具调用"), "每段工具阶段结束后收成一行摘要", run.screen);
+    check(!screen.includes("次失败"), "非零退出但调用完成，摘要不应当成失败", run.screen);
     check(
-      findLine(run.screen, (l) => l.includes("shell") && l.includes("✓")) !== null,
-      "退出码 0 的 shell 行末仍是 ✓",
-      run.screen,
-    );
-    check(
-      findLine(run.screen, (l) => l.includes("shell") && l.trimEnd().endsWith("x") && !l.includes("✓") && !l.includes("✗")) !== null,
-      "退出码非 0 且调用完成时，shell 行末是 x",
+      findLine(run.screen, (l) => l.includes("shell") && (l.includes("✓") || l.trimEnd().endsWith("x"))) === null,
+      "收起后主屏幕不再保留逐条 shell 行",
       run.screen,
     );
     maybeDumpScreen(run.screen);
     await run.type("/last");
     await waitFor(() => run.screen.text().includes("退出码"), {
       label: "/last 仍显示 shell 退出码效果行",
+      run,
+    });
+    await run.type("/exit");
+    await run.waitExit();
+  } catch (e) {
+    throw attachScreen(e, run.screen, run.stderr);
+  } finally {
+    await run.close();
+    await fake.stop();
+  }
+}
+
+async function scenarioToolBurst(tmpRoot: string): Promise<void> {
+  const dirs = await makeDirs(tmpRoot, "s-tool-burst");
+  const fake = await startFake("tool-burst");
+  const run = await startNeo({
+    fake,
+    dirs,
+    name: "tool-burst",
+    args: [...BASE_ARGS, "--yes", "--no-reasoning"],
+    cols: 80,
+    rows: 24,
+  });
+  try {
+    await waitPrompt(run);
+    const marker = "USER_KEEP_VISIBLE_BURST";
+    await run.type(`请连续执行命令 ${marker}`);
+    await waitFor(() => run.screen.text().includes("BURST_DONE"), {
+      label: "连续工具调用后给出最终回答",
+      run,
+    });
+    await waitPrompt(run, "tool-burst 回到提示符");
+    const screen = run.screen.text();
+    check(screen.includes(marker), "用户输入没有被这一轮逐条工具行顶出屏幕", run.screen);
+    check(screen.includes("BURST_DONE"), "最终回答留在屏幕上", run.screen);
+    check(screen.includes("已执行 12 次工具调用"), "工具阶段结束后只留一行摘要", run.screen);
+    const burstLines = screen.split("\n").filter((l) => /BURST_\d+/.test(l) && l.includes("shell"));
+    check(burstLines.length <= 5, `收起后不应再铺满逐条 shell 行（实际 ${burstLines.length}）`, run.screen);
+    maybeDumpScreen(run.screen);
+    await run.type("/last 3");
+    await waitFor(() => run.screen.text().includes("[exit 1]") || run.screen.text().includes("exit 1"), {
+      label: "/last 仍能看到逐条 shell 调用",
       run,
     });
     await run.type("/exit");
@@ -1116,31 +1155,24 @@ async function scenarioS3(tmpRoot: string): Promise<void> {
     await waitPrompt(run);
     await run.type("读一下 a.txt");
 
-    // 失败工具行（紧凑模式最终状态行：◇ read_file ... ✗ 错误摘要；兼容其它工具的 ⚡）
-    // 注意：窄终端下工具名本身可能被截成 `read_fi…`，所以只认语义字形 + ✗ 两个稳定标记。
-    await waitFor(
-      () => findLine(run.screen, (l) => /[◇⚡]/.test(l) && l.includes("✗")) !== null,
-      { label: "窄终端下出现失败工具行（◇/⚡ … ✗）", run },
-    );
-    // 失败详情的锚点行（v0.2.3 D3 会补「文件不存在 …」与 /last 提示）
-    await waitFor(() => run.screen.text().includes("文件不存在"), {
-      label: "失败详情包含「文件不存在」",
+    await waitFor(() => run.screen.text().includes("次失败"), {
+      label: "收起后的摘要标出失败次数",
       run,
     });
-
-    const hit = findLine(run.screen, (l) => /[◇⚡]/.test(l) && l.includes("✗"));
-    if (!hit) throw new CheckError("未找到失败工具行", ["read_file"], run.screen);
+    const hit = findLine(run.screen, (l) => l.includes("次失败"));
+    if (!hit) throw new CheckError("未找到失败摘要行", ["次失败"], run.screen);
     const width = displayWidth(hit.line);
     if (width > 60) {
-      throw new CheckError(`窄终端（60 列）下工具行超宽：displayWidth=${width}`, ["✗"], run.screen);
-    }
-    // 错误摘要不能被截成空串：✗ 之后必须还有可见文字。
-    if (!/✗\s*\S/.test(hit.line)) {
-      throw new CheckError("错误摘要被截成空串（✗ 后没有可见文字）", ["✗"], run.screen);
+      throw new CheckError(`窄终端（60 列）下摘要行超宽：displayWidth=${width}`, ["次失败"], run.screen);
     }
 
     maybeDumpScreen(run.screen);
     await waitPrompt(run, "窄终端场景结束、回到提示符");
+    await run.type("/last");
+    await waitFor(() => run.screen.text().includes("文件不存在"), {
+      label: "/last 仍能看到失败详情",
+      run,
+    });
     await run.type("/exit");
     await run.waitExit();
   } catch (e) {
@@ -4234,6 +4266,12 @@ const SCENARIOS: Scenario[] = [
     title: "紧凑 shell 不占退出码行：成功 ✓，非零完成 x，/last 仍显示退出码",
     fn: scenarioShellExit,
     focus: ["SHELL_DONE", "退出码", "shell"],
+  },
+  {
+    id: "s-tool-burst",
+    title: "连续工具调用收成一行，用户输入仍留在屏幕上",
+    fn: scenarioToolBurst,
+    focus: ["USER_KEEP_VISIBLE_BURST", "已执行 12 次工具调用", "BURST_DONE"],
   },
   {
     id: "s3",

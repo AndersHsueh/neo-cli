@@ -11,6 +11,8 @@ class FakeDock implements ConsoleDock {
   line(t = ""): void { this.calls.push({ m: "line", arg: t }); }
   blank(): void { this.calls.push({ m: "blank" }); }
   tool(t: string): void { this.calls.push({ m: "tool", arg: t }); }
+  toolPane(rows: string[]): void { this.calls.push({ m: "toolPane", arg: rows }); }
+  clearToolPane(): void { this.calls.push({ m: "clearToolPane" }); }
   spinner(t: string | null): void { this.calls.push({ m: "spinner", arg: t }); }
   dropActivity(): void { this.calls.push({ m: "dropActivity" }); }
   finishActivity(): void { this.calls.push({ m: "finishActivity" }); }
@@ -44,23 +46,29 @@ describe("F2 Console dock 接线", () => {
     expect(texts).toContain("\n");
   });
 
-  test("F2l 紧凑工具行：header 起活动行，成功提交 ✓，失败详情随卡片提交", () => {
+  test("F2l 紧凑工具行：执行中进滚动区，回答开始后只提交摘要", () => {
     const dock = new FakeDock();
     const c = makeConsole(dock);
     c.toolHeader("read_file", '{"path":"a.txt"}');
-    const started = dock.find("tool").at(-1)?.arg as string;
+    const started = (dock.find("toolPane").at(-1)?.arg as string[]).join("\n");
     expect(started).toContain("read_file");
+    expect(started).toContain("正在执行");
     c.toolResult("ok", 2, true);
-    const okRows = dock.find("commitLines").at(-1)?.arg as string[];
-    expect(okRows.join("\n")).toContain("✓");
-    expect(okRows.join("\n")).toContain("read_file");
-    expect(okRows.join("\n")).not.toContain("ok");
+    expect(dock.find("commitLines").length).toBe(0);
+    const live = (dock.find("toolPane").at(-1)?.arg as string[]).join("\n");
+    expect(live).toContain("✓");
+    expect(live).toContain("read_file");
+    expect(live).not.toContain("ok");
     c.toolHeader("shell", '{"command":"false"}');
     c.toolResult("$ false\n[stderr] boom\n[exit 1]", 2, false);
-    const failed = dock.find("commitLines").at(-1)?.arg as string[];
-    expect(failed.join("\n")).toContain("boom");
-    expect(failed.join("\n")).toContain("/last");
-    expect(dock.find("commitLines").length).toBe(2);
+    const failedLive = (dock.find("toolPane").at(-1)?.arg as string[]).join("\n");
+    expect(failedLive).toContain("boom");
+    expect(failedLive).toContain("/last");
+    expect(dock.find("commitLines").length).toBe(0);
+    c.beginStream("answer");
+    const summary = dock.find("commitLines").at(-1)?.arg as string[];
+    expect(summary.join("\n")).toContain("已执行 2 次工具调用");
+    expect(summary.join("\n")).toContain("1 次失败");
   });
 
   test("F2m 详情模式：工具输出批量 commitLines（不是逐行）", () => {
@@ -102,6 +110,7 @@ describe("F2 Console dock 接线", () => {
       commitAbove: (rows) => { commits.push(rows); },
       setPending: () => {},
       setActivity: () => {},
+      setToolPane: () => {},
       commitActivity: () => {},
       clearActivity: () => {},
       notice: () => {},
@@ -124,15 +133,15 @@ describe("F2 Console dock 接线", () => {
     const dock = new FakeDock();
     const c = makeConsole(dock);
     c.toolHeader("write_file", '{"path":"a.txt"}');
-    const before = dock.find("tool").length;
     c.stopSpinner();
+    const afterStop = dock.find("toolPane").length;
     await new Promise((r) => setTimeout(r, 450));
-    expect(dock.find("tool").length).toBe(before);
+    expect(dock.find("toolPane").length).toBe(afterStop);
     c.toolResult("done", 2, true);
     c.line("after");
-    const tools = dock.find("tool").map((x) => x.arg as string);
-    // 同一工具行的最终状态只应出现一次（不会 running/✓ 反复落盘）
-    expect(tools.filter((t) => t.includes("write_file")).length).toBeGreaterThanOrEqual(1);
+    const panes = dock.find("toolPane").map((x) => (x.arg as string[]).join("\n"));
+    expect(panes.some((t) => t.includes("write_file"))).toBe(true);
+    expect(dock.find("commitLines").some((x) => (x.arg as string[]).join("\n").includes("已执行 1 次工具调用"))).toBe(true);
   });
 
   test("F2p hasLiveDock 为 true；dock resize 走 dock.resize", () => {

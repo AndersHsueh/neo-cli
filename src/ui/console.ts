@@ -28,6 +28,7 @@ import {
   formatOutputLines,
   type ToolCallRecord,
 } from "./toolLog.ts";
+import { toolBurstSummary, toolPaneRows } from "./toolPane.ts";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const MATRIX_FRAMES = ["ﾐ", "ﾋ", "ﾉ", "ﾘ", "ﾔ", "ｶ", "ﾁ", "ﾈ"];
@@ -66,6 +67,8 @@ export interface ConsoleDock {
   line(text?: string): void;
   blank(): void;
   tool(text: string): void;
+  toolPane(rows: string[]): void;
+  clearToolPane(): void;
   spinner(text: string | null): void;
   dropActivity(): void;
   finishActivity(): void;
@@ -100,6 +103,11 @@ export class Console {
    * 不能记在唯一的 toolName 上（E0）。
    */
   private liveTools: Array<{ name: string; args: string; startedAt: number }> = [];
+  /**
+   * 交互 dock 上同一轮工具阶段的滚动区。
+   * 完成的调用只进这里，不进 scrollback；回答开始或回合收尾时收成一行摘要。
+   */
+  private burst: { done: number; failed: number; recent: string[] } | null = null;
   /** 流式写入是否停在行首。推理块收尾用它避免多空一行。 */
   private streamAtBol = true;
   /** 最近工具调用（含完整输出），供 /last 回看。 */
@@ -220,7 +228,37 @@ export class Console {
     return this.toolLineNow();
   }
 
+  private burstActive(): boolean {
+    return this.toolCompact && this.dock !== null;
+  }
+
+  private renderToolPane(): void {
+    if (!this.dock || !this.burst) return;
+    const running = this.liveTools.length > 0 && this.toolLineActive ? this.activityText() : null;
+    this.dock.toolPane(toolPaneRows({
+      done: this.burst.done,
+      failed: this.burst.failed,
+      recent: this.burst.recent,
+      running,
+    }));
+  }
+
+  /** 工具阶段结束：丢掉滚动区，只把一行摘要写入历史。 */
+  private collapseToolBurst(): void {
+    if (!this.burst || !this.dock) return;
+    const { done, failed } = this.burst;
+    this.burst = null;
+    if (this.toolLineTimer) { clearInterval(this.toolLineTimer); this.toolLineTimer = null; }
+    this.toolLineActive = false;
+    this.dock.clearToolPane();
+    if (done > 0) this.dock.commitLines([c.muted(toolBurstSummary(done, failed))]);
+  }
+
   private renderToolLine(): void {
+    if (this.burstActive() && this.burst) {
+      this.renderToolPane();
+      return;
+    }
     if (!this.toolLineActive) return;
     const text = this.activityText();
     if (this.dock) {
@@ -246,7 +284,8 @@ export class Console {
     if (this.dock) {
       if (this.toolLineTimer) { clearInterval(this.toolLineTimer); this.toolLineTimer = null; }
       this.toolLineActive = false;
-      this.dock.dropActivity();
+      if (this.burst) this.renderToolPane();
+      else this.dock.dropActivity();
       return;
     }
     if (this.toolLineTimer) {
@@ -291,12 +330,14 @@ export class Console {
   // ---------- 基础写入 ----------
 
   line(s = ""): void {
+    this.collapseToolBurst();
     if (this.dock) { this.stopSpinner(); this.dock.line(s); return; }
     this.stopSpinner();
     this.write(s + "\n");
   }
 
   blank(): void {
+    this.collapseToolBurst();
     if (this.dock) { this.stopSpinner(); this.dock.blank(); return; }
     this.line("");
   }
@@ -379,6 +420,7 @@ export class Console {
   // ---------- 流式输出 ----------
 
   beginStream(kind: StreamKind): void {
+    this.collapseToolBurst();
     this.stopSpinner();
     if (this.streamKind) return;
     this.streamKind = kind;
@@ -421,6 +463,7 @@ export class Console {
   /** 无输出时也要收尾：按当前打开的块类型关闭，避免「关了 answer、reasoning 的 └─ 丢了」。 */
   ensureStreamClosed(): void {
     if (this.streamKind) this.endStream(this.streamKind);
+    this.collapseToolBurst();
   }
 
   private stopStreamingRaw(): void {
@@ -438,7 +481,11 @@ export class Console {
    */
   handleResize(): void {
     if (!this.stdoutIsTTY()) return;
-    if (this.dock) { this.dock.resize(); return; }
+    if (this.dock) {
+      this.dock.resize();
+      if (this.burst) this.renderToolPane();
+      return;
+    }
     if (this.toolLineActive) {
       this.write("\n"); // 旧行定格
       this.renderToolLine(); // 新行第 0 列，安全重画；toolLineTimer 继续跑
@@ -472,9 +519,14 @@ export class Console {
       return;
     }
 
-    // 只丢掉尚未提交的活动行（并行段里上一把还在跑）。已经进历史的卡片不动。
-    this.clearToolLine();
-    this.stopSpinnerOnly();
+    // 滚动区模式下，进行中的调用留在 live 帧；非 dock 仍覆盖同一条活动行。
+    if (this.burstActive()) {
+      if (!this.burst) this.burst = { done: 0, failed: 0, recent: [] };
+      this.stopSpinnerOnly();
+    } else {
+      this.clearToolLine();
+      this.stopSpinnerOnly();
+    }
     this.liveTools.push({ name, args: argsPreview, startedAt });
     this.toolName = name;
     this.toolArgs = argsPreview;
@@ -530,11 +582,11 @@ export class Console {
       width: this.cols(),
       tier: this.currentTier(),
     });
-    this.commitCompactResult(rows);
+    this.commitCompactResult(rows, ok);
   }
 
   /** 把紧凑结果写进历史，并按剩余在飞工具重画活动行。 */
-  private commitCompactResult(rows: string[]): void {
+  private commitCompactResult(rows: string[], ok: boolean): void {
     const more = this.liveTools.length > 0;
     if (!more) {
       if (this.toolLineTimer) { clearInterval(this.toolLineTimer); this.toolLineTimer = null; }
@@ -548,6 +600,16 @@ export class Console {
       this.toolError = "";
       this.toolLineActive = true;
       this.ensureToolTimer();
+    }
+    if (this.dock && this.burstActive()) {
+      if (!this.burst) this.burst = { done: 0, failed: 0, recent: [] };
+      this.burst.done += 1;
+      if (!ok) this.burst.failed += 1;
+      this.burst.recent.push(...rows);
+      // 滚动区只显示末尾几行，缓冲不必跟着整轮调用无限涨。
+      if (this.burst.recent.length > 32) this.burst.recent.splice(0, this.burst.recent.length - 32);
+      this.renderToolPane();
+      return;
     }
     if (this.dock) {
       // 活动槽不是结果的归属。先丢掉，再按本实例的名字提交。

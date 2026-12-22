@@ -8,14 +8,6 @@
  *   ──────────────────────────────
  *   model · tier · mode · ⎇ branch · ctx ▓▓░░░ 42% · 0:42 · 12.3k tok·主
  *
- * 设计依据：
- *  - M0（scripts/tui-probe.ts）：raw mode + emitKeypressEvents 可用；Ctrl+J 看 sequence("\n")、
- *    Enter 看 "\r"；UTF-8 字符的 key.name 是 undefined；live 帧擦除/重画/滚动/交错全部实测通过。
- *  - qwen-code：上下横线、无左右边框、历史 append-only、宽度单一来源、粘贴 idle 兜底、
- *    审批态不卸载输入框。
- *  - Alice 翻车复盘：多行必须真接线、bracketed paste 必须真开启、光标按码点/显示列分开、
- *    禁止 remount 清状态、流式期间允许输入。
- *
  * 非 TTY 不使用本类（index.ts 保留 readline 路径）。
  */
 import { emitKeypressEvents } from "node:readline";
@@ -356,6 +348,7 @@ export class Composer {
   noticeText: string | null = null;
   noticeUntil = 0;
   activity: string | null = null;
+  toolPane: string[] | null = null;
   pendingRows: string[] = [];
   inputScroll = 0;
   titleAnimator: TitleAnimator | null = null;
@@ -432,11 +425,10 @@ export class Composer {
   /**
    * issue #76：tick 只在「有东西要刷新」时跑。
    *
-   * 需要 250ms 心跳的只有三件事：busy（状态行时钟/spinner 跟随）、activity（活动行）、
-   * notice（到期自动清）。三者都为空时停掉定时器，空闲会话不再每 250ms 醒一次。
+   * 需要 250ms 心跳的只有 busy、activity、toolPane、notice。都为空时停掉定时器。
    */
   private syncTickTimer(): void {
-    const needed = !this.stopped && (this.busy || this.activity !== null || this.noticeText !== null);
+    const needed = !this.stopped && (this.busy || this.activity !== null || this.toolPane !== null || this.noticeText !== null);
     if (needed) {
       if (this.tickTimer) return;
       this.tickTimer = setInterval(() => this.tick(), 250);
@@ -496,7 +488,7 @@ export class Composer {
       this.syncTickTimer();
       return;
     }
-    if (this.busy || this.activity !== null || this.noticeText) this.scheduleRender();
+    if (this.busy || this.activity !== null || this.toolPane !== null || this.noticeText) this.scheduleRender();
   }
 
   onResize(): void {
@@ -609,6 +601,14 @@ export class Composer {
   setActivity(text: string | null, _persist: boolean): void {
     // 提交/丢弃由 dock 决定（它持有 persist 语义）；composer 只负责把文本画在帧里。
     this.activity = text;
+    if (text !== null) this.toolPane = null;
+    this.syncTickTimer();
+    this.scheduleRender();
+  }
+
+  setToolPane(rows: string[] | null): void {
+    this.toolPane = rows;
+    if (rows !== null) this.activity = null;
     this.syncTickTimer();
     this.scheduleRender();
   }
@@ -698,7 +698,8 @@ export class Composer {
       extras.push(boxBottom(width));
     }
     if (this.noticeText) extras.push(truncateAnsi(`${c.warn("! ")}${c.warn(this.noticeText)}`, width));
-    if (this.activity) extras.push(...wrapAnsi(c.dim(this.activity), width).slice(-1));
+    if (this.toolPane) extras.push(...this.toolPane.map((row) => truncateAnsi(row, width)));
+    else if (this.activity) extras.push(...wrapAnsi(c.dim(this.activity), width).slice(-1));
     if (this.askQueue.length > 0) {
       extras.push(truncateAnsi(c.dim(`等待审批 · ${this.askQueue.length}`), width));
     }

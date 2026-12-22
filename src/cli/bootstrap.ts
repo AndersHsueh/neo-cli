@@ -388,6 +388,7 @@ export async function bootstrap() {
     },
     setPending: (rows) => s.composerRef?.setPending(rows),
     setActivity: (text, persist) => s.composerRef?.setActivity(text, persist),
+    setToolPane: (rows) => s.composerRef?.setToolPane(rows),
     commitActivity: () => s.composerRef?.commitActivity(),
     clearActivity: () => s.composerRef?.clearActivity(),
     notice: (text, ms) => s.composerRef?.notice(text, ms),
