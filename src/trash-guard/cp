@@ -1,0 +1,81 @@
+#!/bin/sh
+# issue #178: copy that would overwrite an existing path keeps the old content first.
+. "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/neo-trash-lib.sh"
+
+real=$(neo_real_cmd cp) || real=/bin/cp
+
+# Collect operands (non-options). Last operand is dest when there are 2+.
+endopts=0
+ops=""
+op_count=0
+target_dir=""
+prev=""
+for arg in "$@"; do
+  if [ "$endopts" -eq 0 ]; then
+    case $arg in
+      --) endopts=1; prev=""; continue ;;
+      -t|--target-directory)
+        prev=$arg
+        continue
+        ;;
+      --target-directory=*)
+        target_dir=${arg#--target-directory=}
+        prev=""
+        continue
+        ;;
+      -*)
+        prev=""
+        continue
+        ;;
+    esac
+  fi
+  if [ "$prev" = "-t" ] || [ "$prev" = "--target-directory" ]; then
+    target_dir=$arg
+    prev=""
+    continue
+  fi
+  if [ "$op_count" -eq 0 ]; then
+    ops=$arg
+  else
+    ops="$ops
+$arg"
+  fi
+  op_count=$((op_count + 1))
+  prev=""
+done
+
+backup_if_exists() {
+  _dest=$1
+  if [ -e "$_dest" ] || [ -L "$_dest" ]; then
+    if ! neo_backup_copy_to_neo_trash "$_dest"; then
+      echo "cp: 覆盖前留底失败，未改动 '$_dest'" >&2
+      return 1
+    fi
+  fi
+  return 0
+}
+
+if [ -n "$target_dir" ]; then
+  IFS='
+'
+  for src in $ops; do
+    [ -n "$src" ] || continue
+    backup_if_exists "$target_dir/$(basename -- "$src")" || exit 1
+  done
+elif [ "$op_count" -ge 2 ]; then
+  dest=$(printf '%s\n' "$ops" | tail -n 1)
+  if [ -d "$dest" ] && [ ! -L "$dest" ]; then
+    IFS='
+'
+    # all but last
+    srcs=$(printf '%s\n' "$ops" | sed '$d')
+    for src in $srcs; do
+      [ -n "$src" ] || continue
+      backup_if_exists "$dest/$(basename -- "$src")" || exit 1
+    done
+  else
+    backup_if_exists "$dest" || exit 1
+  fi
+fi
+
+exec "$real" "$@"

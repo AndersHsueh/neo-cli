@@ -7,6 +7,7 @@ import { ToolError, gateTool, notExecuted, type ToolImpl } from "./types.ts";
 import { backgroundShells, shellStatusLabel } from "./backgroundShell.ts";
 import { shellMarks } from "./shellMarks.ts";
 import { getShell, prepareShellInvocation, shellErrorHint } from "../shell.ts";
+import { wrapAgentShellCommand } from "../trashGuard.ts";
 
 export const shell: ToolImpl = {
   sensitive: true,
@@ -67,8 +68,14 @@ export const shell: ToolImpl = {
     // v0.4.0 平台适配层：shell 由 resolveShell 探测（配置/环境变量/$SHELL/平台默认），
     // 登录 shell 会注入 PATH 保真前缀，避免「neo 能跑的 bun 在工具里 not found」。
     const spec = getShell(ctx.cfg);
-    const invocation = prepareShellInvocation(spec, command, {
+    const guarded = wrapAgentShellCommand({
+      command,
+      kind: spec.kind,
+      userText: ctx.userText,
+    });
+    const invocation = prepareShellInvocation(spec, guarded.command, {
       ...process.env,
+      ...guarded.env,
       NO_COLOR: process.env.NO_COLOR ?? "1",
     });
     // issue #28：统一交给后台管理器接管。前台 = 等它结束；超时不杀，转后台可回读。

@@ -1,6 +1,7 @@
 import { reportLifecycle } from "./lifecycle.ts";
 /** Agent 回合支持方法：日志、钩子、路径与收尾。 */
 import { contentText, type Message, type StreamResult } from "../llm.ts";
+import { lastHumanText } from "../trashGuard.ts";
 import { toolKindOf } from "../tools/index.ts";
 import type { ToolCtx } from "../tools/types.ts";
 import { fileFreshnessFor } from "../tools/fileFreshness.ts";
@@ -311,6 +312,7 @@ export function makeCtx(this: Agent, signal: AbortSignal): ToolCtx {
     cfg: this.opt.cfg,
     signal,
     host: this,
+    userText: lastHumanText(this.messages, this.userTurn?.prompt),
     checkpoint: this.opt.checkpoint,
     fileFreshness: fileFreshnessFor(this),
     // issue #53：逐次白名单与 wiki 写锁只在宿主显式传入时生效（主会话不传）。

@@ -189,6 +189,7 @@ export function buildSystemPrompt(
 ${askUserRule}
 
 - 删除、覆盖交付物（outputs/、docs/、release-notes 等）之前先说明后果；默认保留旧版本（改名/备份），不为了整洁主动删旧版。
+- 执行层会把常见 rm / find -delete 改成移入该机器的垃圾桶或 ~/temp/neo-trash/；覆盖写会先留底。不要把这当成可以随便删。真正清掉 ~/temp 里的文件，必须等用户明文点名。
 
 ## 工具
 

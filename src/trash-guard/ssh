@@ -1,0 +1,99 @@
+#!/bin/sh
+# issue #178: remote rm/find/cp must trash on the remote machine, not locally.
+. "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/neo-trash-lib.sh"
+
+real=$(neo_real_cmd ssh) || real=/usr/bin/ssh
+guard_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+# ssh options that take an argument
+takes_arg() {
+  case $1 in
+    -B|-b|-c|-D|-E|-e|-F|-I|-i|-J|-L|-l|-m|-O|-o|-p|-Q|-R|-S|-W|-w) return 0 ;;
+  esac
+  return 1
+}
+
+opts=""
+host=""
+remote_count=0
+remote=""
+endopts=0
+
+add_remote() {
+  if [ "$remote_count" -eq 0 ]; then
+    remote=$1
+  else
+    remote="$remote $1"
+  fi
+  remote_count=$((remote_count + 1))
+}
+
+while [ $# -gt 0 ]; do
+  if [ -z "$host" ]; then
+    if [ "$endopts" -eq 0 ]; then
+      case $1 in
+        --) endopts=1; shift; continue ;;
+        -*)
+          if takes_arg "$1" && [ "${1#??}" = "" ]; then
+            opts="$opts $1 $2"
+            shift 2
+            continue
+          fi
+          opts="$opts $1"
+          shift
+          continue
+          ;;
+      esac
+    fi
+    host=$1
+    shift
+    continue
+  fi
+  add_remote "$1"
+  shift
+done
+
+if [ -z "$host" ] || [ "$remote_count" -eq 0 ]; then
+  # Interactive session or incomplete argv: do not rewrite.
+  # shellcheck disable=SC2086
+  exec "$real" $opts ${host:+"$host"} "$@"
+fi
+
+# Pack local guard files and ask the remote to install them under its own HOME.
+lib_b64=$(base64 < "$guard_root/neo-trash-lib.sh" | tr -d '\n')
+rm_b64=$(base64 < "$guard_root/bin/rm" | tr -d '\n')
+find_b64=$(base64 < "$guard_root/bin/find" | tr -d '\n')
+cp_b64=$(base64 < "$guard_root/bin/cp" | tr -d '\n')
+ssh_b64=$(base64 < "$guard_root/bin/ssh" | tr -d '\n')
+user_text_b64=$(printf '%s' "${NEO_TRASH_USER_TEXT-}" | base64 | tr -d '\n')
+cmd_b64=$(printf '%s' "$remote" | base64 | tr -d '\n')
+
+# Remote command is POSIX so the remote HOME receives the trash, not the local one.
+# NEO_TRASH markers are intentional so tests can see the rewrite.
+remote_wrapped=$(cat <<EOF
+NEO_TRASH=1
+_g="\$HOME/temp/neo-trash/.guard"
+mkdir -p "\$_g/bin" || { echo "neo-trash: 远端无法创建垃圾桶守卫，未执行删除" >&2; exit 1; }
+_d() { if printf '' | base64 -d >/dev/null 2>&1; then base64 -d; else base64 -D; fi; }
+printf '%s' '$lib_b64' | _d > "\$_g/neo-trash-lib.sh" || exit 1
+printf '%s' '$rm_b64' | _d > "\$_g/bin/rm" || exit 1
+printf '%s' '$find_b64' | _d > "\$_g/bin/find" || exit 1
+printf '%s' '$cp_b64' | _d > "\$_g/bin/cp" || exit 1
+printf '%s' '$ssh_b64' | _d > "\$_g/bin/ssh" || exit 1
+chmod 755 "\$_g/bin/rm" "\$_g/bin/find" "\$_g/bin/cp" "\$_g/bin/ssh" || exit 1
+NEO_TRASH_GUARD_BIN="\$_g/bin"
+NEO_TRASH_USER_TEXT=\$(printf '%s' '$user_text_b64' | _d)
+PATH="\$_g/bin:\$PATH"
+export NEO_TRASH NEO_TRASH_GUARD_BIN NEO_TRASH_USER_TEXT PATH
+_cmd=\$(printf '%s' '$cmd_b64' | _d)
+# Prefer the remote login shell so ordinary remote syntax still works.
+if [ -n "\${SHELL-}" ] && [ -x "\$SHELL" ]; then
+  "\$SHELL" -c "\$_cmd"
+else
+  /bin/sh -c "\$_cmd"
+fi
+EOF
+)
+
+# shellcheck disable=SC2086
+exec "$real" $opts "$host" "$remote_wrapped"

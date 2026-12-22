@@ -100,6 +100,11 @@ export interface ToolCtx {
   }) => void;
   /** plan 模式（只读）：禁止一切写盘副作用，包括工具输出落盘。 */
   readOnly?: boolean;
+  /**
+   * 本轮真人用户原文（issue #178）。只有用户明文点名清理 ~/temp 里的文件时，
+   * 删除守卫才允许真正 unlink。不传 = 一律移走，不永久删除。
+   */
+  userText?: string;
   /** 由 agent 注入，让工具能观察取消。 */
   onNotice?: (msg: string) => void;
   /**

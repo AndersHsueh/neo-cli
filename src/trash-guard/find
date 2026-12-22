@@ -1,0 +1,77 @@
+#!/bin/bash
+# issue #178: find -delete moves matches to trash instead of unlinking.
+. "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/neo-trash-lib.sh"
+
+real=$(neo_real_cmd find) || real=/usr/bin/find
+
+has_delete=0
+skip_next_as_value=0
+for arg in "$@"; do
+  if [ "$skip_next_as_value" -eq 1 ]; then
+    skip_next_as_value=0
+    continue
+  fi
+  case $arg in
+    -name|-iname|-path|-ipath|-wholename|-iwholename|-lname|-ilname|-regex|-iregex|-newer|-anewer|-cnewer|-printf|-fprintf|-fls|-fprint|-fprint0)
+      skip_next_as_value=1
+      continue
+      ;;
+  esac
+  if [ "$arg" = "-delete" ]; then
+    has_delete=1
+  fi
+done
+
+if [ "$has_delete" -eq 0 ]; then
+  exec "$real" "$@"
+fi
+
+args=()
+skip_next_as_value=0
+for arg in "$@"; do
+  if [ "$skip_next_as_value" -eq 1 ]; then
+    args+=("$arg")
+    skip_next_as_value=0
+    continue
+  fi
+  case $arg in
+    -name|-iname|-path|-ipath|-wholename|-iwholename|-lname|-ilname|-regex|-iregex|-newer|-anewer|-cnewer|-printf|-fprintf|-fls|-fprint|-fprint0)
+      args+=("$arg")
+      skip_next_as_value=1
+      continue
+      ;;
+  esac
+  if [ "$arg" = "-delete" ]; then
+    continue
+  fi
+  args+=("$arg")
+done
+
+list=$(mktemp "${TMPDIR:-/tmp}/neo-find-list-XXXXXX") || exit 1
+if ! "$real" "${args[@]}" -depth -print0 > "$list"; then
+  status=$?
+  realrm=$(neo_real_rm)
+  "$realrm" -f -- "$list" 2>/dev/null || true
+  exit "$status"
+fi
+
+status=0
+while IFS= read -r -d '' p; do
+  [ -n "$p" ] || continue
+  if [ ! -e "$p" ] && [ ! -L "$p" ]; then
+    continue
+  fi
+  if neo_user_named_temp_cleanup "$p"; then
+    realrm=$(neo_real_rm)
+    "$realrm" -rf -- "$p" || status=1
+    continue
+  fi
+  if ! neo_trash_one "$p"; then
+    echo "find: 移动到垃圾桶失败，未删除 '$p'" >&2
+    status=1
+  fi
+done < "$list"
+
+realrm=$(neo_real_rm)
+"$realrm" -f -- "$list" 2>/dev/null || true
+exit "$status"

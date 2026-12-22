@@ -7,6 +7,7 @@ import { lspServers } from "../lsp/index.ts";
 import { ToolError, gateTool, notExecuted, type ToolImpl } from "./types.ts";
 import { abs, assertNotGlobalSkills, assertRawImmutable, requireFile } from "./fsPaths.ts";
 import { staleWriteModelReason, staleWriteUserNotice } from "./fileFreshness.ts";
+import { backupBeforeOverwrite, TrashGuardError } from "../trashGuard.ts";
 
 export const writeFileTool: ToolImpl = {
   sensitive: true,
@@ -47,6 +48,14 @@ export const writeFileTool: ToolImpl = {
     if (denied !== null) notExecuted(denied);
     if (ctx.signal?.aborted) notExecuted("本轮已取消，未执行（write_file）。");
 
+    // issue #178：覆盖已有文件前必须留底；失败则停，不改原文件。
+    if (!isNew) {
+      try {
+        backupBeforeOverwrite(path);
+      } catch (e) {
+        throw new ToolError(e instanceof TrashGuardError ? e.message : `覆盖前留底失败：${(e as Error).message}`);
+      }
+    }
     // 审批通过、写盘之前留检查点（P0-4）。失败不阻塞写入。
     try {
       ctx.checkpoint?.beforeWrite(path, "write_file");
@@ -112,6 +121,12 @@ export const editFile: ToolImpl = {
     if (denied !== null) notExecuted(denied);
     if (ctx.signal?.aborted) notExecuted("本轮已取消，未执行（edit_file）。");
 
+    // issue #178：改文件前先留底；失败则停，不改原文件。
+    try {
+      backupBeforeOverwrite(path);
+    } catch (e) {
+      throw new ToolError(e instanceof TrashGuardError ? e.message : `覆盖前留底失败：${(e as Error).message}`);
+    }
     // 审批通过、写盘之前留检查点（P0-4）。失败不阻塞写入。
     try {
       ctx.checkpoint?.beforeWrite(path, "edit_file");

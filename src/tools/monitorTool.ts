@@ -88,6 +88,7 @@ export const monitorTool: ToolImpl = {
       timeoutMs,
       description: args["description"] === undefined ? undefined : String(args["description"]),
       owner: ctx.monitorOwnerId ? { kind: "subagent", id: ctx.monitorOwnerId } : { kind: "session" },
+      env: { ...process.env, NEO_TRASH_USER_TEXT: ctx.userText ?? "" },
     });
     if (!started.ok) throw new ToolError(started.error);
     return (

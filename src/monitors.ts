@@ -24,6 +24,7 @@ import {
 } from "./monitor.ts";
 import { terminateProcessGroup } from "./processGroup.ts";
 import { getShell, prepareShellInvocation } from "./shell.ts";
+import { wrapAgentShellCommand } from "./trashGuard.ts";
 import type { ShellProc } from "./tools/backgroundShell.ts";
 
 export type MonitorOwner = { kind: "session" } | { kind: "subagent"; id: string };
@@ -265,8 +266,14 @@ export class MonitorTable {
 
   private defaultSpawn(command: string, cwd: string, env: Record<string, string | undefined>): ShellProc {
     const spec = getShell(this.opts.cfg ?? ({ cwd } as Config));
-    const invocation = prepareShellInvocation(spec, command, {
+    const guarded = wrapAgentShellCommand({
+      command,
+      kind: spec.kind,
+      userText: env["NEO_TRASH_USER_TEXT"] ?? "",
+    });
+    const invocation = prepareShellInvocation(spec, guarded.command, {
       ...env,
+      ...guarded.env,
       NO_COLOR: env["NO_COLOR"] ?? process.env.NO_COLOR ?? "1",
     });
     return Bun.spawn(invocation.argv, {

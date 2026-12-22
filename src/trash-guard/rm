@@ -1,0 +1,93 @@
+#!/bin/sh
+# issue #178: rm moves to trash instead of unlinking, unless the user named ~/temp cleanup.
+. "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)/neo-trash-lib.sh"
+
+force=0
+recursive=0
+endopts=0
+paths=""
+path_count=0
+status=0
+
+add_path() {
+  if [ "$path_count" -eq 0 ]; then
+    paths=$1
+  else
+    paths="$paths
+$1"
+  fi
+  path_count=$((path_count + 1))
+}
+
+for arg in "$@"; do
+  if [ "$endopts" -eq 0 ]; then
+    case $arg in
+      --)
+        endopts=1
+        continue
+        ;;
+      --force) force=1; continue ;;
+      --recursive) recursive=1; continue ;;
+      --dir) recursive=1; continue ;;
+      --help|--version)
+        real=$(neo_real_cmd rm) || real=/bin/rm
+        exec "$real" "$@"
+        ;;
+      -*)
+        flags=${arg#-}
+        while [ -n "$flags" ]; do
+          c=$(printf '%s' "$flags" | cut -c1)
+          flags=$(printf '%s' "$flags" | cut -c2-)
+          case $c in
+            f) force=1 ;;
+            r|R) recursive=1 ;;
+            d) recursive=1 ;;
+            i|I|v|P) ;;
+            *) ;;
+          esac
+        done
+        continue
+        ;;
+    esac
+  fi
+  add_path "$arg"
+done
+
+if [ "$path_count" -eq 0 ]; then
+  real=$(neo_real_cmd rm) || real=/bin/rm
+  exec "$real" "$@"
+fi
+
+IFS='
+'
+for p in $paths; do
+  [ -n "$p" ] || continue
+  if [ ! -e "$p" ] && [ ! -L "$p" ]; then
+    if [ "$force" -eq 1 ]; then
+      continue
+    fi
+    echo "rm: 无法删除 '$p': 没有那个文件或目录" >&2
+    status=1
+    continue
+  fi
+  if [ -d "$p" ] && [ ! -L "$p" ] && [ "$recursive" -eq 0 ]; then
+    echo "rm: 无法删除 '$p': 是一个目录" >&2
+    status=1
+    continue
+  fi
+  if neo_user_named_temp_cleanup "$p"; then
+    real=$(neo_real_cmd rm) || real=/bin/rm
+    if [ "$recursive" -eq 1 ]; then
+      "$real" -rf -- "$p" || status=1
+    else
+      "$real" -f -- "$p" || status=1
+    fi
+    continue
+  fi
+  if ! neo_trash_one "$p"; then
+    echo "rm: 移动到垃圾桶失败，未删除 '$p'" >&2
+    status=1
+  fi
+done
+
+exit "$status"
