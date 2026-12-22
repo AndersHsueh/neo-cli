@@ -1074,11 +1074,15 @@ async function scenarioShellExit(tmpRoot: string): Promise<void> {
     await waitPrompt(run, "shell-exit 回到提示符");
     const screen = run.screen.text();
     check(!screen.includes("退出码"), "实时紧凑界面不应再出现单独的退出码行", run.screen);
-    check(screen.includes("已执行 1 次工具调用"), "每段工具阶段结束后收成一行摘要", run.screen);
-    check(!screen.includes("次失败"), "非零退出但调用完成，摘要不应当成失败", run.screen);
+    check(!screen.includes("已执行 1 次工具调用"), "单次 shell 结束后不应换成次数摘要", run.screen);
     check(
-      findLine(run.screen, (l) => l.includes("shell") && (l.includes("✓") || l.trimEnd().endsWith("x"))) === null,
-      "收起后主屏幕不再保留逐条 shell 行",
+      findLine(run.screen, (l) => l.includes("shell") && l.includes("✓")) !== null,
+      "单次成功 shell 结束后历史里仍是 ✓",
+      run.screen,
+    );
+    check(
+      findLine(run.screen, (l) => l.includes("shell") && l.trimEnd().endsWith("x") && !l.includes("✓") && !l.includes("✗")) !== null,
+      "单次非零完成的 shell 结束后行末仍是 x",
       run.screen,
     );
     maybeDumpScreen(run.screen);
@@ -1155,15 +1159,25 @@ async function scenarioS3(tmpRoot: string): Promise<void> {
     await waitPrompt(run);
     await run.type("读一下 a.txt");
 
-    await waitFor(() => run.screen.text().includes("次失败"), {
-      label: "收起后的摘要标出失败次数",
+    await waitFor(
+      () => findLine(run.screen, (l) => /[◇⚡]/.test(l) && l.includes("✗")) !== null,
+      { label: "单次失败调用结束后仍保留失败工具行", run },
+    );
+    await waitFor(() => run.screen.text().includes("文件不存在"), {
+      label: "单次失败调用结束后仍保留失败详情",
       run,
     });
-    const hit = findLine(run.screen, (l) => l.includes("次失败"));
-    if (!hit) throw new CheckError("未找到失败摘要行", ["次失败"], run.screen);
+    if (run.screen.text().includes("已执行 1 次工具调用")) {
+      throw new CheckError("单次失败调用被收成了次数摘要", ["已执行 1 次工具调用"], run.screen);
+    }
+    const hit = findLine(run.screen, (l) => /[◇⚡]/.test(l) && l.includes("✗"));
+    if (!hit) throw new CheckError("未找到失败工具行", ["read_file"], run.screen);
     const width = displayWidth(hit.line);
     if (width > 60) {
-      throw new CheckError(`窄终端（60 列）下摘要行超宽：displayWidth=${width}`, ["次失败"], run.screen);
+      throw new CheckError(`窄终端（60 列）下工具行超宽：displayWidth=${width}`, ["✗"], run.screen);
+    }
+    if (!/✗\s*\S/.test(hit.line)) {
+      throw new CheckError("错误摘要被截成空串（✗ 后没有可见文字）", ["✗"], run.screen);
     }
 
     maybeDumpScreen(run.screen);

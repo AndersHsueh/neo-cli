@@ -67,8 +67,10 @@ describe("工具阶段滚动区", () => {
       heights.push(pane().length);
     }
 
-    expect(new Set(heights).size).toBe(1);
-    expect(heights[0]).toBe(TOOL_PANE_ROWS);
+    expect(heights[0]).toBeLessThan(TOOL_PANE_ROWS);
+    expect(pane().every((l) => l.trim() !== "")).toBe(true);
+    expect(heights.at(-1)).toBe(TOOL_PANE_ROWS);
+    expect(heights.at(-2)).toBe(TOOL_PANE_ROWS);
     const live = pane().join("\n");
     expect(live).toContain("正在执行");
     expect(live).toContain("已完成 8 次");
@@ -116,11 +118,35 @@ describe("工具阶段滚动区", () => {
     expect(live).toContain("shell");
     expect(live.trimEnd().includes("x") || pane().some((l) => l.trimEnd().endsWith("x"))).toBe(true);
     expect(live).not.toContain("退出码");
+    expect(pane().every((l) => l.trim() !== "")).toBe(true);
     ui.beginStream("answer");
     const text = history().join("\n");
-    expect(text).toContain("已执行 1 次工具调用");
+    const head = history().find((l) => l.includes("shell"));
+    expect(head).toBeDefined();
+    expect(head!.trimEnd().endsWith("x")).toBe(true);
+    expect(text).toContain("false");
+    expect(text).not.toContain("已执行 1 次工具调用");
     expect(text).not.toContain("退出码");
     expect(text).not.toContain("次失败");
+  });
+
+  test("单次调用结束后历史里仍是原来的工具行，两次及以上才收成摘要", () => {
+    const one = dockConsole();
+    one.ui.toolHeader("read_file", '{"path":"solo.ts"}');
+    one.ui.toolResult("BODY_SOLO", 2, true);
+    one.ui.beginStream("answer");
+    const oneText = one.history().join("\n");
+    expect(oneText).toContain("read_file");
+    expect(oneText).toContain("solo.ts");
+    expect(oneText).not.toContain("已执行 1 次工具调用");
+
+    const two = dockConsole();
+    runTools(two.ui, 2);
+    two.ui.beginStream("answer");
+    const twoText = two.history().join("\n");
+    expect(twoText).toContain("已执行 2 次工具调用");
+    expect(twoText).not.toContain("f0.ts");
+    expect(twoText).not.toContain("f1.ts");
   });
 
   test("详情模式不收起，仍提交完整输出", () => {

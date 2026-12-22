@@ -13,7 +13,7 @@ export function toolBurstSummary(done: number, failed: number): string {
   return failed > 0 ? `${base}，${failed} 次失败` : base;
 }
 
-/** 把最近完成的工具行和当前进行中的行收成固定高度。 */
+/** 把最近完成的工具行和当前进行中的行收进滚动区。行数不够上限时不铺空白。 */
 export function toolPaneRows(opts: {
   done: number;
   failed: number;
@@ -22,7 +22,5 @@ export function toolPaneRows(opts: {
 }): string[] {
   const body = [...opts.recent];
   if (opts.running) body.push(opts.running);
-  const clipped = body.slice(-(TOOL_PANE_ROWS - 1));
-  while (clipped.length < TOOL_PANE_ROWS - 1) clipped.push("");
-  return [toolBurstHeader(opts.done, opts.failed), ...clipped];
+  return [toolBurstHeader(opts.done, opts.failed), ...body.slice(-(TOOL_PANE_ROWS - 1))];
 }

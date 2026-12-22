@@ -243,15 +243,16 @@ export class Console {
     }));
   }
 
-  /** 工具阶段结束：丢掉滚动区，只把一行摘要写入历史。 */
+  /** 工具阶段结束：一次调用写回原来的紧凑行；两次及以上收成一行摘要。 */
   private collapseToolBurst(): void {
     if (!this.burst || !this.dock) return;
-    const { done, failed } = this.burst;
+    const { done, failed, recent } = this.burst;
     this.burst = null;
     if (this.toolLineTimer) { clearInterval(this.toolLineTimer); this.toolLineTimer = null; }
     this.toolLineActive = false;
     this.dock.clearToolPane();
-    if (done > 0) this.dock.commitLines([c.muted(toolBurstSummary(done, failed))]);
+    if (done === 1) this.dock.commitLines(recent);
+    else if (done >= 2) this.dock.commitLines([c.muted(toolBurstSummary(done, failed))]);
   }
 
   private renderToolLine(): void {
@@ -606,8 +607,10 @@ export class Console {
       this.burst.done += 1;
       if (!ok) this.burst.failed += 1;
       this.burst.recent.push(...rows);
-      // 滚动区只显示末尾几行，缓冲不必跟着整轮调用无限涨。
-      if (this.burst.recent.length > 32) this.burst.recent.splice(0, this.burst.recent.length - 32);
+      // 单次调用结束时要原样写回这些行，所以只在已经超过一次之后才裁滚动缓冲。
+      if (this.burst.done >= 2 && this.burst.recent.length > 32) {
+        this.burst.recent.splice(0, this.burst.recent.length - 32);
+      }
       this.renderToolPane();
       return;
     }

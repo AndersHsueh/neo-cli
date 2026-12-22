@@ -216,6 +216,12 @@ describe("E0 实时工具卡片进历史", () => {
     expect(head).not.toContain("✓");
     expect(head).not.toContain("✗");
     expect(history().join("\n")).not.toContain("shell");
+    ui.beginStream("answer");
+    const committed = history().find((l) => l.includes("shell"));
+    expect(committed).toBeDefined();
+    expect(committed!.trimEnd().endsWith("x")).toBe(true);
+    expect(history().join("\n")).not.toContain("已执行 1 次工具调用");
+    expect(history().join("\n")).not.toContain("退出码");
   });
 
   test("E0 并行按实例落历史：失败挂在自己的工具名上，活动槽不点名", () => {

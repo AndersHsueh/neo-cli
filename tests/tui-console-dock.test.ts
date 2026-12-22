@@ -141,7 +141,8 @@ describe("F2 Console dock 接线", () => {
     c.line("after");
     const panes = dock.find("toolPane").map((x) => (x.arg as string[]).join("\n"));
     expect(panes.some((t) => t.includes("write_file"))).toBe(true);
-    expect(dock.find("commitLines").some((x) => (x.arg as string[]).join("\n").includes("已执行 1 次工具调用"))).toBe(true);
+    expect(dock.find("commitLines").some((x) => (x.arg as string[]).join("\n").includes("write_file"))).toBe(true);
+    expect(dock.find("commitLines").some((x) => (x.arg as string[]).join("\n").includes("已执行 1 次工具调用"))).toBe(false);
   });
 
   test("F2p hasLiveDock 为 true；dock resize 走 dock.resize", () => {
