@@ -111,6 +111,7 @@ Windows 启动用 `neo.cmd`（需要 Bun 在 PATH）；Linux/macOS 用 `neo.sh` 
 - **v0.5.8**：发布 v0.5.7 以来已合入的 `/advisor` 顾问与启动配置告警改写入 boot 日志。开启 `/advisor` 后，主模型可调用零参数 `advisor` 工具，把对话交给独立顾问模型，建议作为 tool result 留在主会话；默认顾问档为 `deep_reasoning`（PR #163，对应 #162）。启动时不阻断会话的配置告警写入按天 boot 日志，不再打到终端（#152）。详见 `docs/release-notes/v0.5.8.md`。
 - **v0.5.9**：现代 TUI 视觉与主题改版 + 非 TTY 管道 stdin（#161）。默认配色切换为 **暖炭陶墨（carbon）**，新增 `/theme` 支持 **暖炭陶墨 / 曜石微光 / 日光纸白** 三套 24 位真彩色主题即时切换并持久化；顶部 Banner 改为大写 `NEO v<版本>` 且与输入框、审批/菜单/回滚/帮助浮层 100% 同宽严格对齐；底部状态栏改为左右双区并自动探测显示当前打开项目版本号（`package.json` / `Cargo.toml` / `pyproject.toml`）；工具行启用语义前缀与 `⎿` 折线，`deep_reasoning` 解耦为鸢尾紫；`.neo/wiki/` 纳入 `.gitignore`。详见 `docs/release-notes/v0.5.9.md`。
 - **v0.5.10**：交互式 `/model` 会在每个模型名后显示探测动画，随后显示延迟（如 `[128ms]`）或 `[Off-line]`。可随时选择或按 Esc 退出。详见 [发布说明](docs/release-notes/v0.5.10.md)。
+- **v0.5.11**：默认用 `smart` 在本地选择模型档位，`/auto hybrid` 开启按需模型复核，`/why` 查看判定依据和耗时。详见 [发布说明](docs/release-notes/v0.5.11.md)。
 
 ## 配置
 
@@ -1024,7 +1025,7 @@ bun run verify  # 全量闸门：tsc → test → pty，证据落 docs/evidence/
 
 **数据范围。** 远程分类仅使用当前输入的首尾，最多 600 个 Unicode 码点。不会附带前文、工具、图片、展开的 @文件内容或附加 stdin。使用 `-p -` 时 stdin 本身是用户请求。模型只允许返回单个候选档位名。hybrid 连续失败两次后暂停复核 30 秒，期间继续本地判断。仅作用于 CLI 主 Agent，ACP 与子代理保持原策略。
 
-运行 `bun run scripts/classifier-eval.ts --final` 比较本地策略和旧规则。加 `--errors` 查看错例，换用 `--stress` 查看压力样例，`--unseen` 查看第四批样例。评测数据和限制见 [设计说明](docs/smart-classifier-prd.md)。
+运行 `bun run scripts/classifier-eval.ts --final` 比较本地策略和旧规则。加 `--errors` 查看错例，换用 `--stress` 查看压力样例，`--unseen` 查看第四批样例。评测数据和限制见 [设计说明](docs/smart-classifier-prd[done].md)。
 
 ## 工具
 
