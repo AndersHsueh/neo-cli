@@ -55,6 +55,7 @@ backup_if_exists() {
   return 0
 }
 
+set -f
 if [ -n "$target_dir" ]; then
   IFS='
 '
@@ -67,7 +68,6 @@ elif [ "$op_count" -ge 2 ]; then
   if [ -d "$dest" ] && [ ! -L "$dest" ]; then
     IFS='
 '
-    # all but last
     srcs=$(printf '%s\n' "$ops" | sed '$d')
     for src in $srcs; do
       [ -n "$src" ] || continue

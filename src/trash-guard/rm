@@ -58,6 +58,7 @@ if [ "$path_count" -eq 0 ]; then
   exec "$real" "$@"
 fi
 
+set -f
 IFS='
 '
 for p in $paths; do

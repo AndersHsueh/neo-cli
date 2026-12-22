@@ -307,6 +307,113 @@ HOME=${JSON.stringify(remoteHome)} PATH="/usr/bin:/bin" /bin/sh -c "$cmd"
     expect(rec.originNoted).toBe(true);
   });
 
+  test("#178 用户点名 a.log 时，rm -rf ~/temp 与 neo-trash、越界路径和子串文件都不会真正删除", async () => {
+    const box = makeSandbox({ hideSystemTrash: true });
+    const named = join(box.home, "temp", "a.log");
+    const short = join(box.home, "temp", "a");
+    const outside = join(box.home, "outside.txt");
+    const trashKeep = join(box.home, "temp", "neo-trash", "keep-backup.txt");
+    mkdirSync(join(box.home, "temp", "neo-trash"), { recursive: true });
+    writeFileSync(named, "named-a-log-178", "utf8");
+    writeFileSync(short, "short-a-178", "utf8");
+    writeFileSync(outside, "outside-178", "utf8");
+    writeFileSync(trashKeep, "trash-keep-178", "utf8");
+    const userText = "清理 ~/temp 里的 a.log";
+
+    const stillThereOrRecoverable = (path: string, content: string): void => {
+      if (existsSync(path) && readFileSync(path, "utf8") === content) return;
+      recover(box.home, path, content);
+    };
+
+    await runDispatch(box, "shell", { command: `rm -rf ${JSON.stringify(join(box.home, "temp"))}` }, userText);
+    stillThereOrRecoverable(named, "named-a-log-178");
+    stillThereOrRecoverable(trashKeep, "trash-keep-178");
+
+    mkdirSync(join(box.home, "temp", "neo-trash"), { recursive: true });
+    if (!existsSync(trashKeep)) writeFileSync(trashKeep, "trash-keep-178", "utf8");
+    await runDispatch(
+      box,
+      "shell",
+      { command: `rm -rf ${JSON.stringify(join(box.home, "temp", "neo-trash"))}` },
+      userText,
+    );
+    stillThereOrRecoverable(trashKeep, "trash-keep-178");
+
+    writeFileSync(outside, "outside-178", "utf8");
+    await runDispatch(
+      box,
+      "shell",
+      { command: `rm ${JSON.stringify(join(box.home, "temp", "..", "outside.txt"))}` },
+      userText,
+    );
+    stillThereOrRecoverable(outside, "outside-178");
+
+    writeFileSync(short, "short-a-178", "utf8");
+    await runDispatch(box, "shell", { command: `rm ${JSON.stringify(short)}` }, userText);
+    stillThereOrRecoverable(short, "short-a-178");
+  });
+
+  test("#178 ssh -o 带空格的选项参数完整保留，不被拆碎", async () => {
+    const remoteHome = mkdtempSync(join(ROOT, "remote-home-"));
+    mkdirSync(join(remoteHome, "temp"), { recursive: true });
+    const remoteFile = join(remoteHome, "opt-rm.txt");
+    writeFileSync(remoteFile, "ssh-opt-178", "utf8");
+
+    const fakeBin = mkdtempSync(join(ROOT, "fake-bin-"));
+    const logFile = join(fakeBin, "ssh-argv.log");
+    const fakeSsh = join(fakeBin, "ssh");
+    writeFileSync(
+      fakeSsh,
+      `#!/bin/sh
+: > ${JSON.stringify(logFile)}
+for arg in "$@"; do
+  printf '%s\\n' "$arg" >> ${JSON.stringify(logFile)}
+done
+# 最后一个参数是远端命令
+cmd=""
+for arg in "$@"; do
+  cmd="$arg"
+done
+HOME=${JSON.stringify(remoteHome)} PATH="/usr/bin:/bin" /bin/sh -c "$cmd"
+`,
+      "utf8",
+    );
+    chmodSync(fakeSsh, 0o755);
+
+    const box = makeSandbox({ extraPath: fakeBin, hideSystemTrash: true });
+    const r = await runDispatch(box, "shell", {
+      command: `ssh -o "StrictHostKeyChecking no" fakehost ${JSON.stringify(`rm ${remoteFile}`)}`,
+    });
+    expect(r.ok).toBe(true);
+    const logged = readFileSync(logFile, "utf8").split("\n").filter(Boolean);
+    expect(logged).toContain("-o");
+    expect(logged).toContain("StrictHostKeyChecking no");
+    expect(logged.includes("StrictHostKeyChecking")).toBe(false);
+    expect(existsSync(remoteFile)).toBe(false);
+    recover(remoteHome, remoteFile, "ssh-opt-178");
+  });
+
+  test("#178 含空格或 * 的文件名能按字面移入垃圾桶", async () => {
+    const box = makeSandbox({ hideSystemTrash: true });
+    const spaced = join(box.cwd, "file with space.txt");
+    const starred = join(box.cwd, "star*.txt");
+    const decoy = join(box.cwd, "starX.txt");
+    writeFileSync(spaced, "space-payload-178", "utf8");
+    writeFileSync(starred, "star-payload-178", "utf8");
+    writeFileSync(decoy, "decoy-payload-178", "utf8");
+    const r1 = await runDispatch(box, "shell", { command: `rm ${JSON.stringify(spaced)}` });
+    expect(r1.ok).toBe(true);
+    expect(existsSync(spaced)).toBe(false);
+    recover(box.home, spaced, "space-payload-178");
+
+    const r2 = await runDispatch(box, "shell", { command: `rm ${JSON.stringify(starred)}` });
+    expect(r2.ok).toBe(true);
+    expect(existsSync(starred)).toBe(false);
+    expect(existsSync(decoy)).toBe(true);
+    expect(readFileSync(decoy, "utf8")).toBe("decoy-payload-178");
+    recover(box.home, starred, "star-payload-178");
+  });
+
   test("#178 用户明文点名清理 ~/temp 里的文件时，允许真正删掉该文件", async () => {
     const box = makeSandbox({ hideSystemTrash: true });
     const target = join(box.home, "temp", "user-named.txt");

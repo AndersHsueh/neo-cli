@@ -83,6 +83,13 @@ function fishQuote(value: string): string {
   return `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 }
 
+/** 用户原文上限，避免把几十 KB 粘贴塞进命令行触发 ARG_MAX。 */
+export const USER_TEXT_LIMIT = 4096;
+
+export function clipUserText(text: string): string {
+  return text.length <= USER_TEXT_LIMIT ? text : text.slice(0, USER_TEXT_LIMIT);
+}
+
 export interface GuardWrapInput {
   command: string;
   kind: ShellKind;
@@ -97,7 +104,7 @@ export interface GuardWrapResult {
 /** 给 neo 发起的 shell 命令套上 PATH 守卫。登录 preamble 之后仍要再前置一次 PATH。 */
 export function wrapAgentShellCommand(input: GuardWrapInput): GuardWrapResult {
   const { bin } = ensureTrashGuardInstalled();
-  const userText = input.userText ?? "";
+  const userText = clipUserText(input.userText ?? "");
   const env = {
     NEO_TRASH: "1",
     NEO_TRASH_GUARD_BIN: bin,
@@ -107,7 +114,6 @@ export function wrapAgentShellCommand(input: GuardWrapInput): GuardWrapResult {
     const prefix =
       `set -gx NEO_TRASH 1; ` +
       `set -gx NEO_TRASH_GUARD_BIN ${fishQuote(bin)}; ` +
-      `set -gx NEO_TRASH_USER_TEXT ${fishQuote(userText)}; ` +
       `set -gx PATH ${fishQuote(bin)} \$PATH; `;
     return { command: `${prefix}${input.command}`, env };
   }
@@ -117,8 +123,7 @@ export function wrapAgentShellCommand(input: GuardWrapInput): GuardWrapResult {
   }
   const prefix =
     `NEO_TRASH=1; NEO_TRASH_GUARD_BIN=${shQuote(bin)}; ` +
-    `NEO_TRASH_USER_TEXT=${shQuote(userText)}; ` +
-    `PATH=${shQuote(bin)}:\$PATH; export NEO_TRASH NEO_TRASH_GUARD_BIN NEO_TRASH_USER_TEXT PATH; `;
+    `PATH=${shQuote(bin)}:\$PATH; export NEO_TRASH NEO_TRASH_GUARD_BIN PATH; `;
   return { command: `${prefix}${input.command}`, env };
 }
 
