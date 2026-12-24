@@ -18,7 +18,8 @@ export function collectRunningIds(
   isRunning: (id: string) => boolean,
 ): Set<string> {
   return new Set(
-    listSessions(50)
+    // 运行中判定覆盖全部历史会话：关键词检索会扫到更早的会话。
+    listSessions(Number.MAX_SAFE_INTEGER)
       .filter((x) => x.id !== currentId && isRunning(x.id))
       .map((x) => x.id),
   );
@@ -29,9 +30,11 @@ export function buildResumeSelectOptions(opts: {
   currentId: string;
   runningIds: ReadonlySet<string>;
   scope: SessionSearchScope;
+  /** 非空时在该范围内的全部历史会话里匹配。 */
+  query?: string;
 }): SelectOption<string>[] {
   const list = filterSessionsByQuery({
-    query: "",
+    query: opts.query ?? "",
     currentCwd: opts.cwd,
     scope: opts.scope,
     excludeIds: new Set([opts.currentId]),
@@ -76,6 +79,10 @@ export function previewResumeSession(ui: Console, id: string): void {
   if (out.length === 0) ui.line(c.dim("  （无文本）"));
 }
 
+/**
+ * "/resume <关键词>" 入口：在全部项目的全部历史会话里按关键词找，
+ * 返回带 searchText 的选项（不再与打开时的最近一批取交集，否则旧会话会被丢掉）。
+ */
 export function filterOptionsByQueryIds(
   options: SelectOption<string>[],
   query: string,
@@ -83,17 +90,27 @@ export function filterOptionsByQueryIds(
   currentId: string,
   runningIds: ReadonlySet<string>,
 ): SelectOption<string>[] {
-  const hitIds = new Set(
-    filterSessionsByQuery({
-      query,
-      currentCwd: cwd,
-      scope: "all",
-      excludeIds: new Set([currentId]),
-      runningIds,
-      limit: 50,
-    }).map((s) => s.id),
-  );
-  return options.filter((o) => hitIds.has(o.value));
+  if (!query.trim()) return options;
+  return buildResumeSelectOptions({ cwd, currentId, runningIds, scope: "all", query });
+}
+
+/**
+ * 选择器里键入搜索词时的可见选项：
+ *  - 搜索词为空：回到打开时 / 切换范围后的最近一批（recent）
+ *  - 搜索词非空：在当前范围内的全部历史会话里匹配
+ */
+export function resolveResumeSearchOptions(
+  recent: SelectOption<string>[],
+  query: string,
+  ctx: {
+    cwd: string;
+    currentId: string;
+    runningIds: ReadonlySet<string>;
+    scope: SessionSearchScope;
+  },
+): SelectOption<string>[] {
+  if (!query.trim()) return recent;
+  return buildResumeSelectOptions({ ...ctx, query });
 }
 
 export type { SessionSearchScope };
@@ -127,6 +144,13 @@ export async function pickResumeSession(opts: {
   let scope: SessionSearchScope = "project";
   const buildOptions = (sc: SessionSearchScope) =>
     buildResumeSelectOptions({ cwd: opts.cwd, currentId: opts.currentId, runningIds, scope: sc });
+  const searchIn = (recent: SelectOption<string>[], query: string) =>
+    resolveResumeSearchOptions(recent, query, {
+      cwd: opts.cwd,
+      currentId: opts.currentId,
+      runningIds,
+      scope,
+    });
   let options = buildOptions(scope);
   if (options.length === 0 && scope === "project") {
     scope = "all";
@@ -150,11 +174,17 @@ export async function pickResumeSession(opts: {
     searchable: true,
     scopeHint: scope === "project" ? "Ctrl+A 全部项目" : "Ctrl+A 当前项目",
     onPreview: (value) => previewResumeSession(opts.ui, String(value)),
-    onToggleScope: () => {
+    onToggleScope: (query) => {
+      const prev = scope;
       scope = scope === "project" ? "all" : "project";
       const next = buildOptions(scope);
-      return next.length > 0 ? next : null;
+      if (next.length > 0) return next;
+      // 有搜索词时，目标范围最近一批为空也可能有更早的匹配，交给 onSearch 决定。
+      if (query?.trim()) return next;
+      scope = prev;
+      return null;
     },
+    onSearch: (recent, query) => searchIn(recent as SelectOption<string>[], query),
   });
   if (!picked) opts.ui.info("已取消。");
   return picked;

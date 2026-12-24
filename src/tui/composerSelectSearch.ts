@@ -32,7 +32,7 @@ export function handleSearchableSelectKey(composer: Composer, action: KeyAction)
     return true;
   }
   if (action.type === "home" && sel.searchable.onToggleScope) {
-    const next = sel.searchable.onToggleScope();
+    const next = sel.searchable.onToggleScope(sel.searchable.query);
     if (!next) return true;
     sel.searchable.allOptions = next;
     applySelectFilter(composer, sel, sel.searchable.query);
@@ -53,7 +53,11 @@ export function applySelectFilter(
 ): void {
   if (!sel.searchable) return;
   sel.searchable.query = query;
-  sel.options = filterSelectOptions(sel.searchable.allOptions, query);
+  const recent = sel.searchable.allOptions;
+  // #182 复核：有 onSearch 时由它决定候选集（搜索词非空 → 当前范围全部历史会话）。
+  sel.options = sel.searchable.onSearch
+    ? sel.searchable.onSearch(recent, query)
+    : filterSelectOptions(recent, query);
   const viewport = Math.max(1, Math.min(Math.max(sel.options.length, 1), sel.viewport));
   sel.viewport = viewport;
   sel.state = reduceSelect(

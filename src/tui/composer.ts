@@ -237,7 +237,8 @@ export interface SelectSession {
     allOptions: SelectOption<unknown>[];
     query: string;
     onPreview?: (value: unknown) => void;
-    onToggleScope?: () => SelectOption<unknown>[] | null;
+    onToggleScope?: (query?: string) => SelectOption<unknown>[] | null;
+    onSearch?: (recent: SelectOption<unknown>[], query: string) => SelectOption<unknown>[];
     scopeHint?: string;
   };
 }

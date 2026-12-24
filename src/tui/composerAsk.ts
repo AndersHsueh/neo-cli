@@ -148,7 +148,11 @@ export function beginChoose<T>(
   }
   const all = options as SelectOption<unknown>[];
   const query = opts?.initialQuery?.trim() ?? "";
-  const visible = opts?.searchable ? filterSelectOptions(all, query) : all;
+  const visible = opts?.searchable
+    ? opts.onSearch
+      ? opts.onSearch(all, query)
+      : filterSelectOptions(all, query)
+    : all;
   if (visible.length === 0) return Promise.resolve(null);
   const viewport = Math.max(1, Math.min(visible.length, Math.min(10, this.maxFrameRows() - 7)));
   const cursor = Math.min(Math.max(0, Math.trunc(initial)), visible.length - 1);
@@ -171,6 +175,7 @@ export function beginChoose<T>(
               query,
               onPreview: opts.onPreview,
               onToggleScope: opts.onToggleScope,
+              onSearch: opts.onSearch,
               scopeHint: opts.scopeHint,
             },
           }

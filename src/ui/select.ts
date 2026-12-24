@@ -147,7 +147,12 @@ export interface SelectDeps {
    */
   searchable?: boolean;
   onPreview?: (value: unknown) => void;
-  onToggleScope?: () => SelectOption<unknown>[] | null;
+  onToggleScope?: (query?: string) => SelectOption<unknown>[] | null;
+  /**
+   * #182 复核：搜索词变化时给出候选集。recent = 当前范围最近一批；
+   * 搜索词非空时应在当前范围内的全部历史会话里找。未提供时只过滤已加载的选项。
+   */
+  onSearch?: (recent: SelectOption<unknown>[], query: string) => SelectOption<unknown>[];
   scopeHint?: string;
   initialQuery?: string;
 }
@@ -156,7 +161,8 @@ export interface SelectDeps {
 export interface SelectPresentOpts {
   searchable?: boolean;
   onPreview?: (value: unknown) => void;
-  onToggleScope?: () => SelectOption<unknown>[] | null;
+  onToggleScope?: (query?: string) => SelectOption<unknown>[] | null;
+  onSearch?: (recent: SelectOption<unknown>[], query: string) => SelectOption<unknown>[];
   scopeHint?: string;
   initialQuery?: string;
 }
@@ -203,6 +209,7 @@ export async function select<T>(
         searchable: deps.searchable,
         onPreview: deps.onPreview,
         onToggleScope: deps.onToggleScope,
+        onSearch: deps.onSearch,
         scopeHint: deps.scopeHint,
         initialQuery: deps.initialQuery,
       });

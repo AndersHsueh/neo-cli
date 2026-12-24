@@ -4244,7 +4244,97 @@ async function scenarioS52(tmpRoot: string): Promise<void> {
   }
 }
 
+/** #181 复核 S53：回合中 /resume <id> / /resume / /clear / /new 的中断顺序。
+ *  口径：立即中断当前回合并马上生效；丢掉本轮未完成动作和已排队后续输入；
+ *  中断先停干净再替换消息；不带参数的 /resume 先中断再打开选择器。
+ *  证据：屏幕上被中断回合的「· 本轮」摘要先于恢复 / 清空 / 选择器出现；
+ *  目标会话文件保留原内容，之后的新输入追加在目标会话里，且不含被中断回合与排队输入。 */
+async function scenarioS53(tmpRoot: string): Promise<void> {
+  const modes = ["resume-id", "resume-bare", "clear", "new"] as const;
+  for (const mode of modes) {
+    const dirs = await makeDirs(tmpRoot, "s51-" + mode);
+    const fake = await startFake("slow");
+    const targetId = "20260101-000000-target";
+    const targetPath = join(dirs.sessions, targetId + ".json");
+    await writeFile(
+      targetPath,
+      JSON.stringify({
+        version: 1,
+        meta: { id: targetId, path: targetPath, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", model: "fake-model", cwd: dirs.work, turns: 1 },
+        messages: [
+          { role: "user", content: "TARGET_SESSION_MARKER_B" },
+          { role: "assistant", content: "B_ANSWER" },
+        ],
+      }),
+      "utf8",
+    );
+    const readMsgs = (p: string): string =>
+      (JSON.parse(readFileSync(p, "utf8")) as { messages: Array<{ content: unknown }> }).messages
+        .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
+        .join("\n");
+    const run = await startNeo({ fake, dirs, name: "s51-" + mode, args: BASE_ARGS, cols: 120, rows: DEFAULT_ROWS });
+    try {
+      await waitPrompt(run);
+      await run.type("CURRENT_TURN_PROMPT_A");
+      await waitFor(() => run.screen.text().includes("运行中"), { label: mode + " 首轮进行中", run, timeoutMs: 8000 });
+      await run.type("QUEUED_FOLLOWUP_181");
+      await waitFor(() => (statusLineOf(run.screen) ?? "").includes("排队") || run.screen.text().includes("QUEUED_FOLLOWUP_181"), {
+        label: mode + " 后续输入已排队",
+        run,
+        timeoutMs: 6000,
+      });
+      const cmd = mode === "resume-id" ? "/resume " + targetId : mode === "resume-bare" ? "/resume" : "/" + mode;
+      await run.type(cmd);
+      const done =
+        mode === "resume-id" ? "已恢复会话 " + targetId : mode === "resume-bare" ? "恢复哪个会话？" : "上下文已清空。";
+      await waitFor(() => run.screen.text().includes(done), { label: mode + " 中断后生效：" + done, run, timeoutMs: 10_000 });
+      const text = run.screen.text();
+      const summaryAt = text.indexOf("· 本轮");
+      const doneAt = text.indexOf(done);
+      check(summaryAt >= 0, mode + "：被中断回合没有出现轮末摘要", run.screen);
+      check(summaryAt < doneAt, mode + "：替换消息 / 打开选择器发生在被中断回合收尾之前", run.screen);
+      check(!text.includes("慢回答完成。"), mode + "：被中断回合仍然产出了回答", run.screen);
+
+      const sessionFiles = (): string[] => readdirSync(dirs.sessions).filter((f) => f.endsWith(".json")).map((f) => join(dirs.sessions, f));
+      const currentPath = sessionFiles().find((p) => p !== targetPath);
+      check(currentPath !== undefined, mode + "：找不到当前会话文件", run.screen);
+      const targetAfter = readMsgs(targetPath);
+      check(targetAfter.includes("TARGET_SESSION_MARKER_B"), mode + "：目标会话原内容丢失", run.screen);
+      check(!targetAfter.includes("CURRENT_TURN_PROMPT_A"), mode + "：被中断回合写进了目标会话", run.screen);
+      check(!readMsgs(currentPath!).includes("QUEUED_FOLLOWUP_181"), mode + "：已排队的后续输入没有被丢掉", run.screen);
+
+      if (mode === "resume-bare") {
+        await run.write("\x1b");
+        await waitFor(() => run.screen.text().includes("已取消。"), { label: "bare /resume 取消选择器", run, timeoutMs: 6000 });
+      }
+      await waitPrompt(run, mode + " 中断后回到提示符");
+      await run.type("AFTER_INTERRUPT_PROMPT");
+      await waitFor(() => run.screen.text().includes("慢回答完成。"), { label: mode + " 中断后的新一轮完成", run, timeoutMs: 10_000 });
+      await waitPrompt(run, mode + " 新一轮后回到提示符");
+      const landedPath = mode === "resume-id" ? targetPath : currentPath!;
+      const landed = readMsgs(landedPath);
+      check(landed.includes("AFTER_INTERRUPT_PROMPT"), mode + "：中断后的新输入没有落到预期会话", run.screen);
+      check(!landed.includes("QUEUED_FOLLOWUP_181"), mode + "：已排队的后续输入在之后被执行", run.screen);
+      if (mode === "resume-id") {
+        check(landed.includes("TARGET_SESSION_MARKER_B"), "resume-id：恢复后的会话被旧回合内容覆盖", run.screen);
+        check(!landed.includes("CURRENT_TURN_PROMPT_A"), "resume-id：被中断回合的内容写回了恢复后的会话", run.screen);
+      } else {
+        check(!landed.includes("CURRENT_TURN_PROMPT_A"), mode + "：被中断回合的内容在清空 / 取消后写回", run.screen);
+      }
+      maybeDumpScreen(run.screen);
+      await run.type("/exit");
+      await run.waitExit();
+    } catch (e) {
+      throw attachScreen(e, run.screen, run.stderr);
+    } finally {
+      await run.close();
+      await fake.stop();
+    }
+  }
+}
+
 const SCENARIOS: Scenario[] = [
+  {id:"s53", title:"#181 回合中 /resume /clear /new 中断顺序：收尾后才替换消息，排队输入丢弃",fn:scenarioS53,focus:["已恢复会话","上下文已清空","恢复哪个会话？"]},
   {id:"s50", title:"#99 /debug 进入/阶段推进/取消：状态行 debugging、埋点处置说明",fn:scenarioS50,focus:["已进入 Debug 模式","debugging","证据与定点修复","没有被自动删除"]},
   {id:"s49", title:"#57 自定义状态行出现在内置状态行上方",fn:scenarioS49,focus:["CUSTOM-SL-57"]},
   {id:"s42", title:"#63 交互 TTY：--add-dir 多余位置参数报用法错误 2",fn:scenarioS42,focus:["每个目录各写一次 --add-dir"]},

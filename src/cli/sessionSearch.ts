@@ -10,6 +10,11 @@
  *  - 多词要求全部出现（AND）
  *
  * 不改会话存储格式。listSessions 仍默认最近 50。
+ *
+ * 检索范围（复核补充）：
+ *  - query 为空：只看最近一批（沿用 max(limit*4, 50) 的读取窗口），返回最多 limit 条
+ *  - query 非空：读取会话目录里的全部会话再匹配，不受 limit 截断；
+ *    否则只记得内容、不记得 id 的旧会话会落在窗口外而搜不到。
  */
 import { contentText, type Message } from "../llm.ts";
 import { listSessions, loadSession, type SessionMeta } from "../session.ts";
@@ -60,10 +65,11 @@ export interface FilterSessionsOpts {
  */
 export function filterSessionsByQuery(opts: FilterSessionsOpts): SessionMeta[] {
   const limit = opts.limit ?? 50;
-  const all = listSessions(Math.max(limit * 4, 50));
+  const q = opts.query.trim();
+  // 有关键词时扫描全部历史会话；无关键词时仍只取最近一批。
+  const all = q ? listSessions(Number.MAX_SAFE_INTEGER) : listSessions(Math.max(limit * 4, 50));
   const cwdCanon = safeCanon(opts.currentCwd);
   const out: SessionMeta[] = [];
-  const q = opts.query.trim();
   for (const meta of all) {
     if (opts.excludeIds.has(meta.id)) continue;
     if (opts.runningIds.has(meta.id)) continue;
@@ -75,7 +81,7 @@ export function filterSessionsByQuery(opts: FilterSessionsOpts): SessionMeta[] {
       if (!matchSessionQuery(text, q)) continue;
     }
     out.push(meta);
-    if (out.length >= limit) break;
+    if (!q && out.length >= limit) break;
   }
   return out;
 }

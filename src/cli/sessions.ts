@@ -123,11 +123,15 @@ export function printSessions(ui: Console, opts: PrintSessionsOpts = {}): void {
   const root = opts.root ?? mailboxRoot();
   const deadAfterMs = opts.deadAfterMs;
   const all = listSessions(50);
-  const runningOther = all.filter(
-    (s) => s.id !== opts.currentId && sessionLiveness(root, s.id, { deadAfterMs }) === "running",
-  );
-  const runningIds = new Set(runningOther.map((r) => r.id));
+  const isRunningOther = (s: SessionMeta): boolean =>
+    s.id !== opts.currentId && sessionLiveness(root, s.id, { deadAfterMs }) === "running";
+  const runningOther = all.filter(isRunningOther);
   const query = (opts.query ?? "").trim();
+  // #182 复核：有关键词时检索覆盖全部历史会话，运行中判定也要覆盖全部，
+  // 否则更早的运行中会话会被关键词检索列出来。
+  const runningIds = new Set(
+    (query ? listSessions(Number.MAX_SAFE_INTEGER) : all).filter(isRunningOther).map((r) => r.id),
+  );
   const scope = opts.scope ?? "project";
   const cwd = opts.cwd ?? process.cwd();
   const excludeIds = new Set(opts.currentId ? [opts.currentId] : []);
