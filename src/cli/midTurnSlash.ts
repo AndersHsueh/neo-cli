@@ -28,12 +28,10 @@ const IMMEDIATE = new Set([
   "checkpoints",
   "history",
   "env",
-  "export",
   "doctor",
   "checkup",
   "skills",
   "agents",
-  "plugin",
 ]);
 
 /**
@@ -62,6 +60,12 @@ export function classifyMidTurnSlash(line: string): MidTurnSlashPolicy {
 
   // /tasks 无参 = 列表；带 cancel 等子命令 = 改状态
   if (name === "tasks") return arg === "" ? "immediate" : "defer";
+  // /plugin 无参、list、info = 只读查看；install/enable/disable/update/remove 等会改插件状态
+  if (name === "plugin") {
+    const sub = (rest[0] ?? "").toLowerCase();
+    return sub === "" || sub === "list" || sub === "info" ? "immediate" : "defer";
+  }
+  // /export 会在 .neo/exports 写 markdown 文件 → 排到回合末尾
   // /ps 无参或纯列表 = 查看；kill/stop = 改状态
   if (name === "ps") return /\b(kill|stop)\b/i.test(arg) ? "defer" : "immediate";
 

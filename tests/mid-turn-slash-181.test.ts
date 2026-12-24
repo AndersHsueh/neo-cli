@@ -41,8 +41,6 @@ describe("#181 classifyMidTurnSlash", () => {
       "/checkpoints",
       "/history",
       "/env",
-      "/export",
-      "/export some-id",
       "/doctor",
       "/checkup",
       "/skills",
@@ -94,5 +92,51 @@ describe("#181 classifyMidTurnSlash", () => {
   test("非斜杠行不分类（调用方不应拿来问）", () => {
     expect(classifyMidTurnSlash("hello")).toBe("defer");
     expect(classifyMidTurnSlash("!")).toBe("defer");
+  });
+});
+
+describe("#181 复核：/plugin 按子命令分类，/export 会写文件", () => {
+  test("/plugin 无参、list、info 是只读查看 → immediate", () => {
+    expect(classifyMidTurnSlash("/plugin")).toBe("immediate");
+    expect(classifyMidTurnSlash("/plugin list")).toBe("immediate");
+    expect(classifyMidTurnSlash("/plugin info demo")).toBe("immediate");
+    expect(classifyMidTurnSlash("  /PLUGIN   List ")).toBe("immediate");
+    expect(classifyMidTurnSlash("/Plugin INFO demo")).toBe("immediate");
+  });
+
+  test("/plugin install/enable/disable/update/remove 会改插件状态 → defer", () => {
+    for (const line of [
+      "/plugin install https://example.com/p.git",
+      "/plugin enable demo",
+      "/plugin disable demo",
+      "/plugin update demo",
+      "/plugin remove demo",
+      "/plugin INSTALL demo",
+      "/plugin Remove demo",
+    ]) {
+      expect(classifyMidTurnSlash(line)).toBe("defer");
+    }
+  });
+
+  test("/plugin 其他非只读或未知子命令 → defer", () => {
+    expect(classifyMidTurnSlash("/plugin upgrade demo")).toBe("defer");
+    expect(classifyMidTurnSlash("/plugin foo")).toBe("defer");
+  });
+
+  test("/export 会在 .neo/exports 写 markdown → defer", () => {
+    expect(classifyMidTurnSlash("/export")).toBe("defer");
+    expect(classifyMidTurnSlash("/export some-id")).toBe("defer");
+  });
+
+  test("其余分档不变：/resume /clear /new 仍 interrupt，只读查看仍 immediate", () => {
+    expect(classifyMidTurnSlash("/resume")).toBe("interrupt");
+    expect(classifyMidTurnSlash("/clear")).toBe("interrupt");
+    expect(classifyMidTurnSlash("/new")).toBe("interrupt");
+    for (const line of ["/status", "/tasks", "/cost", "/mcp", "/hooks", "/skills"]) {
+      expect(classifyMidTurnSlash(line)).toBe("immediate");
+    }
+    for (const line of ["/compact", "/rewind", "/model"]) {
+      expect(classifyMidTurnSlash(line)).toBe("defer");
+    }
   });
 });
