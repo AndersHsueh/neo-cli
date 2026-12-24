@@ -8,7 +8,8 @@
  */
 import { TextBuffer } from "./buffer.ts";
 import { stripAnsi } from "./ansi.ts";
-import { reduce as reduceSelect, type SelectOption } from "../ui/select.ts";
+import { reduce as reduceSelect, type SelectOption, type SelectPresentOpts } from "../ui/select.ts";
+import { filterSelectOptions } from "../cli/sessionSearch.ts";
 import type { Composer } from "./composer.ts";
 
 /** 还没轮到的审批问句。不得提前 resolve。 */
@@ -115,17 +116,23 @@ export function pumpAskQueue(this: Composer): void {
  * 已有 select 或没有选项：立刻 null。
  * 可见 ask / ask_user，或还有没弹出的审批：先排队，不把 mode 改成 select。
  */
-export function choose<T>(this: Composer, question: string, options: SelectOption<T>[], initial = 0): Promise<T | null> {
+export function choose<T>(
+  this: Composer,
+  question: string,
+  options: SelectOption<T>[],
+  initial = 0,
+  opts?: SelectPresentOpts,
+): Promise<T | null> {
   if (this.select || options.length === 0) return Promise.resolve(null);
   if (this.askState || this.askUserState || this.askQueue.length > 0 || this.selectQueue.length > 0) {
     return new Promise<T | null>((resolve) => {
       this.selectQueue.push(() => {
-        void this.beginChoose(question, options, initial).then(resolve);
+        void this.beginChoose(question, options, initial, opts).then(resolve);
       });
       this.scheduleRender();
     });
   }
-  return this.beginChoose(question, options, initial);
+  return this.beginChoose(question, options, initial, opts);
 }
 
 /** 真正打开选择菜单。调用方保证此刻没有别的模态。 */
@@ -134,29 +141,46 @@ export function beginChoose<T>(
   question: string,
   options: SelectOption<T>[],
   initial = 0,
+  opts?: SelectPresentOpts,
 ): Promise<T | null> {
   if (this.select || options.length === 0 || this.askState || this.askUserState) {
     return Promise.resolve(null);
   }
-  const viewport = Math.max(1, Math.min(options.length, Math.min(10, this.maxFrameRows() - 7)));
-  const cursor = Math.min(Math.max(0, Math.trunc(initial)), options.length - 1);
+  const all = options as SelectOption<unknown>[];
+  const query = opts?.initialQuery?.trim() ?? "";
+  const visible = opts?.searchable ? filterSelectOptions(all, query) : all;
+  if (visible.length === 0) return Promise.resolve(null);
+  const viewport = Math.max(1, Math.min(visible.length, Math.min(10, this.maxFrameRows() - 7)));
+  const cursor = Math.min(Math.max(0, Math.trunc(initial)), visible.length - 1);
   return new Promise<T | null>((resolve) => {
     this.select = {
       question,
-      options: options as SelectOption<unknown>[],
+      options: visible,
       state: reduceSelect(
         { cursor, scroll: 0 },
         { type: "resize", viewportRows: viewport },
-        options.length,
+        visible.length,
         viewport,
       ),
       viewport,
       resolve: (v) => resolve(v as T | null),
+      ...(opts?.searchable
+        ? {
+            searchable: {
+              allOptions: all,
+              query,
+              onPreview: opts.onPreview,
+              onToggleScope: opts.onToggleScope,
+              scopeHint: opts.scopeHint,
+            },
+          }
+        : {}),
     };
     this.mode = "select";
     this.scheduleRender();
   });
 }
+
 
 /** 审批都结束之后再打开排队的 select。可见 ask 还在时什么都不做。 */
 export function pumpSelectQueue(this: Composer): void {

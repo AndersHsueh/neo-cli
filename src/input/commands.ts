@@ -15,7 +15,8 @@ export interface CommandEntry {
 export const COMMANDS: CommandEntry[] = [
   { name: "help", description: "帮助；别名 ?" },
   { name: "?", description: "别名：/help" },
-  { name: "clear", description: "清空上下文" },
+  { name: "clear", description: "清空上下文；别名 new" },
+  { name: "new", description: "别名：/clear" },
   { name: "compact", description: "压缩上下文：/compact · /compact --from <轮次|last> 只压该轮往后" },
   { name: "cost", description: "token 与 provider 统计" },
   { name: "context", description: "上下文窗口/用量/最近压缩" },
@@ -71,7 +72,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "history", description: "历史统计" },
   { name: "save", description: "导出会话" },
   { name: "fork", description: "拷贝对话并切进新会话" },
-  { name: "resume", description: "恢复会话" },
+  { name: "resume", description: "恢复会话；无参打开可搜索选择器" },
   { name: "last", description: "回看最近 n 次工具调用" },
   { name: "undo", description: "撤销最近 n 次 write/edit" },
   { name: "rewind", description: "按轮次回滚：/rewind 列表 · <n|last> [code|conversation|both]" },
@@ -80,7 +81,7 @@ export const COMMANDS: CommandEntry[] = [
   { name: "drive", description: "目标驱动自动续跑：/drive [检查命令] [--judge \"<标准>\"] -- <提示> · stop" },
   { name: "voice", description: "语音听写（仅交互 TTY）：/voice on|off|start|stop|cancel|status；无参=开始/结束切换" },
   { name: "checkpoints", description: "列出写文件检查点" },
-  { name: "sessions", description: "历史会话列表" },
+  { name: "sessions", description: "历史会话列表；可加关键词按内容筛选" },
   { name: "exit", description: "退出；别名 quit" },
   { name: "quit", description: "别名：/exit" },
 ];

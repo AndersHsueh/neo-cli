@@ -3765,7 +3765,7 @@ async function scenarioS43(tmpRoot: string): Promise<void> {
     await run.type("/add-dir");
     await waitFor(() => run.screen.text().includes("主根"), { label: "/add-dir 无参列出主根与额外根", run, timeoutMs: 6000 });
     await run.type("/cd ../shared/inner");
-    await waitFor(() => run.screen.text().includes("已清空本会话额外工作根 1 个"), {
+    await waitFor(() => run.screen.text().replace(/\s+/g, " ").includes("已清空本会话额外工作根 1 个"), {
       label: "/cd 换主根清空额外根并列出",
       run,
       timeoutMs: 8000,

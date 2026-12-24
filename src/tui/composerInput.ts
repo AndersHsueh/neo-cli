@@ -22,6 +22,7 @@ import {
   triggerAt,
 } from "../input/completion.ts";
 import { reduce as reduceSelect } from "../ui/select.ts";
+import { applySelectFilter, handleSearchableSelectKey } from "./composerSelectSearch.ts";
 import {
   askAnswerText,
   reduceAskUser,
@@ -117,21 +118,28 @@ export function handleSelectKey(this: Composer, action: KeyAction): void {
   const sel = this.select;
   if (!sel) return;
   if (action.type === "up" || action.type === "down") {
+    if (sel.options.length === 0) return;
     sel.state = reduceSelect(sel.state, { type: action.type }, sel.options.length, sel.viewport);
     this.scheduleRender();
     return;
   }
   if (action.type === "submit") {
+    if (sel.options.length === 0) return;
     const v = sel.options[sel.state.cursor]?.value ?? null;
     this.finishSelect();
     sel.resolve(v);
     return;
   }
   if (action.type === "escape" || action.type === "ctrl-c") {
+    if (sel.searchable && sel.searchable.query) {
+      applySelectFilter(this, sel, "");
+      return;
+    }
     this.finishSelect();
     sel.resolve(null);
     return;
   }
+  if (handleSearchableSelectKey(this, action)) return;
 }
 
 /**

@@ -142,6 +142,7 @@ export async function handleSessionCommands(cmd: string, arg: string, rest: stri
       await handleFork(arg, ctx);
       return true;
 
+    case "new":
     case "clear":
       agent.reset();
       // #64 SessionStart(clear)：/clear 是一次真实的会话开始（历史被清空、上下文重来）。

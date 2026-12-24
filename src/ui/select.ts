@@ -86,6 +86,8 @@ export interface SelectOption<T> {
   suffix?: () => string; // 动态状态，优先截断主文本
   hint?: string; // 右侧暗色提示，如 "当前" / "12轮"
   value: T; // 选中后返回的载荷（会话 id、模型 id…）
+  /** #182：可搜索选择器用来过滤的文本（通常含正文）；缺省只用 label/hint。 */
+  searchText?: string;
 }
 
 export function selectLabel(option: SelectOption<unknown>, width: number): string {
@@ -128,6 +130,7 @@ export interface SelectDeps {
     question: string,
     options: SelectOption<T>[],
     initial?: number,
+    opts?: SelectPresentOpts,
   ) => Promise<T | null>;
   /** C5 行缓冲清理（M0 §2 手段B：rl.line="" + _refreshLine），由持有 readline 的一方注入 */
   clearLine?: () => void;
@@ -138,6 +141,24 @@ export interface SelectDeps {
    * 测试注入 0 关闭、大值模拟残留。
    */
   graceMs?: number;
+  /**
+   * #182：可搜索选择器（/resume）。TTY + present(composer) 路径生效。
+   * 键入可打印字符或 / 进入筛选；Space 预览；Ctrl+A 切换范围（若提供 onToggleScope）。
+   */
+  searchable?: boolean;
+  onPreview?: (value: unknown) => void;
+  onToggleScope?: () => SelectOption<unknown>[] | null;
+  scopeHint?: string;
+  initialQuery?: string;
+}
+
+/** present() 第四参：把 SelectDeps 上的可搜索字段传给 composer.choose。 */
+export interface SelectPresentOpts {
+  searchable?: boolean;
+  onPreview?: (value: unknown) => void;
+  onToggleScope?: () => SelectOption<unknown>[] | null;
+  scopeHint?: string;
+  initialQuery?: string;
 }
 
 
@@ -178,7 +199,13 @@ export async function select<T>(
   if (deps.present) {
     const stop = deps.watch?.(deps.refresh ?? (() => {}));
     try {
-      return await deps.present(question, options, deps.initial);
+      return await deps.present(question, options, deps.initial, {
+        searchable: deps.searchable,
+        onPreview: deps.onPreview,
+        onToggleScope: deps.onToggleScope,
+        scopeHint: deps.scopeHint,
+        initialQuery: deps.initialQuery,
+      });
     } finally {
       stop?.();
     }

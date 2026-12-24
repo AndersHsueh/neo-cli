@@ -10,6 +10,7 @@ import type { Message } from "../llm.ts";
 import { sessionLiveness } from "../mailbox/identity.ts";
 import { mailboxRoot } from "../mailbox/types.ts";
 import { listSessions, saveSession, type SessionMeta } from "../session.ts";
+import { filterSessionsByQuery, type SessionSearchScope } from "./sessionSearch.ts";
 import { formatTokens } from "../tui/status.ts";
 import type { Console } from "../ui/console.ts";
 import { c } from "../ui/theme.ts";
@@ -110,6 +111,12 @@ export interface PrintSessionsOpts {
   root?: string;
   deadAfterMs?: number;
   currentId?: string;
+  /** #182：关键词（空 = 不按正文筛）。 */
+  query?: string;
+  /** #182：默认当前项目；all = 全部。 */
+  scope?: SessionSearchScope;
+  /** 当前工作目录，供 project 范围过滤。 */
+  cwd?: string;
 }
 
 export function printSessions(ui: Console, opts: PrintSessionsOpts = {}): void {
@@ -120,16 +127,37 @@ export function printSessions(ui: Console, opts: PrintSessionsOpts = {}): void {
     (s) => s.id !== opts.currentId && sessionLiveness(root, s.id, { deadAfterMs }) === "running",
   );
   const runningIds = new Set(runningOther.map((r) => r.id));
-  const available = all.filter((x) => x.id !== opts.currentId && !runningIds.has(x.id));
-  const list = available.slice(0, 15);
+  const query = (opts.query ?? "").trim();
+  const scope = opts.scope ?? "project";
+  const cwd = opts.cwd ?? process.cwd();
+  const excludeIds = new Set(opts.currentId ? [opts.currentId] : []);
+  const available = filterSessionsByQuery({
+    query,
+    currentCwd: cwd,
+    scope: query || opts.scope ? scope : "all",
+    // 无关键词且未显式要 project 时，保持旧行为：列出跨项目最近会话（仍排除 running）。
+    // 有关键词时默认当前项目，与 /resume 选择器一致。
+    excludeIds,
+    runningIds,
+    limit: 15,
+  });
+  // 无查询且调用方没传 scope：退回「最近可用」口径（与改前一致，只是 running 排除共用）。
+  const list =
+    query || opts.scope
+      ? available
+      : all.filter((x) => x.id !== opts.currentId && !runningIds.has(x.id)).slice(0, 15);
   ui.blank();
   const current = all.find(s => s.id === opts.currentId);
   if (current?.forkedFrom) ui.line(c.dim(`  当前会话 ${current.id} 分叉自 ${current.forkedFrom}`));
   if (list.length === 0) {
-    if (runningOther.length > 0) ui.info("没有可恢复的会话（运行中的会话不列出）。");
+    if (query) ui.info(`没有匹配「${query}」的会话${scope === "project" ? "（当前项目）" : ""}。`);
+    else if (runningOther.length > 0) ui.info("没有可恢复的会话（运行中的会话不列出）。");
     else ui.info("还没有历史会话。");
   } else {
-    ui.kv("历史会话", String(list.length));
+    const title = query
+      ? `历史会话（匹配「${query}」${scope === "project" ? " · 当前项目" : " · 全部"}）`
+      : "历史会话";
+    ui.kv(title, String(list.length));
     for (const s of list) {
       const failed = s.lastTurn && s.lastTurn.outcome !== "ok" ? c.warn(" ⚠") : "";
       ui.line(
@@ -137,7 +165,7 @@ export function printSessions(ui: Console, opts: PrintSessionsOpts = {}): void {
           `${c.muted(`${s.turns} 轮`)} ${c.dim(s.model)}${failed}${s.forkedFrom ? c.dim(` 分叉自 ${s.forkedFrom}`) : ""}`,
       );
     }
-    ui.line(c.dim("  用 /resume <id> 或 neo --resume <id> 恢复"));
+    ui.line(c.dim("  用 /resume <id> 或 neo --resume <id> 恢复；/resume 打开可搜索选择器"));
   }
   if (runningOther.length > 0) {
     ui.line(c.dim(`  另有 ${runningOther.length} 个运行中会话未列出（/peers 查看）`));

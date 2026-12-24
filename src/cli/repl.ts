@@ -1,5 +1,6 @@
 import { bindExitGuardSources } from "./exitGuard.ts";
 import { dispatchCommand } from "./commands.ts";
+import { classifyMidTurnSlash } from "./midTurnSlash.ts";
 import { forkBusyReason } from "./forkSession.ts";
 import { workflowBusyCounts } from "../workflow/runtime.ts";
 import { makePreviousCwdSlot } from "./cdWorkdir.ts";
@@ -96,6 +97,8 @@ export interface ReplState {
   fileIndexPreheat: Promise<void>;
   // ---- 入口函数 ----
   submitUserLine: (raw: string, attachments: Attachment[]) => void;
+  /** #181：供回合中立即执行的只读斜杠命令复用与 drain 相同的 CommandContext。 */
+  makeCommandCtx: () => import("./commandContext.ts").CommandContext;
   shutdown: () => Promise<void>;
   runShellWithTui: (cmd: string) => Promise<void>;
   drain: () => Promise<void>;
@@ -327,105 +330,8 @@ export function createRepl(s: AppSession): ReplState {
       })
     : Promise.resolve();
 
-  /** 人类输入统一入口（readline 的 line 事件与 composer 的 onSubmit 都走这里）。 */
-  repl.submitUserLine = function submitUserLine(raw: string, attachments: Attachment[]): void {
-    const line = raw.trim();
-    if (!line) return;
-    if (/^\/fork(?:\s|$)/i.test(line)) {
-      if (!/^\/fork\s*$/i.test(line)) { ui.warn("用法：/fork（不接受名字或 prompt）"); return; }
-      const busy = forkBusyReason({ turnActive: repl.turnActive || repl.externalShellActive,
-        wikiRunning: s.wikiMaintainer?.running, backgroundTasks: s.backgroundTasks?.list(),
-        shells: backgroundShells.list(), loopRunning: repl.loopScheduler.state !== null,
-        driveRunning: repl.drive.state?.status === "running",
-        ...workflowBusyCounts() });
-      if (busy) { ui.warn(`无法分叉：${busy}`); return; }
-    }
-    const bound = bindAttachments(line, attachments);
-    repl.queue.push({ text: line, attachments: bound, origin: "user" });
-    s.composerRef?.setQueueCount(repl.queue.length);
-    repl.runDrainSafely();
-  }
-
-  /** 退出：两类输入源都收敛到 closeInput()。 */
-  repl.shutdown = async function shutdown(): Promise<void> {
-    s.statusLine?.dispose();
-    s.statusLine = null;
-    // issue #45：退出前把后台任务表的最新状态同步进 session（任务可能在上一次请求之后才完成）。
-    syncBackgroundJobs();
-    // #58：关闭文件监视，确保无残留定时器。
-    watcher.stop();
-    // issue #40：资源清理统一走 cleanupEphemeral（与 -p / 非交互路径同一份清单）。
-    s.cleanupEphemeralResources();
-    try {
-      await memory.flush();
-    } catch {
-      // 记忆失败不阻止退出
-    }
-    persist(agent.messages, sess.meta);
-    ui.blank();
-    ui.line(c.dim("再见。"));
-    repl.closeInput();
-    process.exit(0);
-  }
-
-  /** `!cmd`：TTY 下先让出终端（cooked + 显示光标 + 擦帧），命令跑完再恢复自绘帧。 */
-  repl.runShellWithTui = async function runShellWithTui(cmd: string): Promise<void> {
-    const command = cmd.trim();
-    if (!command) return;
-    if (!repl.composer || repl.composer.isSuspended) {
-      await runShell(command, cfg, ui, agent.mode);
-      return;
-    }
-    // issue #34：授权（ask 模式下会弹 y/N 确认框）必须在挂起输入框**之前**。
-    // 旧顺序是先 suspend 再 runShell，而确认框要靠 composer 渲染 —— 挂起后 composer
-    // 既不渲染也不收键，确认框永远不出现，shell 永远不执行（表面像「输入失效」的死锁）。
-    const verdict = await authorizeShell(command, ui, agent.mode);
-    if (verdict === "plan") {
-      ui.warn(`plan 模式禁止执行 shell：${command}`);
-      return;
-    }
-    if (verdict === "deny") {
-      ui.info("已拒绝。");
-      return;
-    }
-    repl.externalShellActive = true;
-    repl.composer.suspend();
-    try {
-      await executeShell(command, cfg, ui);
-    } finally {
-      repl.externalShellActive = false;
-      repl.composer.resume();
-    }
-  }
-
-  repl.drain = async function drain(): Promise<void> {
-    if (repl.draining) return;
-    repl.draining = true;
-    try {
-      while (repl.queue.length > 0) {
-        const q = repl.queue.shift();
-        if (!q) continue;
-        try {
-          s.composerRef?.setQueueCount(repl.queue.length);
-          const line = q.text;
-          if (!line) continue;
-          const origin = q.origin;
-          const channelTarget = q.channelTarget;
-
-          if (origin === "user") {
-            // issue #25：循环注入的拍不是用户亲手敲的，必须回显一行，否则用户不知道自动发了什么。
-            if (q.loop) ui.line(`${c.accent("❯ ")}${c.text(line)}`);
-            // issue #30：输入态 shell 模式提交的命令（原文，无 `!`）直接执行。
-            if (q.shell) {
-              await repl.runShellWithTui(line);
-              continue;
-            }
-            if (line.startsWith("!")) {
-              await repl.runShellWithTui(line.slice(1));
-              continue;
-            }
-            if (line.startsWith("/")) {
-              await dispatchCommand(line, {
+  repl.makeCommandCtx = function makeCommandCtx() {
+    return {
                 agent,
                 ui,
                 cfg,
@@ -605,7 +511,127 @@ export function createRepl(s: AppSession): ReplState {
                     }
                   },
                 },
-              });
+    };
+  };
+
+  /** 人类输入统一入口（readline 的 line 事件与 composer 的 onSubmit 都走这里）。 */
+  repl.submitUserLine = function submitUserLine(raw: string, attachments: Attachment[]): void {
+    const line = raw.trim();
+    if (!line) return;
+    if (/^\/fork(?:\s|$)/i.test(line)) {
+      if (!/^\/fork\s*$/i.test(line)) { ui.warn("用法：/fork（不接受名字或 prompt）"); return; }
+      const busy = forkBusyReason({ turnActive: repl.turnActive || repl.externalShellActive,
+        wikiRunning: s.wikiMaintainer?.running, backgroundTasks: s.backgroundTasks?.list(),
+        shells: backgroundShells.list(), loopRunning: repl.loopScheduler.state !== null,
+        driveRunning: repl.drive.state?.status === "running",
+        ...workflowBusyCounts() });
+      if (busy) { ui.warn(`无法分叉：${busy}`); return; }
+    }
+    // #181：回合进行中的斜杠命令分档
+    if (line.startsWith("/") && repl.turnActive) {
+      const policy = classifyMidTurnSlash(line);
+      if (policy === "interrupt") {
+        // 丢掉已排队的后续输入，取消本轮，等 drain 收尾后再执行本命令
+        repl.queue.length = 0;
+        agent.cancel();
+        const bound = bindAttachments(line, attachments);
+        repl.queue.push({ text: line, attachments: bound, origin: "user" });
+        s.composerRef?.setQueueCount(repl.queue.length);
+        repl.runDrainSafely();
+        return;
+      }
+      if (policy === "immediate") {
+        void dispatchCommand(line, repl.makeCommandCtx());
+        return;
+      }
+      // defer：落入下方排队，等本轮结束
+    }
+    const bound = bindAttachments(line, attachments);
+    repl.queue.push({ text: line, attachments: bound, origin: "user" });
+    s.composerRef?.setQueueCount(repl.queue.length);
+    repl.runDrainSafely();
+  }
+
+  /** 退出：两类输入源都收敛到 closeInput()。 */
+  repl.shutdown = async function shutdown(): Promise<void> {
+    s.statusLine?.dispose();
+    s.statusLine = null;
+    // issue #45：退出前把后台任务表的最新状态同步进 session（任务可能在上一次请求之后才完成）。
+    syncBackgroundJobs();
+    // #58：关闭文件监视，确保无残留定时器。
+    watcher.stop();
+    // issue #40：资源清理统一走 cleanupEphemeral（与 -p / 非交互路径同一份清单）。
+    s.cleanupEphemeralResources();
+    try {
+      await memory.flush();
+    } catch {
+      // 记忆失败不阻止退出
+    }
+    persist(agent.messages, sess.meta);
+    ui.blank();
+    ui.line(c.dim("再见。"));
+    repl.closeInput();
+    process.exit(0);
+  }
+
+  /** `!cmd`：TTY 下先让出终端（cooked + 显示光标 + 擦帧），命令跑完再恢复自绘帧。 */
+  repl.runShellWithTui = async function runShellWithTui(cmd: string): Promise<void> {
+    const command = cmd.trim();
+    if (!command) return;
+    if (!repl.composer || repl.composer.isSuspended) {
+      await runShell(command, cfg, ui, agent.mode);
+      return;
+    }
+    // issue #34：授权（ask 模式下会弹 y/N 确认框）必须在挂起输入框**之前**。
+    // 旧顺序是先 suspend 再 runShell，而确认框要靠 composer 渲染 —— 挂起后 composer
+    // 既不渲染也不收键，确认框永远不出现，shell 永远不执行（表面像「输入失效」的死锁）。
+    const verdict = await authorizeShell(command, ui, agent.mode);
+    if (verdict === "plan") {
+      ui.warn(`plan 模式禁止执行 shell：${command}`);
+      return;
+    }
+    if (verdict === "deny") {
+      ui.info("已拒绝。");
+      return;
+    }
+    repl.externalShellActive = true;
+    repl.composer.suspend();
+    try {
+      await executeShell(command, cfg, ui);
+    } finally {
+      repl.externalShellActive = false;
+      repl.composer.resume();
+    }
+  }
+
+  repl.drain = async function drain(): Promise<void> {
+    if (repl.draining) return;
+    repl.draining = true;
+    try {
+      while (repl.queue.length > 0) {
+        const q = repl.queue.shift();
+        if (!q) continue;
+        try {
+          s.composerRef?.setQueueCount(repl.queue.length);
+          const line = q.text;
+          if (!line) continue;
+          const origin = q.origin;
+          const channelTarget = q.channelTarget;
+
+          if (origin === "user") {
+            // issue #25：循环注入的拍不是用户亲手敲的，必须回显一行，否则用户不知道自动发了什么。
+            if (q.loop) ui.line(`${c.accent("❯ ")}${c.text(line)}`);
+            // issue #30：输入态 shell 模式提交的命令（原文，无 `!`）直接执行。
+            if (q.shell) {
+              await repl.runShellWithTui(line);
+              continue;
+            }
+            if (line.startsWith("!")) {
+              await repl.runShellWithTui(line.slice(1));
+              continue;
+            }
+            if (line.startsWith("/")) {
+              await dispatchCommand(line, repl.makeCommandCtx());
               continue;
             }
             repl.autoTurnChain = 0;

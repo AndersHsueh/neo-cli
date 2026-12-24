@@ -21,7 +21,8 @@ import {
   truncate,
 } from "../ui/theme.ts";
 import type { CommandEntry } from "../input/completion.ts";
-import { selectLabel, type SelectOption, type SelectState } from "../ui/select.ts";
+import { type SelectOption, type SelectState } from "../ui/select.ts";
+import { composeSelect } from "./composeSelect.ts";
 import {
   buildAskOptions,
   reduceAskUser,
@@ -231,6 +232,14 @@ export interface SelectSession {
   state: SelectState;
   viewport: number;
   resolve: (v: unknown) => void;
+  /** #182：可搜索；allOptions=当前范围全集，options=过滤可见集。 */
+  searchable?: {
+    allOptions: SelectOption<unknown>[];
+    query: string;
+    onPreview?: (value: unknown) => void;
+    onToggleScope?: () => SelectOption<unknown>[] | null;
+    scopeHint?: string;
+  };
 }
 
 export interface AskState {
@@ -788,30 +797,7 @@ export class Composer {
   ruleWithPlainLabel = ruleWithPlainLabel;
   titleView = titleView;
 
-  composeSelect(
-    width: number,
-    sel: SelectSession,
-  ): { rows: string[]; cursorRow: number; cursorCol: number } {
-    const total = sel.options.length;
-    const scroll = sel.state.scroll;
-    const innerW = Math.max(8, width - 4);
-    const rows: string[] = [];
-    rows.push(boxTop(width, { left: c.bold(c.accent(truncate(sel.question, Math.max(4, width - 20)))), right: c.muted("↑↓ / Enter / Esc") }));
-    const end = Math.min(scroll + sel.viewport, total);
-    for (let i = scroll; i < end; i++) {
-      const o = sel.options[i] as SelectOption<unknown>;
-      const marked = i === sel.state.cursor;
-      const marker = marked ? c.bold(c.accent("▸ ")) : "  ";
-      const hintText = o.hint ? truncate(o.hint, Math.max(4, Math.floor(innerW / 2))) : "";
-      const avail = Math.max(4, innerW - 2 - (hintText ? displayWidth(hintText) + 2 : 0));
-      const label = selectLabel(o, avail);
-      const left = marker + (marked ? c.bold(c.text(label)) : c.ink2(label));
-      const right = hintText ? (marked ? c.accent(hintText) : c.muted(hintText)) : "";
-      rows.push(boxRow(width, left, right, { bg: marked ? palette.bgSel : palette.bgBand }));
-    }
-    rows.push(boxBottom(width));
-    return { rows, cursorRow: 1 + Math.max(0, sel.state.cursor - scroll), cursorCol: 2 };
-  }
+  composeSelect = composeSelect;
 
   composeAskUser(
     width: number,

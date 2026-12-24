@@ -31,6 +31,7 @@ import {
   listSessions,
   loadSession,
 } from "../session.ts";
+import { pickResumeSession } from "./resumePicker.ts";
 import { renderSessionMarkdown } from "../sessionExport.ts";
 import {
   discoverSkills,
@@ -822,31 +823,22 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         }
         targetId = available.id;
       }
+      // #182：非 id 参数当作搜索词
+      let pickerQuery = "";
+      if (targetId && !loadSession(targetId)) {
+        pickerQuery = targetId;
+        targetId = "";
+      }
       if (!targetId) {
-        const list = listSessions(50)
-          .filter((x) => x.id !== meta.id && !isRunning(x.id))
-          .slice(0, 8);
-        if (list.length === 0) {
-          ui.info("没有可恢复的会话（运行中的会话不列出）。");
-          return true;
-        }
-        // 预览取该会话首条用户消息 —— id 是时间戳，辨识度全靠它
-        const options = list.map((s) => {
-          const f = loadSession(s.id);
-          const firstUser = f?.messages.find((m) => m.role === "user" && (contentText(m.content) ?? "").trim());
-          const preview = firstUser?.content
-            ? truncate((contentText(firstUser.content) ?? "").replace(/\s+/g, " ").trim(), 46)
-            : "（无文本预览）";
-          return { label: `${s.id}  ${preview}`, hint: `${s.turns}轮 ${s.model}`, value: s.id };
+        const picked = await pickResumeSession({
+          ui,
+          cwd: cfg.cwd,
+          currentId: meta.id,
+          isRunning,
+          selectDeps,
+          pickerQuery,
         });
-        // C1：进入前收尾 spinner；select 存续期间不得有其他输出写入
-        ui.stopSpinner();
-        ui.blank();
-        const picked = await select("恢复哪个会话？", options, selectDeps);
-        if (!picked) {
-          ui.info("已取消。");
-          return true;
-        }
+        if (!picked) return true;
         targetId = picked;
       }
       const full = loadSession(targetId);
@@ -945,6 +937,9 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         root: mailbox?.root ?? mailboxRoot(),
         deadAfterMs: cfg.mailbox.deadAfterMs,
         currentId: meta.id,
+        query: arg,
+        cwd: cfg.cwd,
+        scope: arg.trim() ? "project" : undefined,
       });
       return true;
 
