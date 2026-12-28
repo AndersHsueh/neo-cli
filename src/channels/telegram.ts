@@ -4,6 +4,7 @@
  * 只用 Bot API 的 getUpdates（长轮询）/ sendMessage 两个端点，零依赖。
  * token 从 ~/.neo/channels.json 读，绝不写进仓库或日志；错误文案里 token 会被打码。
  */
+import { PAIRED_NOTICE } from "./format.ts";
 import type { ChannelAdapter, ChannelMessage, PairingRequest } from "./types.ts";
 
 const API = "https://api.telegram.org/bot";
@@ -123,7 +124,7 @@ export class TelegramAdapter implements ChannelAdapter {
     if (this.deps.isPairingPending()) {
       const code = m.text.trim();
       if (/^\d{6}$/.test(code) && this.deps.tryPair(code, m)) {
-        await this.deps.reply(m.chatId, "配对成功，已加入白名单。现在可以直接发消息了。").catch(() => {});
+        await this.deps.reply(m.chatId, PAIRED_NOTICE).catch(() => {});
         return;
       }
     }

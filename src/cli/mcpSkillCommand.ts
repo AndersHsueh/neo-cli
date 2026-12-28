@@ -7,7 +7,7 @@
  * 让模型/用户按需用 `@server:uri` 引用，符合 Agent Skills 的渐进披露。
  */
 import type { McpResourceReadResult, McpSkillInfo } from "../mcp/client.ts";
-import { buildSkillSlashPrompt, normalizeDescription } from "../skills.ts";
+import { buildSkillSlashPrompt } from "../skills.ts";
 import type { CommandContext } from "./commandContext.ts";
 
 export type McpSkillEntry = McpSkillInfo & { server: string };
@@ -153,9 +153,4 @@ async function buildMcpSkillText(
   ];
   for (const f of files) lines.push(`- @${skill.server}:${f}`);
   return { ok: true, text: lines.join("\n") };
-}
-
-/** 菜单描述用 token 预算裁剪，避免长 description 撑爆补全列表。 */
-export function mcpSkillDescription(skill: McpSkillEntry): string {
-  return normalizeDescription(skill.description, skill.name);
 }

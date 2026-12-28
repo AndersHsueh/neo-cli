@@ -12,7 +12,7 @@
  * 外部命令一律经可注入的 runner（默认 spawnSync），测试用假 runner，不依赖本机装没装 poppler。
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { prepareImage } from "./images.ts";
 import { toolTmpDir } from "../runtimeTmp.ts";
@@ -285,9 +285,4 @@ export function readPdf(
   const r = pdfExtractText(path, { runner: opts.runner });
   if (!r.ok) return r;
   return { ok: true, text: r.text, images: [], note: "" };
-}
-
-/** 工作区里是否真有这个文件（供 references 复用的最小检查）。 */
-export function pdfExists(path: string): boolean {
-  return existsSync(path);
 }
