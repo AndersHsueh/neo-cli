@@ -22,7 +22,7 @@ export interface AvailabilityInput {
   which: (name: string) => string | null;
 }
 
-export type Availability =
+type Availability =
   | { ok: true; recordCommand: string }
   | { ok: false; reason: string };
 

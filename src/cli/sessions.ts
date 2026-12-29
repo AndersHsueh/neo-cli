@@ -107,7 +107,7 @@ export function showStats(
   ]);
 }
 
-export interface PrintSessionsOpts {
+interface PrintSessionsOpts {
   root?: string;
   deadAfterMs?: number;
   currentId?: string;

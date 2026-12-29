@@ -10,14 +10,14 @@
  */
 
 /** 转写后端：本机命令，命令读音频文件路径占位符 {file}，把转写文本写到 stdout。 */
-export interface VoiceCommandBackend {
+interface VoiceCommandBackend {
   kind: "command";
   /** 命令模板，{file} 会被替换成录音文件路径。 */
   command: string;
 }
 
 /** 转写后端：用户自配的 OpenAI 兼容 /v1/audio/transcriptions 端点。 */
-export interface VoiceHttpBackend {
+interface VoiceHttpBackend {
   kind: "http";
   /** 服务根地址，如 https://api.example.com/v1（会拼 /audio/transcriptions）。 */
   baseUrl: string;

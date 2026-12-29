@@ -12,7 +12,7 @@ import type { AutomationSchedule } from "./types.ts";
 
 const MAX_SCAN_MINUTES = 366 * 24 * 60;
 
-export interface ParsedSchedule {
+interface ParsedSchedule {
   schedule: AutomationSchedule;
   warning?: string;
 }

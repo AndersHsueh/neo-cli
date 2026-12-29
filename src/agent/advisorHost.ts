@@ -26,7 +26,7 @@ export function initialAdvisorState(seed?: AdvisorConfig | null): AdvisorRuntime
   };
 }
 
-export function mergeAdvisorState(
+function mergeAdvisorState(
   prev: AdvisorRuntimeState,
   next: AdvisorConfig,
 ): AdvisorRuntimeState {
@@ -38,7 +38,7 @@ export function mergeAdvisorState(
   };
 }
 
-export type AdvisorHostBag = {
+type AdvisorHostBag = {
   messages: Message[];
   opt: { cfg: Config };
   advisorState: AdvisorRuntimeState;
@@ -54,7 +54,7 @@ export type AdvisorHostBag = {
   consoleWarnOnce?: (msg: string) => void;
 };
 
-export async function runAdvisorConsult(host: AdvisorHostBag): Promise<string> {
+async function runAdvisorConsult(host: AdvisorHostBag): Promise<string> {
   const st = host.advisorState;
   if (!st.enabled) return ADVISOR_DISABLED;
   const warn = advisorWeakWarning(host.opt.cfg.modelTier, st);

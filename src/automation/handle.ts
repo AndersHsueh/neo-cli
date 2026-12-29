@@ -27,7 +27,7 @@ import {
   setEnabled,
 } from "./store.ts";
 
-export type LaunchResult =
+type LaunchResult =
   | { ok: true; pid: number; started: boolean }
   | { ok: false; error: string };
 
@@ -56,7 +56,7 @@ export function launchDaemon(dir: string, settingsPath?: string | null): LaunchR
   return { ok: true, pid: child.pid, started: true };
 }
 
-export function stopDaemon(dir: string): boolean {
+function stopDaemon(dir: string): boolean {
   const pid = readPid(dir);
   if (!pid || !isPidAlive(pid.pid)) return false;
   try {
@@ -67,7 +67,7 @@ export function stopDaemon(dir: string): boolean {
   }
 }
 
-export function daemonStatusLine(dir: string): string {
+function daemonStatusLine(dir: string): string {
   const pid = readPid(dir);
   if (!pid) return "常驻进程：未启动";
   return isPidAlive(pid.pid)

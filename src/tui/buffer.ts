@@ -28,7 +28,7 @@ export interface VisualLine {
 }
 
 /** 布局结果。cursorCol 是视觉行内的**显示列**；cursorIndex 是全文码点下标。 */
-export interface BufferLayout {
+interface BufferLayout {
   lines: VisualLine[];
   cursorRow: number;
   cursorCol: number;

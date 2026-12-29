@@ -28,13 +28,13 @@ export interface MonitorJobView {
   description: string;
 }
 
-export type ParsedMonitorCommand =
+type ParsedMonitorCommand =
   | { kind: "list" }
   | { kind: "stop"; id: string }
   | { kind: "start"; command: string; timeoutMs: number }
   | { kind: "error"; message: string };
 
-export const MONITOR_USAGE =
+const MONITOR_USAGE =
   "用法：/monitor [--for <时长>] <命令> · /monitor 查看 · /monitor stop <id|all>";
 
 export function formatMonitorTimeout(ms: number): string {
@@ -42,7 +42,7 @@ export function formatMonitorTimeout(ms: number): string {
 }
 
 /** 列表用的剩余时限：3m20s / 45s / 1h2m。 */
-export function formatRemaining(ms: number): string {
+function formatRemaining(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
@@ -144,7 +144,7 @@ function tokenize(text: string): string[] {
   return text.split(/\s+/).filter((t) => t !== "");
 }
 
-export function monitorStatusLabel(status: MonitorStatus): string {
+function monitorStatusLabel(status: MonitorStatus): string {
   switch (status) {
     case "running":
       return "运行中";
@@ -202,7 +202,7 @@ export interface PendingLine {
   bytes: number;
 }
 
-export interface PackedMonitorBlock {
+interface PackedMonitorBlock {
   id: string;
   title: string;
   lines: string[];

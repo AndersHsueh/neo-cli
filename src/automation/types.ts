@@ -43,7 +43,7 @@ export interface AutomationState {
   runs: AutomationRun[];
 }
 
-export const AUTOMATION_STATE_VERSION = 1 as const;
+const AUTOMATION_STATE_VERSION = 1 as const;
 export const MAX_RUNS = 200;
 export const MAX_OUTPUT_CHARS = 8_000;
 

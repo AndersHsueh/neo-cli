@@ -6,7 +6,7 @@
  */
 import type { Envelope, InboundPolicy, PermissionMode, WatchdogNotice } from "./types.ts";
 
-export type InboundDecision = "accept" | "hold" | "refuse";
+type InboundDecision = "accept" | "hold" | "refuse";
 
 /**
  * 入站三态 + 权限档自动判定（PRD §4.6）。

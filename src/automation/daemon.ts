@@ -22,7 +22,7 @@ export interface RunOutcome {
   error?: string;
 }
 
-export interface DaemonDeps {
+interface DaemonDeps {
   dir: string;
   now?: () => number;
   execute: (a: Automation) => Promise<RunOutcome>;
@@ -38,7 +38,7 @@ export function pidPath(dir: string): string {
   return join(dir, "daemon.pid");
 }
 
-export interface PidFile {
+interface PidFile {
   pid: number;
   startedAt: number;
 }

@@ -263,7 +263,7 @@ function parametersOf(info: McpToolInfo): Record<string, unknown> {
   return { type: "object", properties: {} };
 }
 
-export interface McpToolDeps {
+interface McpToolDeps {
   server: string;
   info: McpToolInfo;
   /**

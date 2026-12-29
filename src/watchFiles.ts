@@ -11,7 +11,7 @@
  */
 
 /** `AI!` 改码 / `AI?` 提问 / `AI` 仅标记。 */
-export type AiTrigger = "edit" | "ask" | "mark";
+type AiTrigger = "edit" | "ask" | "mark";
 
 export interface AiAnnotation {
   /** 调用方给的路径（一般是相对 cwd 的路径）。 */
@@ -224,7 +224,7 @@ function hasAiToken(text: string): boolean {
   return AI_TOKEN_TEST.test(text);
 }
 
-export type WatchCommand =
+type WatchCommand =
   | { kind: "start" }
   | { kind: "stop" }
   | { kind: "status" }

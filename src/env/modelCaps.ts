@@ -24,7 +24,7 @@ import {
 } from "./modelWindows.ts";
 
 /** 待写回的能力补丁：只含「探测到了」的字段，缺省 = 没探测到。 */
-export interface CapabilityPatch {
+interface CapabilityPatch {
   contextWindow?: number | null;
   maxOutputTokens?: number | null;
   vision?: CapabilityFlag;
@@ -33,7 +33,7 @@ export interface CapabilityPatch {
 }
 
 /** 一次写回的结果，供调用方决定要不要提示用户。 */
-export interface SettingsWritebackResult {
+interface SettingsWritebackResult {
   /** 实际写进 settings.json 的键（snake_case，按写入顺序）。 */
   written: string[];
   /** 因「已填」而被跳过的键。 */
@@ -220,7 +220,7 @@ export function writeBackCapabilities(
 }
 
 /** 探测结果 → 写回补丁（只保留探测到的值）。 */
-export function patchFromDetected(caps: DetectedModelCapabilities): CapabilityPatch {
+function patchFromDetected(caps: DetectedModelCapabilities): CapabilityPatch {
   return {
     contextWindow: caps.contextWindow,
     maxOutputTokens: caps.maxOutputTokens,
@@ -266,7 +266,7 @@ export function resetFirstUseProbeMemo(): void {
   probedThisProcess.clear();
 }
 
-export interface FirstUseProbeResult {
+interface FirstUseProbeResult {
   /** 是否真的发起了探测（false = 条件不满足或已探测过）。 */
   ran: boolean;
   /** 写进 settings.json 的键。 */

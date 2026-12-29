@@ -35,7 +35,7 @@ export type { RawLink };
 /* 类型                                                                */
 /* ------------------------------------------------------------------ */
 
-export type LintIssueKind = "broken" | "orphan" | "lowlinks" | "nosummary" | "nostamp";
+type LintIssueKind = "broken" | "orphan" | "lowlinks" | "nosummary" | "nostamp";
 
 export interface LintIssue {
   kind: LintIssueKind;
@@ -45,7 +45,7 @@ export interface LintIssue {
   detail?: string;
 }
 
-export interface LintSummary {
+interface LintSummary {
   broken: number;
   orphans: number;
   lowlinks: number;
@@ -67,7 +67,7 @@ export interface LintResult {
   notes: string[];
 }
 
-export interface LintOptions {
+interface LintOptions {
   /** 链接密度阈值，默认 3。 */
   minLinks?: number;
 }

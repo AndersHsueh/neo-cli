@@ -56,7 +56,7 @@ export function isValidPluginName(name: string): boolean {
   return NAME_RE.test(name);
 }
 
-export interface PluginManifest {
+interface PluginManifest {
   name: string;
   version: string;
   description?: string;
@@ -78,17 +78,17 @@ export interface InstalledPlugin {
   dir: string;
 }
 
-export interface PluginStoreState {
+interface PluginStoreState {
   version: number;
   plugins: Record<string, InstalledPlugin>;
 }
 
-export interface PluginScanOptions {
+interface PluginScanOptions {
   store: string;
   safeMode?: boolean;
 }
 
-export interface PluginAssets {
+interface PluginAssets {
   /** 已展开为绝对路径的技能父目录，追加进 cfg.skillsExtraPaths。 */
   skillsExtraPaths: string[];
   /** 每个元素是一份展开后的 hooks 原始对象，交给 parseHooksConfig。 */
@@ -99,7 +99,7 @@ export interface PluginAssets {
   sources: string[];
 }
 
-export function emptyPluginAssets(): PluginAssets {
+function emptyPluginAssets(): PluginAssets {
   return { skillsExtraPaths: [], hooksRaw: [], mcpServersRaw: [], sources: [] };
 }
 
@@ -107,7 +107,7 @@ export function defaultPluginsStore(): string {
   return join(homedir(), ".neo", "plugins");
 }
 
-export function installedStatePath(store: string): string {
+function installedStatePath(store: string): string {
   return join(store, STATE_FILE);
 }
 
@@ -125,7 +125,7 @@ function insideStore(store: string, dir: string): boolean {
 /* 清单解析与校验                                                      */
 /* ------------------------------------------------------------------ */
 
-export type ManifestResult =
+type ManifestResult =
   | { ok: true; manifest: PluginManifest }
   | { ok: false; error: string };
 
@@ -335,7 +335,7 @@ function defaultGit(args: string[], cwd: string): GitResult {
   }
 }
 
-export interface InstallResult {
+interface InstallResult {
   ok: boolean;
   error?: string;
   plugin?: InstalledPlugin;
@@ -397,7 +397,7 @@ export function installPlugin(store: string, source: string, deps: PluginDeps = 
   return { ok: true, plugin: entry };
 }
 
-export interface ToggleResult {
+interface ToggleResult {
   ok: boolean;
   error?: string;
   plugin?: InstalledPlugin;

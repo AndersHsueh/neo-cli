@@ -54,7 +54,7 @@ import {
 /* ------------------------------------------------------------------ */
 
 /** 建立 session 目录骨架（幂等）。 */
-export function ensureSessionLayout(root: string, sessionId: string): void {
+function ensureSessionLayout(root: string, sessionId: string): void {
   mkdirSync(sessionDir(root, sessionId), { recursive: true });
   mkdirSync(inboxDir(root, sessionId), { recursive: true });
   mkdirSync(heldDir(root, sessionId), { recursive: true });
@@ -122,9 +122,9 @@ export function heartbeatAgeMs(root: string, sessionId: string, nowMs: number = 
   return Number.POSITIVE_INFINITY;
 }
 
-export type SessionLiveness = "running" | "dead";
+type SessionLiveness = "running" | "dead";
 
-export interface LivenessOpts {
+interface LivenessOpts {
   nowMs?: number;
   deadAfterMs?: number;
   pidAlive?: (pid: number) => boolean;
@@ -173,7 +173,7 @@ function writeAliveOwner(root: string, sessionId: string, nowMs: number): void {
   }
 }
 
-export interface AcquireAliveOpts {
+interface AcquireAliveOpts {
   /** 心跳超过 deadAfterMs 时是否允许回收残留锁。 */
   takeover?: boolean;
   deadAfterMs?: number;
@@ -282,7 +282,7 @@ export function runningTakenNames(
  * 与 `pickUniqueName` 的差别：默认名 `Neo#N` 撞名意味着「这个号已被占」，
  * 唯一正确反应是重新分配下一个号，而不是造出 `Neo#1-2`（issue #82 P2）。
  */
-export function assertNameFree(
+function assertNameFree(
   root: string,
   base: string,
   opts: { nowMs?: number; deadAfterMs?: number; excludeSession?: string; excludeSessions?: string[] } = {},
@@ -319,7 +319,7 @@ export function takenAliveNames(root: string, opts: { nowMs?: number; deadAfterM
 /* 创建 / 重命名 / resume 改键                                          */
 /* ------------------------------------------------------------------ */
 
-export interface CreateIdentityOpts {
+interface CreateIdentityOpts {
   root: string;
   sessionId: string;
   cwd: string;
@@ -492,7 +492,7 @@ export function rekeySession(
 /* TTL 清理 / peer 观察                                                */
 /* ------------------------------------------------------------------ */
 
-export interface SweepOpts {
+interface SweepOpts {
   nowMs?: number;
   ttlMs?: number;
 }
@@ -554,7 +554,7 @@ function inboxMessageIds(root: string, sessionId: string): Set<string> {
   return ids;
 }
 
-export interface ObserveOpts {
+interface ObserveOpts {
   nowMs?: number;
   cfg: Pick<MailboxConfig, "deadAfterMs" | "staleAfterMs">;
 }

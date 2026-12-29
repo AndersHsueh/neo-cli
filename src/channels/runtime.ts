@@ -10,7 +10,7 @@ import { PAIR_HINT } from "./format.ts";
 import { TelegramAdapter } from "./telegram.ts";
 import type { ChannelAdapter, ChannelKind, ChannelMessage, ChannelTarget, ChannelsConfig } from "./types.ts";
 
-export interface ChannelRuntimeDeps {
+interface ChannelRuntimeDeps {
   config: ChannelsConfig;
   /** 配置变化（配对 / 白名单 / 开关）后写回本机文件。 */
   save: (cfg: ChannelsConfig) => void;

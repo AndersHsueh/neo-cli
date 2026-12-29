@@ -114,7 +114,7 @@ export interface ToolVisibility {
   applied?: boolean;
 }
 
-export interface VisibilityInput {
+interface VisibilityInput {
   /** 候选工具名，已按优先级排好（可见集永远是它的前缀）。 */
   priority: readonly string[];
   /** 预算（token）。 */
@@ -186,7 +186,7 @@ const WIKI_SECTION = "记忆库";
 const TREE_MARKERS = ["工作根目录结构", "工作目录结构"] as const;
 
 /** 运行时不得从请求里拿掉的最小闭环（issue #104）。dry-run 空集不沿用这条。 */
-export const RUNTIME_TOOL_FLOOR: readonly string[] = [
+const RUNTIME_TOOL_FLOOR: readonly string[] = [
   "read_file",
   "edit_file",
   "shell",
@@ -194,7 +194,7 @@ export const RUNTIME_TOOL_FLOOR: readonly string[] = [
 ];
 
 /** 计数口径：与选档完全一致（src/prompt/tokens.ts）。 */
-export type VisibilityCounter = (text: string, specs: readonly ToolSpec[]) => number;
+type VisibilityCounter = (text: string, specs: readonly ToolSpec[]) => number;
 
 interface ParsedSection {
   title: string;
@@ -295,7 +295,7 @@ function trimTree(body: string): string {
   return lines.slice(0, at).concat(lines.slice(end)).join("\n");
 }
 
-export interface MeasureCostInput {
+interface MeasureCostInput {
   /** 当前渲染出的完整系统提示词。 */
   systemText: string;
   /** 可见工具的 schema（按请求里的顺序）。 */
@@ -320,7 +320,7 @@ export interface MeasureCostInput {
  * 规则：换掉「可用工具：」那行、去掉隐藏工具的说明行、（可选）去掉技能索引 / wiki 索引 / 目录树。
  * 仓库地图、额外工作根、MCP 目录短节、跨会话规则都不在裁剪面里。
  */
-export function renderVisibilityText(input: Omit<MeasureCostInput, "count" | "specs">): string {
+function renderVisibilityText(input: Omit<MeasureCostInput, "count" | "specs">): string {
   const known = new Set(input.allToolNames);
   const { head, sections } = splitSections(input.systemText);
   const out: ParsedSection[] = [];
@@ -356,7 +356,7 @@ export function measureVisibilityCost(input: MeasureCostInput): number {
  * 底线工具若在候选优先级里，可见集至少覆盖到它们（仍是优先级前缀）。
  * 候选里没有的工具不会凭空加进去。
  */
-export function applyRuntimeFloor(priority: readonly string[], names: readonly string[]): string[] {
+function applyRuntimeFloor(priority: readonly string[], names: readonly string[]): string[] {
   const floor = RUNTIME_TOOL_FLOOR.filter((n) => priority.includes(n));
   if (floor.length === 0) return [...names];
   const need = new Set(floor);
@@ -371,7 +371,7 @@ export function applyRuntimeFloor(priority: readonly string[], names: readonly s
   return priority.slice(0, k);
 }
 
-export interface RuntimeVisibilityDecision {
+interface RuntimeVisibilityDecision {
   /** false = 选档已落入预算，正文与 schema 都不收窄。 */
   narrowed: boolean;
   text: string;

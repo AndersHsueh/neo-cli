@@ -19,7 +19,7 @@ import { estimateTokens, type Message, type ToolSpec } from "../llm.ts";
 import type { PermissionMode } from "../agent/types.ts";
 
 /** 合法档位（顺序即客户端展示顺序，与 `/mode` 选择器一致）。 */
-export const PERMISSION_MODES: readonly PermissionMode[] = ["ask", "auto-edit", "auto-all", "plan"];
+const PERMISSION_MODES: readonly PermissionMode[] = ["ask", "auto-edit", "auto-all", "plan"];
 
 /** 档位说明：与 `/mode` 选择器的 hint 同一措辞，客户端不必自己编。 */
 const MODE_DESCRIPTIONS: Record<PermissionMode, string> = {

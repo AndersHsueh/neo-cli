@@ -14,7 +14,7 @@
  */
 import type { ToolCtx } from "./types.ts";
 
-export type BackgroundStatus = "running" | "done" | "error" | "cancelled";
+type BackgroundStatus = "running" | "done" | "error" | "cancelled";
 
 /**
  * 落盘后的状态（issue #45）。
@@ -22,7 +22,7 @@ export type BackgroundStatus = "running" | "done" | "error" | "cancelled";
  * `interrupted` 只存在于**恢复后**的只读历史里：进程退出时还在跑的任务不可能还在跑，
  * 恢复时必须显式标成中断，而不是留着 `running` 让 `/tasks` 假装它还在推进。
  */
-export type PersistedBackgroundStatus = BackgroundStatus | "interrupted";
+type PersistedBackgroundStatus = BackgroundStatus | "interrupted";
 
 /** 落盘条数上限：只保留最近的 N 条（session 文件是整篇重写，不能无限膨胀）。 */
 export const MAX_PERSISTED_JOBS = 20;
@@ -86,7 +86,7 @@ export interface BackgroundJob {
 
 
 /** `task` 工具发起后台任务时带过来的现场。 */
-export interface BackgroundLaunch {
+interface BackgroundLaunch {
   prompt: string;
   tier?: string;
   promptTier?: string;
@@ -126,7 +126,7 @@ export interface BackgroundView {
   worktree?: { name: string; path: string };
 }
 
-export interface BackgroundOptions {
+interface BackgroundOptions {
   /** 真正跑子代理的函数（组合根注入 runSubagent）。 */
   run: (job: BackgroundJob, signal: AbortSignal) => Promise<string>;
   /** 并发上限（默认 3）。 */

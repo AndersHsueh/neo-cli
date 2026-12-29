@@ -89,7 +89,7 @@ export function worktreeRoot(repoRoot: string): string {
 /* 仓库探测                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface RepoInfo {
+interface RepoInfo {
   ok: true;
   /** 主仓库工作树根（--show-toplevel；在 worktree 里调用时是该 worktree 自己的根）。 */
   root: string;
@@ -99,7 +99,7 @@ export interface RepoInfo {
   mainRoot: string;
 }
 
-export interface RepoError {
+interface RepoError {
   ok: false;
   message: string;
 }
@@ -154,7 +154,7 @@ export function isDirty(dir: string, deps: WorktreeDeps = {}): boolean {
 /* 创建 / 复用                                                         */
 /* ------------------------------------------------------------------ */
 
-export interface EnsureOk {
+interface EnsureOk {
   ok: true;
   /** 工作树绝对路径（会话 cwd）。 */
   path: string;
@@ -164,7 +164,7 @@ export interface EnsureOk {
   repoRoot: string;
 }
 
-export interface EnsureErr {
+interface EnsureErr {
   ok: false;
   message: string;
 }
@@ -244,7 +244,7 @@ export function ensureWorktree(
   return { ok: true, path, branch, created: true, repoRoot };
 }
 
-export interface FreshOk extends EnsureOk {
+interface FreshOk extends EnsureOk {
   /** 实际用的名字（起点名或加了 -2、-3… 后缀）。 */
   name: string;
 }
@@ -325,7 +325,7 @@ function rollback(
 /* 列表                                                                */
 /* ------------------------------------------------------------------ */
 
-export interface ManagedWorktree {
+interface ManagedWorktree {
   name: string;
   path: string;
   /** 分支名（去 refs/heads/）；detached 时为 null。 */
@@ -485,7 +485,7 @@ export function orphanDirs(repoRoot: string, deps: WorktreeDeps = {}): string[] 
 /* 删除                                                                */
 /* ------------------------------------------------------------------ */
 
-export interface RemoveOk {
+interface RemoveOk {
   ok: true;
   name: string;
   path: string;
@@ -493,7 +493,7 @@ export interface RemoveOk {
   pruned: boolean;
 }
 
-export interface RemoveErr {
+interface RemoveErr {
   ok: false;
   /** 需要用户显式确认才能继续（脏工作区 / 未跟踪文件）。 */
   needsForce: boolean;

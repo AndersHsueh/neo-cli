@@ -6,7 +6,7 @@
  */
 import { activeWorkflowRuntime } from "../workflow/runtime.ts";
 
-export interface ExitGuardSources {
+interface ExitGuardSources {
   /** 全部后台任务；只把 status === "running" 算进去。 */
   tasks?: () => readonly { id: string; status: string; kind?: string }[];
   /** 全部 /ps。仍活着的是 running；promoted 表示前台等过、已转后台。 */
@@ -17,7 +17,7 @@ export interface ExitGuardSources {
   driveLive?: () => boolean;
 }
 
-export interface UnfinishedExitItem {
+interface UnfinishedExitItem {
   kind: "workflow" | "task" | "ps" | "monitor" | "loop" | "drive";
   line: string;
 }

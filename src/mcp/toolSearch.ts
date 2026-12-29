@@ -48,10 +48,10 @@ export const TOOL_SEARCH_DEFAULT_LIMIT = 5;
 export const TOOL_SEARCH_MAX_LIMIT = 10;
 
 /** 目录短节里单条描述的最大字符数。 */
-export const CATALOG_DESC_CHARS = 80;
+const CATALOG_DESC_CHARS = 80;
 
 /** 生效的 mcp 配置（缺省 = auto / 10）。 */
-export function mcpConfigOf(cfg: Config): { toolSearch: "auto" | boolean; toolSearchThreshold: number } {
+function mcpConfigOf(cfg: Config): { toolSearch: "auto" | boolean; toolSearchThreshold: number } {
   const m = cfg.mcp;
   return {
     toolSearch: m?.toolSearch ?? DEFAULT_MCP_CONFIG.toolSearch,
@@ -66,7 +66,7 @@ export function isAlwaysLoadServer(cfg: Config, server: string): boolean {
 }
 
 /** 一个已注册 MCP 工具在「延迟加载」视角下的分类。 */
-export interface McpToolClass {
+interface McpToolClass {
   /** 注册名（`mcp__<server>__<tool>`）。 */
   name: string;
   /** 所属 server（从注册名反解；反解不出时为 null）。 */
@@ -89,7 +89,7 @@ export function classifyMcpTools(cfg: Config, specs: readonly ToolSpec[]): McpTo
 }
 
 /** 可延迟的 MCP 工具名（非 alwaysLoad）。 */
-export function deferrableMcpNames(cfg: Config, specs: readonly ToolSpec[]): string[] {
+function deferrableMcpNames(cfg: Config, specs: readonly ToolSpec[]): string[] {
   return classifyMcpTools(cfg, specs)
     .filter((t) => !t.alwaysLoad)
     .map((t) => t.name);
@@ -156,7 +156,7 @@ export class McpLoadState {
  * 免得 tools 层反向 import Agent。测试的裸 ctx 不传 host 时，工具照样能执行，
  * 只是不记账（下一次请求不会带上 schema）。
  */
-export interface McpLoadHost {
+interface McpLoadHost {
   markMcpLoaded?: (name: string) => boolean;
   mcpLoadedNames?: () => string[];
 }
@@ -185,7 +185,7 @@ export function markMcpLoadedOn(host: unknown, name: string): boolean {
 /* ------------------------------------------------------------------ */
 
 /** 一个可被搜索到的 MCP 工具（目录条目）。 */
-export interface CatalogEntry {
+interface CatalogEntry {
   name: string;
   /** 注册名里的远端段（`mcp__<server>__<tool>` 的 tool 部分），用于展示与匹配。 */
   shortName: string;
@@ -194,7 +194,7 @@ export interface CatalogEntry {
 }
 
 /** 从注册名反解出「短名」（远端段）；反解不出时退回注册名本身。 */
-export function shortNameOf(name: string): string {
+function shortNameOf(name: string): string {
   const parsed = parseMcpToolName(name);
   return parsed?.tool ?? name;
 }

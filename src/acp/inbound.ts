@@ -53,7 +53,7 @@ export function sessionCancelId(line: string): string | null {
   }
 }
 
-export interface InboundGate {
+interface InboundGate {
   readable: ReadableStream<Uint8Array>;
   /** 某条请求的响应已经写出时由 stdout 监视器调用。 */
   markAnswered(): void;

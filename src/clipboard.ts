@@ -19,12 +19,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /** 读取结果：图片字节 + MIME。null = 剪贴板无图（非错误）。 */
-export interface ClipboardImage {
+interface ClipboardImage {
   data: Buffer;
   mime: string;
 }
 
-export type ClipboardPlatform = "macos" | "windows" | "unsupported";
+type ClipboardPlatform = "macos" | "windows" | "unsupported";
 
 /** 当前平台的剪贴板图片能力。Linux = unsupported（PD-2）。 */
 export function clipboardImagePlatform(platform: NodeJS.Platform = process.platform): ClipboardPlatform {

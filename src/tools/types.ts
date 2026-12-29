@@ -35,7 +35,7 @@ export interface CompactHost {
  * 规划态宿主能力（issue #14）。结构化类型，避免工具层反向依赖 agent/plan-mode.ts。
  * 只有处于规划态的主代理会满足它；其余宿主（子代理 / 测试裸 ctx）不传。
  */
-export interface PlanHost {
+interface PlanHost {
   /** 提交方案：进入「待用户确认」。 */
   submitPlan(draft: PlanDraft): unknown;
   /** 请求开始实施：宿主负责切回进入前的权限模式并注入实施提示。 */

@@ -87,7 +87,7 @@ export function extractTerms(text: string, max = 12): string[] {
 /* 单库检索                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface ScoredHit {
+interface ScoredHit {
   scope: "project" | "user";
   page: string;
   title: string;
@@ -212,7 +212,7 @@ export function searchScored(
 /* 双桶合并 + 预算渲染                                                  */
 /* ------------------------------------------------------------------ */
 
-export interface RecallResult {
+interface RecallResult {
   /** 渲染后的注入文本；null = 无命中，不注入。 */
   text: string | null;
   hits: ScoredHit[];
@@ -220,7 +220,7 @@ export interface RecallResult {
   tokens: number;
 }
 
-export interface RecallOptions {
+interface RecallOptions {
   projectPages?: number;
   userPages?: number;
   maxTokens?: number;

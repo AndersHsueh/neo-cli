@@ -13,7 +13,7 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { WikiLayout } from "./paths.ts";
 
-export interface SearchHit {
+interface SearchHit {
   page: string;
   title: string;
   /** 命中得分（词频和，仅用于排序）。 */

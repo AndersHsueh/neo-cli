@@ -10,7 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
  */
 
 /** 只依赖终止用到的字段，测试可以塞任何结构相同的 proc。 */
-export interface GroupKillable {
+interface GroupKillable {
   kill(signal?: number): void;
   pid?: number;
 }
@@ -18,7 +18,7 @@ export interface GroupKillable {
 /**
  * 向进程组发信号。返回 false 表示组已不存在（ESRCH）；其它错误（EPERM 等）照常抛出。
  */
-export function signalGroup(pid: number, sig: NodeJS.Signals | 0): boolean {
+function signalGroup(pid: number, sig: NodeJS.Signals | 0): boolean {
   try {
     process.kill(-pid, sig);
     return true;

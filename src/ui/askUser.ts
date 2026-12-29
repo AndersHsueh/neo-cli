@@ -7,7 +7,7 @@
  */
 import { reduce, type SelectState } from "./select.ts";
 
-export interface AskUserOption {
+interface AskUserOption {
   label: string;
   description?: string;
 }

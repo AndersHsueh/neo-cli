@@ -16,7 +16,7 @@ import { defaultVoiceSpawn, readVoiceStream, type VoiceChild, type VoiceSpawn } 
 let seq = 0;
 
 /** 临时音频路径（可被测试注入）。 */
-export function tempAudioPath(): string {
+function tempAudioPath(): string {
   seq += 1;
   return join(tmpdir(), `neo-voice-${process.pid}-${Date.now()}-${seq}.wav`);
 }
@@ -36,7 +36,7 @@ export interface RecordingHandle {
   >;
 }
 
-export interface StartRecordingOptions {
+interface StartRecordingOptions {
   /** 命令模板（含 {file} / {seconds}），来自 availability 或用户配置。 */
   template: string;
   maxDurationMs: number;

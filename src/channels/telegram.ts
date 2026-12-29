@@ -28,7 +28,7 @@ function senderLabel(u: TgUser | undefined): string {
   return u.username ?? u.first_name ?? String(u.id);
 }
 
-export interface TelegramDeps {
+interface TelegramDeps {
   token: string;
   /** 长轮询拿到的原始消息（还没过白名单）交给宿主裁决。 */
   onRaw: (m: ChannelMessage) => void;

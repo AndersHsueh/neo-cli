@@ -16,7 +16,7 @@
 import type { McpRpc } from "./jsonrpc.ts";
 import { parseSseBlocks, type JsonRpcResponse } from "./sseParse.ts";
 
-export interface HttpRpcOptions {
+interface HttpRpcOptions {
   /** streamable HTTP 端点（完整 URL）。 */
   url: string;
   /** 额外请求头（鉴权等）。 */

@@ -29,10 +29,10 @@ const MIME_BY_EXT: Record<string, string> = {
 };
 
 /** 图片字节上限：超过则尝试缩放（PNG），不能缩放时拒绝并说明。 */
-export const MAX_IMAGE_BYTES = 5_000_000;
+const MAX_IMAGE_BYTES = 5_000_000;
 
 /** 缩放后仍超上限时的兜底上限（在此之上直接拒绝，避免撑爆上下文）。 */
-export const MAX_IMAGE_BYTES_HARD = 8_000_000;
+const MAX_IMAGE_BYTES_HARD = 8_000_000;
 
 /** 判断路径是否按扩展名属于可视觉读取的图片。 */
 export function isImagePath(path: string): boolean {
@@ -45,7 +45,7 @@ export function isImagePath(path: string): boolean {
  * PNG 尺寸探测：只读前 33 字节（8 签名 + IHDR 长度/类型 + 13 数据 + CRC）。
  * 非标准 PNG（缺 IHDR / 截断）返回 null，调用方按「未知尺寸」处理。
  */
-export function pngSize(buf: Buffer): { width: number; height: number } | null {
+function pngSize(buf: Buffer): { width: number; height: number } | null {
   if (buf.length < 33) return null;
   const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   if (!buf.subarray(0, 8).equals(sig)) return null;
@@ -59,7 +59,7 @@ export function pngSize(buf: Buffer): { width: number; height: number } | null {
 }
 
 /** JPEG 尺寸探测：扫 SOF0-SOF15 段（不含 DHT/DAC/JPG 的 0xC4/0xC8/0xCC）。 */
-export function jpegSize(buf: Buffer): { width: number; height: number } | null {
+function jpegSize(buf: Buffer): { width: number; height: number } | null {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
   let off = 2;
   while (off + 9 <= buf.length) {
@@ -82,7 +82,7 @@ export function jpegSize(buf: Buffer): { width: number; height: number } | null 
 }
 
 /** GIF 尺寸探测：逻辑屏幕描述符（LE16 宽高，偏移 6）。 */
-export function gifSize(buf: Buffer): { width: number; height: number } | null {
+function gifSize(buf: Buffer): { width: number; height: number } | null {
   if (buf.length < 10) return null;
   const head = buf.toString("latin1", 0, 6);
   if (head !== "GIF87a" && head !== "GIF89a") return null;
@@ -92,7 +92,7 @@ export function gifSize(buf: Buffer): { width: number; height: number } | null {
 }
 
 /** WebP 尺寸探测：RIFF 容器 + VP8/VP8L/VP8X 三种子块。 */
-export function webpSize(buf: Buffer): { width: number; height: number } | null {
+function webpSize(buf: Buffer): { width: number; height: number } | null {
   if (buf.length < 30) return null;
   if (buf.toString("latin1", 0, 4) !== "RIFF" || buf.toString("latin1", 8, 12) !== "WEBP") return null;
   const fourcc = buf.toString("latin1", 12, 16);
@@ -132,7 +132,7 @@ export function imageSize(path: string, mime?: string): { width: number; height:
 }
 
 /** 同 imageSize，但对已有字节操作（发送路径避免二次读盘）。 */
-export function imageSizeOfBuffer(buf: Buffer, mime?: string): { width: number; height: number } | null {
+function imageSizeOfBuffer(buf: Buffer, mime?: string): { width: number; height: number } | null {
   const byMagic = ((): { width: number; height: number } | null => {
     if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50) return pngSize(buf);
     if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8) return jpegSize(buf);
@@ -375,9 +375,9 @@ export function encodePng(img: PngImage): Buffer {
 }
 
 /** 降采样目标：最长边不超过该值（Claude Code 同量级；模型输入分辨率敏感区之上没收益）。 */
-export const MAX_IMAGE_EDGE = 1568;
+const MAX_IMAGE_EDGE = 1568;
 
-export interface PreparedImage {
+interface PreparedImage {
   dataUrl: string;
   bytes: number;
   /** 发生了降采样时说明原因；null = 原样发送。 */

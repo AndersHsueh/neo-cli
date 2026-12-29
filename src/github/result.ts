@@ -4,7 +4,7 @@
  * 只取最后一条 type=result 的事件作为终态；同时收集 NEO_DONE 摘要行。
  * 纯函数，便于 bun test 覆盖。
  */
-export interface ParsedResult {
+interface ParsedResult {
   status: string | null;
   exitCode: number | null;
   provider: string | null;

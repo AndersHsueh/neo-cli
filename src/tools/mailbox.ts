@@ -9,7 +9,7 @@ import type { Mailbox } from "../mailbox/store.ts";
 import { MailboxError, type Envelope } from "../mailbox/types.ts";
 import { ToolError, type ToolImpl } from "./types.ts";
 
-export interface SendMessageDeps {
+interface SendMessageDeps {
   mailbox: Mailbox;
   /**
    * 缺省 reply_to 的自动补全：当本会话最近收到该 target 的任务且尚未回信时，
@@ -83,7 +83,7 @@ export function makeSendMessageTool(deps: SendMessageDeps): ToolImpl {
   };
 }
 
-export interface ListPeersDeps {
+interface ListPeersDeps {
   mailbox: Mailbox;
 }
 

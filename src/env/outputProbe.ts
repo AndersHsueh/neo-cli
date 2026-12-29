@@ -39,12 +39,12 @@ export type { OutputProbeSettings } from "../config.ts";
 export const OUTPUT_PROBE_MEMO_TTL_DAYS = 7;
 
 /** 探测请求的正文：越短越好 —— 探测的成本主要在「发出一轮请求」而不是内容。 */
-export const OUTPUT_PROBE_MESSAGES: Message[] = [{ role: "user", content: "ok" }];
+const OUTPUT_PROBE_MESSAGES: Message[] = [{ role: "user", content: "ok" }];
 
-export type ProbeFailureKind = "limit" | "opaque" | "context" | "auth" | "other";
+type ProbeFailureKind = "limit" | "opaque" | "context" | "auth" | "other";
 
 /** 一次探测请求的结果。 */
-export type ProbeAttempt =
+type ProbeAttempt =
   | { candidate: number; ok: true }
   | { candidate: number; ok: false; kind: ProbeFailureKind; limit?: number; message?: string };
 
@@ -55,7 +55,7 @@ export type ProbeOutcome =
   | { outcome: "inconclusive"; reason: Exclude<ProbeFailureKind, "limit">; attempts: ProbeAttempt[] };
 
 /** env 事实里的防空转备忘（`ModelContextInfo.outputProbe`）。 */
-export interface OutputProbeMemo {
+interface OutputProbeMemo {
   at: string;
   outcome: ProbeOutcome["outcome"];
   atLeast?: number;
@@ -91,7 +91,7 @@ export function probeCandidates(settings: OutputProbeSettings): number[] {
  *  3. 400/422 但解析不出数字 = `opaque` —— **不归因**，只记「问不出来」；
  *  4. 其余（5xx / 超时 / 网络）= `other`。
  */
-export function classifyProbeError(
+function classifyProbeError(
   err: unknown,
   candidate: number,
 ): { kind: ProbeFailureKind; limit?: number; message: string } {

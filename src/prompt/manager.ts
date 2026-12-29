@@ -124,18 +124,18 @@ export interface PromptManagerOptions {
   onSelection?: (selection: PromptSelection) => void;
 }
 
-export interface ProjectMemory {
+interface ProjectMemory {
   path: string;
   text: string;
 }
 
-export interface RenderedPrompt {
+interface RenderedPrompt {
   text: string;
   selection: PromptSelection;
 }
 
 /** `render` 的可选输入（issue #68）。 */
-export interface RenderOptions {
+interface RenderOptions {
   /**
    * 本会话已装入上下文的 MCP 工具名（`Agent.mcpLoadedNames()`）。
    * 不传 = 新会话第一轮口径（不含未装入的 MCP schema）。

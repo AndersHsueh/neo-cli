@@ -208,7 +208,7 @@ function continuationName(layout: WikiLayout, page: string): string {
 /* 合并                                                                */
 /* ------------------------------------------------------------------ */
 
-export interface MergeContext {
+interface MergeContext {
   project: WikiLayout;
   user: WikiLayout | null;
   sessionId: string;
@@ -238,7 +238,7 @@ export function isWritten(a: Pick<MergeApplied, "status">): boolean {
   return a.status === "created" || a.status === "appended" || a.status === "split";
 }
 
-export interface MergeResult {
+interface MergeResult {
   applied: MergeApplied[];
   dropped: MergeDropped[];
 }

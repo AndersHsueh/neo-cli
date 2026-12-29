@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import type { ChannelKind, ChannelsConfig, PairingRequest } from "./types.ts";
 
 export const CHANNEL_KINDS: readonly ChannelKind[] = ["telegram"];
-export const PAIRING_TTL_MS = 5 * 60_000;
+const PAIRING_TTL_MS = 5 * 60_000;
 const DEFAULT_CONFIG: ChannelsConfig = { enabled: [], auto_relay: true, whitelist: {}, pairing: {} };
 
 export function channelsConfigPath(): string {

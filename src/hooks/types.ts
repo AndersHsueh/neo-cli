@@ -571,7 +571,7 @@ export interface HookSemanticOutput {
 /* 执行结果                                                            */
 /* ------------------------------------------------------------------ */
 
-export type HookOutcomeKind =
+type HookOutcomeKind =
   /** 退出码 0：放行。 */
   | "ok"
   /** 退出码 2：阻断（reason 来自 stdout/stderr 或 JSON 的 reason 字段）。 */

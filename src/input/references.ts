@@ -14,7 +14,7 @@ import { isAtBoundary, stripTrailingPunct } from "./completion.ts";
 import { isImagePath, prepareImage } from "../media/images.ts";
 import { isPdfPath, pdfExtractText } from "../media/pdf.ts";
 
-export interface Reference {
+interface Reference {
   /** 原文片段（含 `@`），用于定位。 */
   token: string;
   /** 去掉 `@` 与尾随标点后的路径。 */
@@ -23,7 +23,7 @@ export interface Reference {
   start: number;
 }
 
-export interface McpReferenceSource {
+interface McpReferenceSource {
   connectedServers: Iterable<string>;
   read: (server: string, uri: string) => Promise<{ text?: string; blob?: string; mimeType?: string; uri?: string }>;
 }
@@ -58,13 +58,13 @@ export interface ExpandOptions {
   readPdfText?: (path: string) => { ok: true; text: string } | { ok: false; reason: string } | null;
 }
 
-export interface ExpandedRef {
+interface ExpandedRef {
   path: string;
   lines: number;
   truncated: boolean;
 }
 
-export interface ExpandResult {
+interface ExpandResult {
   /** 原文 + 引用块（无引用时等于原文）。 */
   text: string;
   refs: ExpandedRef[];

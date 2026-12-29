@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import type { Config, LspServerConfig } from "../config.ts";
 import { LspClient, type LspDiagnostic } from "./client.ts";
 
-export interface LspServerState {
+interface LspServerState {
   name: string;
   command: string;
   extensions: string[];
@@ -31,7 +31,7 @@ interface Entry {
   versions: Map<string, number>;
 }
 
-export interface PositionRef {
+interface PositionRef {
   /** 绝对路径。 */
   file: string;
   /** 1-based 行（人类口径；内部转 0-based）。 */
@@ -64,9 +64,9 @@ export const LSP_POSITION_OPERATIONS: readonly LspOperation[] = [
 export type CallDirection = "incoming" | "outgoing";
 
 /** 各类结果最多显示多少条（超出标注总数）。 */
-export const NAV_MAX_ITEMS = 20;
+const NAV_MAX_ITEMS = 20;
 /** hover 最多显示多少行。 */
-export const HOVER_MAX_LINES = 20;
+const HOVER_MAX_LINES = 20;
 
 const SEVERITY_LABEL: Record<LspDiagnostic["severity"], string> = {
   error: "error",
@@ -285,7 +285,7 @@ function languageIdOf(uri: string): string {
 }
 
 /** `asArray`：LSP 的 result 可能是单值、数组或 null，统一成数组（导出给单测）。 */
-export function asArray(v: unknown): unknown[] {
+function asArray(v: unknown): unknown[] {
   return Array.isArray(v) ? v : v === null || v === undefined ? [] : [v];
 }
 

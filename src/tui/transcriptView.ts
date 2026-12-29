@@ -11,7 +11,7 @@ import { c, truncate } from "../ui/theme.ts";
 import { truncateAnsi, wrapAnsi } from "./ansi.ts";
 import type { KeyAction } from "./keys.ts";
 
-export const TRANSCRIPT_TITLE = "会话记录";
+const TRANSCRIPT_TITLE = "会话记录";
 export const EMPTY_TRANSCRIPT_HINT = "本会话还没有记录";
 export const TRANSCRIPT_FOOTER_SEARCH = "/ 搜索";
 export const TRANSCRIPT_FOOTER_BUSY = "关闭后再 Esc 才能取消本轮";
@@ -19,7 +19,7 @@ export const TRANSCRIPT_FOOTER_BUSY = "关闭后再 Esc 才能取消本轮";
 /** 非字符翻页一次移动的记录数。 */
 const PAGE_RECORDS = 8;
 
-export type TranscriptRecord =
+type TranscriptRecord =
   | { id: string; kind: "user"; text: string }
   | { id: string; kind: "assistant"; text: string }
   | { id: string; kind: "tool"; name: string; args: string; output: string };
@@ -40,7 +40,7 @@ export interface TranscriptViewState {
   hitIndex: number;
 }
 
-export type TranscriptViewEffect = "none" | "close" | "close-and-cancel";
+type TranscriptViewEffect = "none" | "close" | "close-and-cancel";
 
 /** 只收录已落盘且已完成的记录；没有 tool 结果的 tool_calls 视为进行中，不入快照。 */
 export function snapshotMessages(messages: readonly Message[]): TranscriptRecord[] {
@@ -112,7 +112,7 @@ function needleOf(state: TranscriptViewState): string {
   return raw.trim().toLowerCase();
 }
 
-export function computeHits(state: TranscriptViewState): number[] {
+function computeHits(state: TranscriptViewState): number[] {
   const needle = needleOf(state);
   if (!needle) return [];
   const hits: number[] = [];
@@ -349,13 +349,13 @@ function recordLines(rec: TranscriptRecord, width: number, expanded: boolean): s
   return [head, ...body];
 }
 
-export interface TranscriptPanelOpts {
+interface TranscriptPanelOpts {
   width: number;
   height: number;
   busy: boolean;
 }
 
-export interface TranscriptPanel {
+interface TranscriptPanel {
   lines: string[];
   cursorRow: number;
   cursorCol: number;
@@ -391,7 +391,7 @@ function flatten(state: TranscriptViewState, width: number): { lines: string[]; 
 }
 
 /** 让当前 cursor 对应的记录出现在正文窗口内；打开时默认滚到最新。 */
-export function syncTranscriptScroll(state: TranscriptViewState, width: number, bodyHeight: number): void {
+function syncTranscriptScroll(state: TranscriptViewState, width: number, bodyHeight: number): void {
   const h = Math.max(1, bodyHeight);
   const { lines, startAt } = flatten(state, width);
   const start = startAt[state.cursor] ?? 0;

@@ -37,7 +37,7 @@ import * as identity from "./identity.ts";
 import { openMailboxIdentity } from "../sessionName.ts";
 import * as st from "./state.ts";
 
-export interface MailboxOptions {
+interface MailboxOptions {
   /** 根目录；缺省 NEO_MAILBOX_DIR / ~/.neo/mailbox。 */
   root?: string;
   sessionId: string;
@@ -58,7 +58,7 @@ export interface SendOptions {
   expect_reply?: boolean;
 }
 
-export interface PeerInfo {
+interface PeerInfo {
   session: string;
   name: string | null;
   cwd: string;
@@ -70,7 +70,7 @@ export interface PeerInfo {
   is_self: boolean;
 }
 
-export interface WatchdogOptions {
+interface WatchdogOptions {
   nowMs?: number;
 }
 

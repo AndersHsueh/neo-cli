@@ -7,10 +7,10 @@
 import type { Usage } from "../llm/types.ts";
 
 /** 本轮只用默认 TTL，不设 1h。 */
-export const CACHE_CONTROL = { type: "ephemeral" } as const;
+const CACHE_CONTROL = { type: "ephemeral" } as const;
 
 /** toAnthropicMessages 把中途 system 降级为 user 块时的正文前缀。 */
-export const TEMP_SYSTEM_PREFIX = "[系统消息]";
+const TEMP_SYSTEM_PREFIX = "[系统消息]";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);

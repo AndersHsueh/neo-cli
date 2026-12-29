@@ -51,7 +51,7 @@ export function recallQueuedUser(queue: QueueItem[]): { text: string; attachment
   return null;
 }
 
-export interface SteerControllerDeps {
+interface SteerControllerDeps {
   queue: () => QueueItem[];
   /** 补签 4：stdin 是否为 TTY（composer，或 stdout 非 TTY 时的 readline 交互回退）。false 时不注入。 */
   interactive: () => boolean;

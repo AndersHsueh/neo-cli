@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { dayKey, pruneOldLogFiles, turnLogRoot } from "./turnDiagnostics.ts";
 
 /** 一条启动诊断。`kind` 是稳定枚举，日志消费方按它过滤。 */
-export interface BootDiagnostic {
+interface BootDiagnostic {
   /** 前置探测提示（「首次使用 … 将探测模型能力…」/「仍有未声明能力…」）。 */
   kind:
     | "probe-intent"
@@ -225,7 +225,7 @@ export function makeOverBudgetReporter(deps: {
 /* ------------------------------------------------------------------ */
 
 /** 启动时 banner 之后的固定输出块：shell 状态行 / 项目记忆提示 / shell 解析告警。 */
-export interface BootLines {
+interface BootLines {
   /** 真实 shell 状态行（`  shell /bin/bash（bash，登录 shell）`）。 */
   shell: string;
   /** 项目记忆提示；没有项目记忆文件时为 null（不输出）。 */

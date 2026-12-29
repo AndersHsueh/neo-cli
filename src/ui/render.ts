@@ -16,7 +16,7 @@ function fenceLang(line: string): string {
 }
 
 /** 行内代码 / 粗体 / 斜体 / 链接的着色。 */
-export function renderInline(s: string): string {
+function renderInline(s: string): string {
   // 先抽出行内代码，避免其内部被其他规则改写
   const codes: string[] = [];
   let work = s.replace(/`([^`\n]+)`/g, (_m, code: string) => {

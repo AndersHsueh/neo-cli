@@ -11,14 +11,14 @@ export const STDIN_MAX_BYTES = 10 * 1024 * 1024;
 /** 开始读 stdin 前打到 stderr 的提示（方案 A：用提示代替超时）。 */
 export const STDIN_READING_HINT = "正在读取 stdin…（不需要请用 </dev/null）";
 
-export type StdinReadOk = { ok: true; text: string; bytes: number };
-export type StdinReadErr = {
+type StdinReadOk = { ok: true; text: string; bytes: number };
+type StdinReadErr = {
   ok: false;
   reason: "too_large" | "nul";
   message: string;
   bytes: number;
 };
-export type StdinReadResult = StdinReadOk | StdinReadErr;
+type StdinReadResult = StdinReadOk | StdinReadErr;
 
 /** 空管道 / 纯空白：不追加，与改前请求体一致。 */
 export function stdinHasContent(text: string): boolean {

@@ -16,7 +16,7 @@
  */
 
 /** 折叠阈值（PRD §5.7）。 */
-export interface FoldThresholds {
+interface FoldThresholds {
   /**
    * 行数阈值。M1 结构性不生效：readline 行缓冲装不下 \n，含换行必折叠
    * （写回多行会再次逐行提交），本字段为 M2+ 多行缓冲预留。
@@ -26,7 +26,7 @@ export interface FoldThresholds {
   foldChars: number;
 }
 
-export interface FoldOptions {
+interface FoldOptions {
   /**
    * true = 自绘输入框（v0.3.0 起）：小段多行直接插入，只有行数/字符数超阈值才折叠。
    * false/缺省 = readline 路径：行缓冲装不下 \n，含换行必折叠（结构性约束）。

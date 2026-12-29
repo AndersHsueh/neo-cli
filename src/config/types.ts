@@ -814,7 +814,7 @@ export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig | McpSs
  * 刻意**不**读 `ENABLE_TOOL_SEARCH` 环境变量，也不按上下文窗口百分比判定：
  * 条数可测、可讲，窗口百分比随模型与估算漂移，验收讲不清。
  */
-export interface McpConfig {
+interface McpConfig {
   toolSearch: "auto" | boolean;
   toolSearchThreshold: number;
 }

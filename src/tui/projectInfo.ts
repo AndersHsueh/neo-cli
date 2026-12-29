@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
-export interface ProjectInfo {
+interface ProjectInfo {
   name: string;
   version: string | null;
 }

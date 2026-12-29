@@ -13,7 +13,7 @@ import type { PromptTier } from "./tiers.ts";
 import { countSystemTokens } from "./tokens.ts";
 
 /** task 工具的 prompt_tier 参数：auto = mini。 */
-export type SubPromptTierRequest = "auto" | "standard" | "full";
+type SubPromptTierRequest = "auto" | "standard" | "full";
 
 export function normalizePromptTierRequest(v: unknown): SubPromptTierRequest | null {
   if (v === undefined || v === null || v === "") return "auto";
@@ -31,7 +31,7 @@ export function requiredMinTier(taskText: string): PromptTier {
   return HIGH_STAKES_WORDS.some((w) => lower.includes(w.toLowerCase())) ? "standard" : "mini";
 }
 
-export interface SubPromptInput {
+interface SubPromptInput {
   /** 派出它的主会话名（不是后端模型名）。 */
   parentSessionName: string | null | undefined;
   /** 子代理实际使用的窗口与来源（applyTier 之后的 cfg）。 */
@@ -51,7 +51,7 @@ export interface SubPromptInput {
   config?: Partial<PromptSelectionConfig>;
 }
 
-export interface SubPromptResult {
+interface SubPromptResult {
   text: string;
   selection: PromptSelection;
   /** 要求的最低档（由请求与任务措辞共同决定）。 */

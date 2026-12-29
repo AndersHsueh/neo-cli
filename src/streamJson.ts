@@ -30,23 +30,23 @@ export type { ModelTarget };
 export const STREAM_JSON_SCHEMA_VERSION = "1.0" as const;
 
 /** 工具 arguments/output 每个载荷的 Unicode code point 上限。 */
-export const TOOL_TEXT_MAX_CODE_POINTS = 4000;
+const TOOL_TEXT_MAX_CODE_POINTS = 4000;
 /** fallback reason / attempts 每条 message 的 code point 上限。 */
-export const FALLBACK_REASON_MAX_CODE_POINTS = 240;
+const FALLBACK_REASON_MAX_CODE_POINTS = 240;
 /** 普通 error / drive reason 的 code point 上限。 */
-export const REASON_MAX_CODE_POINTS = 500;
+const REASON_MAX_CODE_POINTS = 500;
 /** paths 最多条数。 */
-export const PATHS_MAX_ENTRIES = 32;
+const PATHS_MAX_ENTRIES = 32;
 /** 单个 path 的 code point 上限。 */
-export const PATH_MAX_CODE_POINTS = 512;
+const PATH_MAX_CODE_POINTS = 512;
 /** JSON 递归脱敏的最深容器层数，防止病态输入。 */
 export const REDACT_MAX_DEPTH = 6;
 /** 敏感值替换占位符。 */
-export const REDACTED_VALUE = "[REDACTED]";
+const REDACTED_VALUE = "[REDACTED]";
 /** stdout 关闭时唯一的 stderr 诊断文本（不含换行）。 */
 export const STDOUT_CLOSED_DIAGNOSTIC = "[stream-json] stdout closed; aborting";
 /** flush 默认有界等待上限（毫秒）。 */
-export const DEFAULT_FLUSH_TIMEOUT_MS = 2_000;
+const DEFAULT_FLUSH_TIMEOUT_MS = 2_000;
 
 /* ------------------------------------------------------------------ *
  * v1 schema 类型（架构 §3.7 事件表，逐字段定稿）
@@ -85,7 +85,7 @@ export interface StreamTurnStartedData {
   model: string;
 }
 
-export interface StreamToolCall {
+interface StreamToolCall {
   call_id: string;
   name: string;
   arguments: ClippedText;
@@ -122,13 +122,13 @@ export interface StreamToolFinishedData {
   paths: string[];
 }
 
-export interface StreamFallbackReason {
+interface StreamFallbackReason {
   code: string;
   message: string;
 }
 
 /** #59 FallbackFailure 的公开投影：把 target 展平为 provider/model。 */
-export interface StreamFallbackAttempt {
+interface StreamFallbackAttempt {
   provider: string;
   model: string;
   code: string;
@@ -142,8 +142,8 @@ export interface StreamModelFallbackData {
   attempts: StreamFallbackAttempt[];
 }
 
-export type StreamDriveStatus = "done" | "exhausted" | "idle-stop" | "timeout";
-export type StreamDriveSource = "verified" | "model" | null;
+type StreamDriveStatus = "done" | "exhausted" | "idle-stop" | "timeout";
+type StreamDriveSource = "verified" | "model" | null;
 
 export interface StreamDriveFinishedData {
   status: StreamDriveStatus;
@@ -153,7 +153,7 @@ export interface StreamDriveFinishedData {
   reason: string | null;
 }
 
-export type StreamErrorCode =
+type StreamErrorCode =
   | "model_error"
   | "agent_error"
   | "usage_error"
@@ -167,14 +167,14 @@ export interface StreamErrorData {
 }
 
 /** 整个进程会话累计用量，含 drive 多轮及辅助请求。 */
-export interface StreamUsageSummary {
+interface StreamUsageSummary {
   prompt: number;
   completion: number;
   reasoning: number;
   by_model: UsageBucket[];
 }
 
-export interface StreamResultDrive {
+interface StreamResultDrive {
   status: StreamDriveStatus;
   source: StreamDriveSource;
   rounds: number;
@@ -271,19 +271,19 @@ function nullableString(value: unknown): string | null {
   return value === null || value === undefined ? null : String(value);
 }
 
-export function countCodePoints(text: string): number {
+function countCodePoints(text: string): number {
   return Array.from(typeof text === "string" ? text : String(text ?? "")).length;
 }
 
 /** 按 Unicode code point 截断；不使用 UTF-16 `.length`。 */
-export function clipCodePoints(text: string, max: number): string {
+function clipCodePoints(text: string, max: number): string {
   const source = typeof text === "string" ? text : String(text ?? "");
   const limit = Math.max(0, Math.floor(finiteNumber(max, 0)));
   const points = Array.from(source);
   return points.length > limit ? points.slice(0, limit).join("") : source;
 }
 
-export function isSensitiveKey(key: string): boolean {
+function isSensitiveKey(key: string): boolean {
   const source = typeof key === "string" ? key : String(key ?? "");
   return SENSITIVE_KEY_RE.test(source);
 }
@@ -295,7 +295,7 @@ export function isSensitiveKey(key: string): boolean {
  * 深度上限的本意是防病态输入，不能变成放行通道：超限子树若原样返回，
  * 第 7 层及更深的 {token:"..."} 会直接进入 stdout。信息损失可接受，安全优先。
  */
-export function redactJsonValue(value: unknown, depth: number = 1): unknown {
+function redactJsonValue(value: unknown, depth: number = 1): unknown {
   if (depth > REDACT_MAX_DEPTH) return REDACTED_VALUE;
   if (Array.isArray(value)) {
     return value.map((item: unknown) => redactJsonValue(item, depth + 1));
@@ -334,7 +334,7 @@ function safeStringify(value: unknown): string | null {
   }
 }
 
-export interface ClipTextOptions {
+interface ClipTextOptions {
   /** 上限（code point），默认 4000。 */
   max?: number;
   /** 工具层 DispatchResult.truncated 已为 true 时透传，不隐藏既有截断。 */
@@ -347,7 +347,7 @@ export interface ClipTextOptions {
  * 统一工具载荷处理：JSON 载荷递归脱敏后再序列化，随后按 code point 限长；
  * 非 JSON 自由文本 / shell 命令只做长度限制。
  */
-export function clipText(raw: string, options: ClipTextOptions = {}): ClippedText {
+function clipText(raw: string, options: ClipTextOptions = {}): ClippedText {
   const source = typeof raw === "string" ? raw : "";
   const max = Math.max(
     0,
@@ -412,7 +412,7 @@ export function clipFallbackReason(text: string): string {
 }
 
 /** 转成 cwd 相对 POSIX 路径；不依赖 node:path，规避 Windows 分隔符差异。 */
-export function normalizePath(path: string, cwd?: string): string {
+function normalizePath(path: string, cwd?: string): string {
   let result = String(path ?? "").trim().replace(/\\/g, "/");
   if (cwd) {
     const base = cwd.trim().replace(/\\/g, "/").replace(/\/+$/, "");

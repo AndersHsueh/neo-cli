@@ -21,7 +21,7 @@
  */
 
 /** Debug 流程阶段。done 是终态：离开模式，会话态本身不再存在。 */
-export type DebugPhase = "hypothesize" | "diagnose" | "cleanup" | "done";
+type DebugPhase = "hypothesize" | "diagnose" | "cleanup" | "done";
 
 /** 权限模式字面量，与 agent/types.ts 的 PermissionMode 保持同口径（此处不 import 以免成环）。 */
 export type DebugBaseMode = "ask" | "auto-edit" | "auto-all" | "plan";
@@ -42,7 +42,7 @@ export interface DebugSnapshot {
   baseMode: DebugBaseMode;
 }
 
-export const DEBUG_PHASE_LABEL: Record<DebugPhase, string> = {
+const DEBUG_PHASE_LABEL: Record<DebugPhase, string> = {
   hypothesize: "假设与埋点",
   diagnose: "证据与定点修复",
   cleanup: "清理与验证",

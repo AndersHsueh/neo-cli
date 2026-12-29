@@ -62,7 +62,7 @@ export function tryAcquireLock(lockDir: string, opts: { staleMs?: number } = {})
 }
 
 /** 锁目录是否残留（mtime 早于 now - staleMs）。stat 失败视为不可判定（保守 false）。 */
-export function isStaleLock(lockDir: string, staleMs: number): boolean {
+function isStaleLock(lockDir: string, staleMs: number): boolean {
   try {
     return Date.now() - statSync(lockDir).mtimeMs > staleMs;
   } catch {

@@ -10,7 +10,7 @@ import {
   truncate,
 } from "../ui/theme.ts";
 
-export interface ComposeSelectSession {
+interface ComposeSelectSession {
   question: string;
   options: SelectOption<unknown>[];
   state: SelectState;

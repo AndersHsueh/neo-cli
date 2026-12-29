@@ -48,7 +48,7 @@ export function buildSessionSearchText(input: {
   return parts.join("\n");
 }
 
-export interface FilterSessionsOpts {
+interface FilterSessionsOpts {
   query: string;
   currentCwd: string;
   scope: SessionSearchScope;

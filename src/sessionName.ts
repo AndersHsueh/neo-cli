@@ -41,7 +41,7 @@ import type { PeerProfile } from "./mailbox/types.ts";
 import { writeJsonAtomic } from "./mailbox/state.ts";
 
 /** 默认名计数器文件（信箱根目录下）。 */
-export const DEFAULT_NAME_SEQ_FILE = "default-name-seq.json";
+const DEFAULT_NAME_SEQ_FILE = "default-name-seq.json";
 /** 默认名计数器的独占锁目录（`.` 开头，避免被 listProfiles / sweepSessions 扫到）。 */
 const DEFAULT_NAME_LOCK_DIR = ".default-name-seq.lock";
 /** 锁目录里的持有者身份文件。 */
@@ -64,7 +64,7 @@ const missingOwnerSince = new Map<string, number>();
 /** 默认名格式：`Neo#1`、`Neo#42`（精确匹配，`Trinity` / `Neo#01` / `neo#1` 都不算）。 */
 const DEFAULT_NAME_RE = /^Neo#([1-9]\d*)$/;
 
-export interface ChooseNameInput {
+interface ChooseNameInput {
   /** --name 显式指定。 */
   explicit?: string | null;
   /** resume 命中的旧 profile.name。 */
@@ -104,7 +104,7 @@ function reservationError(root: string, cause: unknown): DefaultNameReservationE
   );
 }
 
-export function defaultNameSeqPath(root: string): string {
+function defaultNameSeqPath(root: string): string {
   return join(root, DEFAULT_NAME_SEQ_FILE);
 }
 
@@ -118,7 +118,7 @@ function sleepSync(ms: number): void {
 /* 锁协议：持有者身份                                                  */
 /* ------------------------------------------------------------------ */
 
-export interface DefaultNameLockOwner {
+interface DefaultNameLockOwner {
   pid: number;
   token: string;
   starttime?: string;
@@ -440,7 +440,7 @@ export function allocateNextDefaultName(root: string): string {
   }
 }
 
-export interface AllocateUnusedOpts {
+interface AllocateUnusedOpts {
   /** 占用判定；缺省用 `runningTakenNames(root)`（运行中会话占用的名字）。 */
   isTaken?: (name: string) => boolean;
   deadAfterMs?: number;
@@ -489,7 +489,7 @@ export function chooseSessionName(input: ChooseNameInput): ChosenName | null {
 /* 真实装配：openMailboxIdentity                                       */
 /* ------------------------------------------------------------------ */
 
-export interface OpenMailboxIdentityOpts {
+interface OpenMailboxIdentityOpts {
   root: string;
   sessionId: string;
   cwd: string;
@@ -510,7 +510,7 @@ export interface OpenMailboxIdentityOpts {
   onAfterDefaultAllocate?: (name: string) => void;
 }
 
-export interface OpenMailboxIdentityResult {
+interface OpenMailboxIdentityResult {
   identity: Identity;
   chosen: ChosenName;
   /** 显式名被占用加了后缀时的原始名（只有 `--name` 会走这条路径）。 */

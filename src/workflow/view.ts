@@ -22,7 +22,7 @@ function statusWord(status: WorkflowSnapshot["status"]): string {
   }
 }
 
-export interface WorkflowFooterKey {
+interface WorkflowFooterKey {
   id: string;
   action: "pause" | "resume";
   label: string;

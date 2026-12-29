@@ -29,10 +29,10 @@ export const DEFAULT_PREPARE_RATIO = DEFAULT_COMPACT_PREPARE_RATIO;
  * 完全不等就重试 → 一次失败让整个会话失去预压缩能力。
  * 折中：上下文又长出 5% 窗口之后才重启预压缩（那时本来也需要一份新的摘要）。
  */
-export const PREPACT_RETRY_MARGIN = 0.05;
+const PREPACT_RETRY_MARGIN = 0.05;
 
 /** 一份备好的摘要 + 它覆盖的历史片段。 */
-export interface PreparedSummary {
+interface PreparedSummary {
   /** 摘要覆盖的对话消息（引用，顺序 = 历史顺序）。 */
   covered: Message[];
   /** 覆盖段之前原样保留的消息（整体压缩恒为空）。 */
@@ -44,7 +44,7 @@ export interface PreparedSummary {
 }
 
 /** 对话消息（去掉召回临时消息）—— 与 planCompaction 同口径。 */
-export function convoOf(messages: Message[]): Message[] {
+function convoOf(messages: Message[]): Message[] {
   return messages.slice(1).filter((m) => !isRecallMessage(m));
 }
 

@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-export interface SettingsSearchOptions {
+interface SettingsSearchOptions {
   settingsDir?: string;
 }
 

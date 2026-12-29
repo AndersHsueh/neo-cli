@@ -2,7 +2,7 @@
 export const TOOL_PANE_ROWS = 6;
 
 /** 滚动区标题：正在执行，并带上本轮已完成次数。 */
-export function toolBurstHeader(done: number, failed: number): string {
+function toolBurstHeader(done: number, failed: number): string {
   const base = ` 正在执行 · 已完成 ${done} 次`;
   return failed > 0 ? `${base} · ${failed} 次失败` : base;
 }

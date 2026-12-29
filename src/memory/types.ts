@@ -6,7 +6,7 @@
  * 一并删除；记忆条目的真实形状由 wiki 页面（Markdown + 摘要/日期戳）承载。
  */
 
-export type MemoryErrorCode =
+type MemoryErrorCode =
   | "schema_invalid" // 字段/结构校验失败（锁路径、越界写入等）
   | "permission_denied" // 目录无写权限
   | "raw_concurrent_modify"; // 锁被持有 / 等待锁超时

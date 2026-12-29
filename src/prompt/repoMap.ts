@@ -18,7 +18,7 @@ import { extname, isAbsolute, join, posix, relative, sep } from "node:path";
 
 import { DEFAULT_REPO_MAP, type Config, type RepoMapConfig } from "../config.ts";
 
-export interface RepoMapStats {
+interface RepoMapStats {
   /** 实际扫描的源文件数。 */
   files: number;
   /** 收进地图的符号数。 */
@@ -31,7 +31,7 @@ export interface RepoMapStats {
   enabled: boolean;
 }
 
-export interface RepoMap {
+interface RepoMap {
   text: string;
   stats: RepoMapStats;
 }

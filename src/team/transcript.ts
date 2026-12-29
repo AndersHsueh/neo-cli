@@ -39,7 +39,7 @@ export function formatTeammateTranscript(data: SessionFile, maxChars = 12_000): 
   return full.length > maxChars ? `${full.slice(0, maxChars)}\n…[transcript 已截断]` : full;
 }
 
-export interface TranscriptResult {
+interface TranscriptResult {
   ok: boolean;
   source: "transcript" | "log";
   header: string;

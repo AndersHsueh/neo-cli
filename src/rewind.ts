@@ -17,7 +17,7 @@
 export type RewindMode = "code" | "conversation" | "both";
 
 /** 轮次来源：human = 用户亲自发的；auto = 跨会话消息 / 通知 / loop·drive 注入（issue #42）。 */
-export type RewindTurnSource = "human" | "auto";
+type RewindTurnSource = "human" | "auto";
 
 export interface RewindTurn {
   /** 该轮在**记录表**里的序号（内部用；用户可见编号由 list() 按用户轮次重排）。 */
@@ -38,7 +38,7 @@ export interface RewindTurn {
   compacted?: boolean;
 }
 
-export interface PendingTurn {
+interface PendingTurn {
   prompt: string;
   at: string;
   messagesBefore: number;
@@ -57,7 +57,7 @@ export interface RewindResult {
   notes: string[];
 }
 
-export interface RewindDeps {
+interface RewindDeps {
   /** 文件回滚（CheckpointStore.undoSeqs 的窄接口）。 */
   store: { undoSeqs(seqs: number[]): Array<{ restored: "content" | "deleted" | "skipped"; reason?: string }> };
   /** 对话截断（Agent.messages 的窄接口）。 */
@@ -70,7 +70,7 @@ export interface RewindDeps {
  * `applyCompaction` 把 `messages[removedFrom..removedTo]`（含两端）换成 1 条摘要，
  * 摘要落在 `summaryIndex`。之后的轮次起点整体平移 `(removedTo - removedFrom + 1) - 1` 条。
  */
-export interface CompactionRecord {
+interface CompactionRecord {
   removedFrom: number;
   removedTo: number;
   summaryIndex: number;

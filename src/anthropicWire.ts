@@ -49,7 +49,7 @@ export function parseAnthropicMessageWithCache(json: Record<string, unknown>): S
   return result;
 }
 
-export interface AnthropicStreamHandlers {
+interface AnthropicStreamHandlers {
   onReasoning?: (delta: string) => void;
   onContent?: (delta: string) => void;
   onToolCallDelta?: (index: number, name: string | null, argsDelta: string) => void;

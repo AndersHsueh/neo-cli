@@ -24,7 +24,7 @@ const PII_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
 
 export type PIIMode = "openai-key" | "github-pat" | "jwt" | "aws-key" | "slack-token" | "email";
 
-export interface RedactResult {
+interface RedactResult {
   text: string;
   /** 命中计数（按模式分组）。 */
   counts: Partial<Record<PIIMode, number>>;

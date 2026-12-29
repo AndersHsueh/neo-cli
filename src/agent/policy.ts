@@ -6,7 +6,7 @@
  */
 import type { PermissionMode } from "./types.ts";
 
-export type PermissionDecision =
+type PermissionDecision =
   | { allow: true }
   | { allow: false; reason: "plan" | "denied" }
   | { allow: false; reason: "needs-confirm" };

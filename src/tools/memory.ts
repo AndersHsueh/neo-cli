@@ -9,7 +9,7 @@
  */
 import { ToolError, type ToolImpl } from "./types.ts";
 
-export interface RememberDeps {
+interface RememberDeps {
   /** 返回给模型看的回执（写队列已登记，不等待 LLM）。 */
   remember: (body: string, scope?: "project" | "user") => Promise<string>;
 }

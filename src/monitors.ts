@@ -29,12 +29,12 @@ import type { ShellProc } from "./tools/backgroundShell.ts";
 
 export type MonitorOwner = { kind: "session" } | { kind: "subagent"; id: string };
 
-export interface MonitorTimers {
+interface MonitorTimers {
   set: (fn: () => void, ms: number) => unknown;
   clear: (t: unknown) => void;
 }
 
-export interface MonitorTableOptions {
+interface MonitorTableOptions {
   isBusy?: (owner?: MonitorOwner) => boolean;
   isOneshot?: () => boolean;
   now?: () => number;

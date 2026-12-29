@@ -293,7 +293,7 @@ const BANNER_HINT_RICH_PARTS = [
 ] as const;
 const BANNER_HINT = "/help 查看命令 · ? 快捷键 · Shift+Tab 切换模式";
 
-export type BannerOptions = {
+type BannerOptions = {
   model: string;
   baseUrl: string;
   providerName?: string;
@@ -554,7 +554,7 @@ export function fitPrompt(prompt: string, maxCols: number): string {
   return truncate(flat, maxCols);
 }
 
-export function listColumns(width?: number): number {
+function listColumns(width?: number): number {
   return typeof width === "number" && Number.isFinite(width) && width > 20 ? Math.floor(width) : 80;
 }
 

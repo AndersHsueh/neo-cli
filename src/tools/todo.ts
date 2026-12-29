@@ -13,7 +13,7 @@
  */
 import { ToolError, type ToolImpl } from "./types.ts";
 
-export type TodoStatus = "pending" | "in_progress" | "completed" | "cancelled";
+type TodoStatus = "pending" | "in_progress" | "completed" | "cancelled";
 
 export interface TodoItem {
   id: string;
@@ -29,7 +29,7 @@ const MAX_CONTENT = 500;
 /** 清单条数上限：防止模型把整份计划书塞进状态条。 */
 const MAX_ITEMS = 100;
 
-export function isTodoStatus(v: unknown): v is TodoStatus {
+function isTodoStatus(v: unknown): v is TodoStatus {
   return typeof v === "string" && (STATUSES as readonly string[]).includes(v);
 }
 
@@ -127,7 +127,7 @@ export function todosSummary(items: readonly TodoItem[]): string | null {
   return `✓${done}/${active.length}`;
 }
 
-export interface TodoWriteDeps {
+interface TodoWriteDeps {
   /** 读当前清单（resume 后来自 meta.todos）。 */
   get: () => TodoItem[];
   /** 整表写回会话态；宿主负责落盘（meta.todos）。 */

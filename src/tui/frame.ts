@@ -17,7 +17,7 @@
 import { truncateAnsi } from "./ansi.ts";
 import { displayWidth } from "../ui/theme.ts";
 
-export interface FrameDeps {
+interface FrameDeps {
   write: (s: string) => void;
   columns: () => number;
   rows?: () => number;
@@ -25,7 +25,7 @@ export interface FrameDeps {
   synchronized?: boolean;
 }
 
-export interface FrameState {
+interface FrameState {
   /** 已着色、宽度已收敛到 <= columns 的行。 */
   rows: string[];
   /** 光标在 rows 中的行（0-based）。 */

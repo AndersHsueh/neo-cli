@@ -17,7 +17,7 @@ export interface VoiceChild {
   stderr?: ReadableStream<Uint8Array>;
 }
 
-export interface VoiceSpawnOptions {
+interface VoiceSpawnOptions {
   env: Record<string, string | undefined>;
   stdout: "pipe";
   stderr: "pipe";
@@ -39,7 +39,7 @@ export async function readVoiceStream(stream: ReadableStream<Uint8Array> | undef
   }
 }
 
-export interface VoiceExecOptions {
+interface VoiceExecOptions {
   shellConfig?: ShellConfig;
   spawn?: VoiceSpawn;
   env?: Record<string, string | undefined>;

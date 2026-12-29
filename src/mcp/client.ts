@@ -86,7 +86,7 @@ export interface McpServerState {
   warnings?: string[];
 }
 
-export interface McpClientOptions {
+interface McpClientOptions {
   /** 单次请求超时（毫秒）。测试可调小。 */
   requestTimeoutMs?: number;
   /** 握手超时（毫秒）。npx 冷启动拉包可能慢，默认比普通请求宽松。 */

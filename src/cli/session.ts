@@ -15,7 +15,7 @@ import type { ChannelMessage } from "../channels/types.ts";
 import type { VoiceController } from "../voice/controller.ts";
 
 /** createRepl 填充、通道运行时回调读取的晚绑定钩子（会话创建时运行时先于队列存在）。 */
-export interface ChannelHooks {
+interface ChannelHooks {
   inject?: (m: ChannelMessage) => void;
   notice?: (line: string) => void;
 }

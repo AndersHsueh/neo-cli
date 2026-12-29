@@ -18,7 +18,7 @@
  */
 
 /** 词类。 */
-export type WordClass = "alnum" | "han" | "hiragana" | "katakana" | "hangul" | "space" | "other";
+type WordClass = "alnum" | "han" | "hiragana" | "katakana" | "hangul" | "space" | "other";
 
 function isAlnum(cp: number): boolean {
   return (cp >= 0x30 && cp <= 0x39) || (cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a);
@@ -31,7 +31,7 @@ function isSpaceCp(cp: number): boolean {
 }
 
 /** 单个码点的词类（按码点，不按 grapheme —— 词边界只需要 base 字符）。 */
-export function wordClass(ch: string): WordClass {
+function wordClass(ch: string): WordClass {
   const cp = ch.codePointAt(0) ?? 0;
   if (isSpaceCp(cp)) return "space";
   if (isAlnum(cp)) return "alnum";

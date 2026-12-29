@@ -18,13 +18,13 @@ export const STATUSLINE_DEBOUNCE_MS = 300;
 export const STATUSLINE_DEFAULT_TIMEOUT_SEC = 2;
 export const STATUSLINE_MAX_TIMEOUT_SEC = 10;
 export const STATUSLINE_MAX_PADDING = 8;
-export const STATUSLINE_MIN_REFRESH_INTERVAL_SEC = 1;
+const STATUSLINE_MIN_REFRESH_INTERVAL_SEC = 1;
 export const STATUSLINE_MAX_LINES = 5;
 export const STATUSLINE_STDOUT_LIMIT = 8192;
 
 export type { StatusLineConfig };
 
-export interface ParseStatusLineResult {
+interface ParseStatusLineResult {
   config: StatusLineConfig | null;
   warnings: string[];
 }
@@ -94,7 +94,7 @@ export function statusLineConfigFields(raw: unknown): {
   return { statusLine: r.config, statusLineWarnings: r.warnings };
 }
 
-export interface StatusLineIsolation {
+interface StatusLineIsolation {
   name: string;
   path: string;
   branch: string | null;
@@ -120,7 +120,7 @@ export interface StatusLinePayloadInput {
 
 const DEFAULT_NAME_RE = /^Neo#([1-9]\d*)$/;
 
-export function isPlaceholderSessionName(name: string | null | undefined): boolean {
+function isPlaceholderSessionName(name: string | null | undefined): boolean {
   return typeof name === "string" && DEFAULT_NAME_RE.test(name);
 }
 
@@ -204,7 +204,7 @@ export function shouldLaunchStatusLine(opts: {
   return true;
 }
 
-export type StatusLineSpawnFn = (
+type StatusLineSpawnFn = (
   command: string,
   args: string[],
   options: SpawnOptions,
@@ -334,7 +334,7 @@ function runStatusLineCommand(opts: {
   });
 }
 
-export interface StatusLineControllerDeps {
+interface StatusLineControllerDeps {
   getSettings: () => StatusLineConfig | null;
   buildPayload: () => Record<string, unknown>;
   getCwd: () => string;

@@ -43,7 +43,7 @@ export interface StageSnapshot {
 }
 
 /** queued = 在等在飞名额；waiting_approval = 已进入审批队列（同一时间只有一张确认卡）。 */
-export type WorkflowAgentStatus = "queued" | "running" | "waiting_approval" | "done" | "error" | "cancelled";
+type WorkflowAgentStatus = "queued" | "running" | "waiting_approval" | "done" | "error" | "cancelled";
 
 export interface WorkflowAgentSnapshot {
   id: string;

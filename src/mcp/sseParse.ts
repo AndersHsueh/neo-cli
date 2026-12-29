@@ -18,7 +18,7 @@ export interface JsonRpcResponse {
   error?: { code?: number; message?: string; data?: unknown };
 }
 
-export interface SseBlock {
+interface SseBlock {
   /** `event:` 字段值；缺省为 "message"（SSE 规范默认值）。 */
   event: string;
   /** 所有 `data:` 行拼接后的内容（已 trim）。 */

@@ -21,7 +21,7 @@
 import { mkdirSync, writeFileSync, chmodSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export interface SettingsEnv {
+interface SettingsEnv {
   NEO_API_KEY?: string;
   NEO_BASE_URL?: string;
   NEO_MODEL?: string;
@@ -30,7 +30,7 @@ export interface SettingsEnv {
   NEO_CLASSIFIER_MODEL?: string;
 }
 
-export interface BuiltSettings {
+interface BuiltSettings {
   path: string;
   content: string;
 }

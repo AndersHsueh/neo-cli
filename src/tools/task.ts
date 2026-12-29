@@ -243,7 +243,7 @@ export function decideSubTier(
  *
  * 不传 = 旧行为：全量工具减排除表、审批委托主 console、失败返回文本。
  */
-export interface SubagentRunOptions {
+interface SubagentRunOptions {
   /** 逐次工具白名单：schema 与 dispatch 两层同时收窄（职责收窄，不是安全边界）。 */
   toolAllowlist?: readonly string[];
   /** 子代理审批（不传 = 旧行为：委托主 console）。worker 传恒拒。 */
@@ -333,7 +333,7 @@ async function emitSubagentHook(
 
 
 /** 把命名子代理定义收成 runSubagent 选项（工具白名单 / 角色正文 / 模型）。 */
-export function optionsFromNamedAgent(cfg: Config, agent: NamedAgent): {
+function optionsFromNamedAgent(cfg: Config, agent: NamedAgent): {
   declaredTier?: string;
   opts: Pick<SubagentRunOptions, "agentName" | "rolePrompt" | "toolAllowlist" | "modelOverride" | "isolation">;
 } {

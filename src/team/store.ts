@@ -16,9 +16,9 @@ import { join } from "node:path";
 import { writeJsonAtomic } from "../mailbox/state.ts";
 import { fitAfterPrefix } from "../ui/theme.ts";
 
-export type MemberStatus = "starting" | "working" | "idle" | "done" | "lost";
+type MemberStatus = "starting" | "working" | "idle" | "done" | "lost";
 
-export interface TeamMember {
+interface TeamMember {
   /** mailbox / session id，send_message 用它寻址。 */
   session: string;
   name: string;
@@ -31,9 +31,9 @@ export interface TeamMember {
   pid?: number;
 }
 
-export type SharedTaskStatus = "open" | "claimed" | "done";
+type SharedTaskStatus = "open" | "claimed" | "done";
 
-export interface SharedTask {
+interface SharedTask {
   id: string;
   title: string;
   status: SharedTaskStatus;
@@ -53,7 +53,7 @@ export interface TeamFile {
   tasks: SharedTask[];
 }
 
-export function teamsDir(): string {
+function teamsDir(): string {
   const env = process.env["NEO_TEAMS_DIR"];
   if (env) return env;
   return join(homedir(), ".neo", "teams");
@@ -127,7 +127,7 @@ export function loadTeam(id: string): TeamFile | null {
 }
 
 /** 列出所有队伍（按 updatedAt 倒序）。 */
-export function listTeams(): TeamFile[] {
+function listTeams(): TeamFile[] {
   const dir = teamsDir();
   if (!existsSync(dir)) return [];
   const out: TeamFile[] = [];
@@ -141,7 +141,7 @@ export function listTeams(): TeamFile[] {
 }
 
 /** 原子改队；mutate 直接改传入对象，函数负责打时间戳并落盘。 */
-export function updateTeam(id: string, mutate: (team: TeamFile) => void): TeamFile {
+function updateTeam(id: string, mutate: (team: TeamFile) => void): TeamFile {
   const team = loadTeam(id);
   if (!team) throw new Error(`队伍 ${id} 不存在`);
   mutate(team);
@@ -150,7 +150,7 @@ export function updateTeam(id: string, mutate: (team: TeamFile) => void): TeamFi
   return team;
 }
 
-export interface AddMemberInput {
+interface AddMemberInput {
   session: string;
   name: string;
   role?: string;

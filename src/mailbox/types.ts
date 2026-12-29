@@ -19,22 +19,22 @@ import { join } from "node:path";
 export const STATE_VERSION = 1 as const;
 
 /** 单条消息正文上限（字符）。发送端拒绝，超限不产生任何文件。 */
-export const BODY_MAX_CHARS = 100_000;
+const BODY_MAX_CHARS = 100_000;
 /** 接收端 inbox 上限；超过时丢最旧。 */
 export const INBOX_MAX_MESSAGES = 50;
 /** 发送端重复洪峰窗口：与上一条发往同一目标的 body 全同且间隔小于此值 → 拒绝。 */
-export const DUPLICATE_WINDOW_MS = 5_000;
+const DUPLICATE_WINDOW_MS = 5_000;
 
 /** 心跳与存活判定（2026-10-20 裁决：120s 无心跳判死）。 */
-export const HEARTBEAT_MS = 15_000;
-export const STALE_AFTER_MS = 30_000;
+const HEARTBEAT_MS = 15_000;
+const STALE_AFTER_MS = 30_000;
 export const DEAD_AFTER_MS = 120_000;
 /** 工作中无进展判 stuck（容忍长工具，如全量测试）。 */
-export const PROGRESS_TIMEOUT_MS = 300_000;
+const PROGRESS_TIMEOUT_MS = 300_000;
 /** 委派 watchdog 检查间隔。 */
-export const WATCHDOG_INTERVAL_S = 120;
+const WATCHDOG_INTERVAL_S = 120;
 /** 连续自动 turn 上限（每会话独立计数）。 */
-export const AUTO_TURN_LIMIT = 20;
+const AUTO_TURN_LIMIT = 20;
 /** 死会话目录 TTL 清理。 */
 export const SESSION_TTL_MS = 30 * 60_000;
 /** 委派台账 / 入站回执的条目上限。 */
@@ -53,7 +53,7 @@ export type PermissionMode = "ask" | "auto-edit" | "auto-all" | "plan";
 
 export type InboundPolicy = "accept" | "hold" | "refuse";
 
-export type SessionPhase = "starting" | "idle" | "working" | "waiting_input" | "exiting";
+type SessionPhase = "starting" | "idle" | "working" | "waiting_input" | "exiting";
 
 /** 查询方根据 state + `.alive` + 心跳派生出的有效状态。 */
 export type EffectiveState = "alive" | "stale" | "dead";
@@ -126,7 +126,7 @@ export interface PeerProfile {
 }
 
 /** 信封里发送方快照（不是完整 profile）。 */
-export interface SessionRef {
+interface SessionRef {
   session: string;
   name: string | null;
   cwd: string;
@@ -152,13 +152,13 @@ export interface Envelope {
   body: string;
 }
 
-export interface MessageRefMeta {
+interface MessageRefMeta {
   from: string;
   message_id: string;
   at: string;
 }
 
-export interface LastOutbound {
+interface LastOutbound {
   to: string;
   message_id: string;
   at: string;
@@ -172,7 +172,7 @@ export interface OutstandingDelegation {
   sent_at: string;
 }
 
-export interface TurnInfo {
+interface TurnInfo {
   seq: number;
   source: "user" | "mailbox";
   /** mailbox turn 的触发者 session id；user turn 为 null。 */
@@ -180,7 +180,7 @@ export interface TurnInfo {
   started_at: string;
 }
 
-export interface LastTurn {
+interface LastTurn {
   seq: number;
   ended_at: string;
   outcome: TurnOutcome;
@@ -284,7 +284,7 @@ export interface WatchdogNotice {
 /* 错误                                                                */
 /* ------------------------------------------------------------------ */
 
-export type MailboxErrorCode =
+type MailboxErrorCode =
   | "invalid_target" // 找不到目标
   | "ambiguous_target" // 名字/id 片段多匹配
   | "target_dead" // 目标存在但进程已死 / 无 .alive

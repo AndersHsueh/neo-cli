@@ -15,7 +15,7 @@
  */
 import type { Subprocess } from "bun";
 
-export interface JsonRpcError {
+interface JsonRpcError {
   code: number;
   message: string;
   data?: unknown;
@@ -36,7 +36,7 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export interface StdioRpcOptions {
+interface StdioRpcOptions {
   command: string;
   args: string[];
   env: Record<string, string>;

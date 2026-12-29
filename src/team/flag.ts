@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import type { Config } from "../config/types.ts";
 import { userSettingsPath } from "../config/settingsPath.ts";
 
-export const AGENT_TEAMS_ENV = "NEO_EXPERIMENTAL_AGENT_TEAMS";
+const AGENT_TEAMS_ENV = "NEO_EXPERIMENTAL_AGENT_TEAMS";
 
 export function agentTeamsEnabled(cfg: Config): boolean {
   const env = (process.env[AGENT_TEAMS_ENV] ?? "").trim();

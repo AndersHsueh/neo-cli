@@ -5,11 +5,11 @@
  * 终端的 SIGINT / SIGHUP / SIGTERM 不再自动传到子进程。调用方必须先回收
  * （`cleanupEphemeral` / `killAll` / ACP `dispose`），再按 130 / 129 / 143 退出。
  */
-export const EXIT_BY_SIGNAL = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 } as const;
+const EXIT_BY_SIGNAL = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 } as const;
 
-export type FatalSignal = keyof typeof EXIT_BY_SIGNAL;
+type FatalSignal = keyof typeof EXIT_BY_SIGNAL;
 
-export interface FatalSignalHandlers {
+interface FatalSignalHandlers {
   cleanup: () => void;
   /** 默认处理 SIGINT、SIGHUP、SIGTERM。 */
   signals?: FatalSignal[];

@@ -21,20 +21,20 @@ import { defaultExec, type GitResult } from "./worktree.ts";
 export const REVIEW_DIFF_LIMIT = 80_000;
 
 /** 未跟踪文件名单上限（条）。名单只是提示，超长时截断即可。 */
-export const REVIEW_UNTRACKED_LIMIT = 200;
+const REVIEW_UNTRACKED_LIMIT = 200;
 
-export interface ReviewDeps {
+interface ReviewDeps {
   /** 执行 git 命令，返回 {code, stdout, stderr}。测试可注入。 */
   exec?: (args: string[], cwd: string) => GitResult;
 }
 
-export type ReviewScope =
+type ReviewScope =
   /** 相对 HEAD 的已暂存 + 未暂存改动。 */
   | { kind: "worktree" }
   /** 相对某个 ref 的全部差异。 */
   | { kind: "ref"; ref: string };
 
-export interface ReviewDiff {
+interface ReviewDiff {
   ok: true;
   scope: ReviewScope;
   /** 人类可读的范围说明，例：未提交改动 / 相对 main。 */
@@ -53,13 +53,13 @@ export interface ReviewDiff {
   hasChanges: boolean;
 }
 
-export interface ReviewFailure {
+interface ReviewFailure {
   ok: false;
   /** 面向用户的友好说明（不抛异常，命令层直接打印）。 */
   message: string;
 }
 
-export type ReviewResult = ReviewDiff | ReviewFailure;
+type ReviewResult = ReviewDiff | ReviewFailure;
 
 /** 未跟踪文件名单（`git status --porcelain` 里的 `??` 项）。 */
 function listUntracked(cwd: string, exec: ReviewDeps["exec"]): string[] {
