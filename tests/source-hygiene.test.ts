@@ -116,5 +116,6 @@ describe("拆分残留守卫", () => {
     // 除未用告警外，tsc 不应报别的错（防止 tsc 本身没跑起来却算通过）。
     const other = out.split("\n").filter((l) => /error TS\d+/.test(l) && !/error TS(6133|6192|6196|6198|6205)\b/.test(l));
     expect(other).toEqual([]);
-  });
+    // tsc --noEmit 在本仓实测十余秒；bun test 默认 5s 会在检查完成前把用例判超时。
+  }, 60_000);
 });

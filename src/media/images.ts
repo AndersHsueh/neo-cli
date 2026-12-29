@@ -41,14 +41,6 @@ export function isImagePath(path: string): boolean {
   return IMAGE_EXTENSIONS.has(path.slice(dot).toLowerCase());
 }
 
-/** 图片的 data URL（data:<mime>;base64,…）。 */
-export function imageDataUrl(path: string): string {
-  const dot = path.lastIndexOf(".");
-  const mime = MIME_BY_EXT[dot === -1 ? "" : path.slice(dot).toLowerCase()] ?? "application/octet-stream";
-  const data = readFileSync(path);
-  return `data:${mime};base64,${data.toString("base64")}`;
-}
-
 /**
  * PNG 尺寸探测：只读前 33 字节（8 签名 + IHDR 长度/类型 + 13 数据 + CRC）。
  * 非标准 PNG（缺 IHDR / 截断）返回 null，调用方按「未知尺寸」处理。

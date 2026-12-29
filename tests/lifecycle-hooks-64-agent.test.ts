@@ -10,7 +10,10 @@
  *  - PreCompact 覆盖手动/自动，拒绝时历史与快照不变、同轮不重复触发；
  *  - 子代理不触发这四类会话/用户事件（防递归）。
  */
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
+
+// 本文件多条用例要跑真实 hook + 多轮 send，空载已接近 3s；bun test 默认 5s 在全量负载下会误杀。
+setDefaultTimeout(30_000);
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Agent, type AgentIO } from "../src/agent.ts";

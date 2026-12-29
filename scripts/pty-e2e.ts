@@ -1843,6 +1843,13 @@ async function scenarioS13(tmpRoot: string): Promise<void> {
     await waitPrompt(run);
     await run.write("L1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\nL10");
     await waitFor(() => run.screen.text().includes("L10"), { label: "10 行输入已进入缓冲", run });
+    // L10 可能先于框线落屏；等上下框线齐了再量可视行数。
+    await waitFor(() => {
+      const cur = run.screen.lines();
+      const t = cur.findLastIndex((l) => isComposerTopLine(l));
+      const b = cur.findIndex((l, i) => i > t && isComposerBottomLine(l));
+      return t >= 0 && b > t;
+    }, { label: "多行输入时输入框横线找不到", run, timeoutMs: 5000 });
     const lines = run.screen.lines();
     const top = lines.findLastIndex((l) => isComposerTopLine(l));
     const bottom = lines.findIndex((l, i) => i > top && isComposerBottomLine(l));
@@ -3665,8 +3672,16 @@ async function scenarioS41(tmpRoot: string): Promise<void> {
     await waitFor(() => run.screen.text().includes("运行中"), { label: "首轮进行中", run, timeoutMs: 8000 });
     await run.type("STEER HOLD 等一下");
     await waitFor(() => (statusLineOf(run.screen) ?? "").includes("⇥ 1 排队"), { label: "转向入队", run, timeoutMs: 6000 });
-    await waitFor(() => !(statusLineOf(run.screen) ?? "").includes("排队"), { label: "转向已注入（计数下降）", run, timeoutMs: 10_000 });
-    check(run.screen.text().includes("运行中"), "注入后的请求应仍在进行（HOLD）", run.screen);
+    // 状态行重绘瞬间可能暂时读不到；缺行不能当成「排队已下降」。
+    await waitFor(() => {
+      const st = statusLineOf(run.screen);
+      return st !== null && !st.includes("排队");
+    }, { label: "转向已注入（计数下降）", run, timeoutMs: 10_000 });
+    await waitFor(() => run.screen.text().includes("运行中"), {
+      label: "注入后的请求应仍在进行（HOLD）",
+      run,
+      timeoutMs: 6000,
+    });
     await run.write("\x1b");
     await waitFor(() => run.screen.text().includes("已中断（不回滚，转向已写入本轮）"), {
       label: "注入后取消显示不回滚文案",

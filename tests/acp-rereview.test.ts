@@ -1154,7 +1154,8 @@ describe("N1 EOF 回收后台 shell", () => {
       expect(resp).not.toBeNull();
       expect(stopReasonOf(resp)).toBe("end_turn");
       // background:true 立刻返回，pid 可能晚于 end_turn 落盘。
-      await waitForFile(pidFile, 1_000);
+      // 登录 shell + 守卫前置在负载高时经常超过 1s；同文件其它 pid 等待用 3–6s。
+      expect(await waitForFile(pidFile, 6_000)).toBe(true);
       bgPid = readPid(pidFile);
       expect(bgPid).not.toBeNull();
       // EOF：后台 shell 必须被回收，不得继续写盘。

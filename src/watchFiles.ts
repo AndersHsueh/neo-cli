@@ -238,5 +238,3 @@ export function parseWatchCommand(arg: string): WatchCommand {
   if (word === "stop" || word === "off") return { kind: "stop" };
   return { kind: "error", message: "用法：/watch [start|stop|status]（或 neo --watch-files 启动时开启）" };
 }
-
-export const WATCH_USAGE = "/watch [start|stop|status] · 启动时用 neo --watch-files 开启";

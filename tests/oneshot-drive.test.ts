@@ -198,14 +198,25 @@ const server = Bun.serve({
         return sse(judgeDone ? '{"done": true, "reason": "模型认为完成"}' : '{"done": false, "reason": "还没好"}');
       }
       // 「轮次耗尽」用例：每轮先来个无害工具调用（shell true），保证 toolCalls>0。
-      const last = body.messages?.[body.messages.length - 1];
-      if (forceToolCall && last?.role !== "tool") return sseToolCall();
+      // 请求末尾会临时追加预算提示等 system 消息，不能拿 messages 最后一条判断
+      // 「上一拍是不是 tool」——否则 last.role 永远是 system，工具循环停不下来。
+      if (forceToolCall && lastDialogRole(body.messages) !== "tool") return sseToolCall();
       // 普通轮次：回一句可见正文。
       return sse(`第 ${hits} 轮回答`);
     }
     return new Response("not found", { status: 404 });
   },
 });
+
+/** 跳过请求尾部临时 system 消息，取最后一条对话角色。 */
+function lastDialogRole(messages?: Array<{ role: string }>): string | undefined {
+  if (!messages) return undefined;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const role = messages[i]?.role;
+    if (role && role !== "system") return role;
+  }
+  return undefined;
+}
 
 /** 工具调用帧（OpenAI 流式 tool_calls）：带一次 `shell true`，本回合 toolCalls>0。 */
 function sseToolCall(): Response {

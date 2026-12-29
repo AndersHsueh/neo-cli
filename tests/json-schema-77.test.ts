@@ -195,6 +195,17 @@ function project(): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 等到假端点真正进入卡住的那一次请求，避免固定 sleep 在负载高时 SIGINT 过早。 */
+async function waitForHits(n: number, timeoutMs = 10_000): Promise<void> {
+  const t0 = Date.now();
+  while (hits < n) {
+    if (Date.now() - t0 > timeoutMs) {
+      throw new Error(`等待模型请求 hits>=${n} 超时（当前 hits=${hits}）`);
+    }
+    await sleep(20);
+  }
+}
+
 function signalSpawnedBun(proc: Bun.Subprocess, signal: NodeJS.Signals = "SIGINT"): void {
   const out = Bun.spawnSync(["ps", "-axo", "pid=,ppid="], { stdout: "pipe", stderr: "pipe" });
   const text = new TextDecoder().decode(out.stdout);
@@ -747,7 +758,7 @@ describe("77-5 drive / SIGINT / 无旗标回归 / 帮助文案", () => {
         },
       },
     );
-    await sleep(800);
+    await waitForHits(2);
     signalSpawnedBun(proc, "SIGINT");
     const [out, , code] = await Promise.all([
       new Response(proc.stdout).text(),

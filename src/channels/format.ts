@@ -31,6 +31,3 @@ export const PAIR_HINT = "未授权。请在终端运行 /channel pair telegram 
 
 /** 配对成功回执。 */
 export const PAIRED_NOTICE = "配对成功，已加入白名单。现在可以直接发消息了。";
-
-/** 通道不可用的回执。 */
-export const CHANNEL_OFF_NOTICE = "该通道当前未启用。";
