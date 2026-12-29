@@ -195,6 +195,7 @@ export interface AgentOptions {
    * 会话 id（v0.4.1 A1）：只用于轮次诊断日志定位；不传时日志记 "unknown"。
    */
   sessionId?: string;
+  onUsage?: (session: string, provider: string, model: string, usage: import("../project.ts").ProjectUsage) => void;
   /**
    * 上下文窗口探测回调（v0.4.1 A2）：从服务端溢出错误里解析到真实窗口时调用，
    * 组合根负责持久化到 env 事实文件；agent 已先同步更新 cfg.contextWindow。

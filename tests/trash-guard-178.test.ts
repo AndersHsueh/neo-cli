@@ -21,6 +21,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,8 +68,7 @@ function makeSandbox(opts: { hideSystemTrash?: boolean; extraPath?: string } = {
     ]) {
       const src = [`/usr/bin/${name}`, `/bin/${name}`].find((p) => existsSync(p));
       if (src) {
-        writeFileSync(join(safeBin, name), readFileSync(src));
-        chmodSync(join(safeBin, name), 0o755);
+        symlinkSync(src, join(safeBin, name));
       }
     }
     path = `${opts.extraPath ? `${opts.extraPath}:` : ""}${safeBin}`;

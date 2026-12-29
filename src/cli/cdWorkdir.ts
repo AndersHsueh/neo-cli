@@ -1,3 +1,4 @@
+import { checkProjectPath } from "../project.ts";
 /**
  * issue #69：交互 `/cd` 切换本会话工作目录（保留对话）。
  *
@@ -197,12 +198,19 @@ export async function changeSessionCwd(arg: string, deps: CwdSwitchDeps): Promis
   const resolved = resolveCdTarget(oldCwd, targetRaw, deps.home ? { home: deps.home } : {});
   if (!resolved.ok) return { ok: false, error: resolved.error };
   const target = resolved.path;
+  if (cfg.project) {
+    try {
+      checkProjectPath(cfg.project, target);
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
 
   // 同根：成功但什么都不刷新（不 persist、不改上一根、不改挂）。
   if (target === oldCwd) return { ok: true, cwd: target, unchanged: true };
 
   // 预检：新根的项目记忆（cwd 文件 + git 祖先，#54）与规则先读出来。
-  const fileMem = loadSessionInstructionMemory(target, { safeMode: cfg.safeMode });
+  const fileMem = loadSessionInstructionMemory(target, { safeMode: cfg.safeMode, project: cfg.project });
   const newRules = discoverRulesFor(target);
   const alwaysOnText = formatAlwaysOnRules(newRules);
   const newMemory =

@@ -11,6 +11,7 @@
  * 这不是 `/loop` 定时调度；定时循环在 `src/loop.ts`。
  */
 import { chatStream, estimateTokens, type Message, type ToolSpec, type Usage } from "../llm.ts";
+import { accountUsage } from "./usage.ts";
 import { cacheUsageParts } from "../prompt/cacheControl.ts";
 import type { Classifier } from "../classifier/index.ts";
 import { applyTier, type Config } from "../config.ts";
@@ -440,17 +441,7 @@ export class Agent {
 
   /** 只更新分桶，不动累计总量（主循环在 send() 末尾统一累加总量）。 */
   addToBucket(usage: Usage, provider: string, model: string): void {
-    let bucket = this.usageBuckets.find((b) => b.provider === provider && b.model === model);
-    if (!bucket) {
-      bucket = { provider, model, prompt: 0, completion: 0, reasoning: 0, cacheCreation: 0, cacheRead: 0 };
-      this.usageBuckets.push(bucket);
-    }
-    bucket.prompt += usage.prompt_tokens ?? 0;
-    bucket.completion += usage.completion_tokens ?? 0;
-    bucket.reasoning += usage.completion_tokens_details?.reasoning_tokens ?? 0;
-    const cache = cacheUsageParts(usage);
-    if (cache.creationSeen) bucket.cacheCreation = (bucket.cacheCreation ?? 0) + cache.creation;
-    if (cache.readSeen) bucket.cacheRead = (bucket.cacheRead ?? 0) + cache.read;
+    accountUsage(this.usageBuckets, this.opt, usage, provider, model);
   }
 
   /**

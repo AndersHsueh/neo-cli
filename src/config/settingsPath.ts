@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 interface SettingsSearchOptions {
+  skipSpawnDir?: boolean;
   settingsDir?: string;
 }
 
@@ -36,7 +37,7 @@ export function settingsCandidates(options: SettingsSearchOptions = {}): string[
   const spawnDir = process.cwd();
   return [
     join(here, "settings.json"),
-    ...(options.settingsDir !== undefined && resolve(here) !== resolve(spawnDir)
+    ...(!options.skipSpawnDir && options.settingsDir !== undefined && resolve(here) !== resolve(spawnDir)
       ? [join(spawnDir, "settings.json")]
       : []),
     join(packageRoot(), "settings.json"),

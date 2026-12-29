@@ -440,6 +440,7 @@ export function applyModelTarget(cfg: Config, target: ModelTarget): void {
 }
 
 export interface Config {
+  project?: import("../project.ts").Project;
   /** 当前选中的 provider（已解析为具体值）。 */
   providerName: string;
   providerType: ProviderType;

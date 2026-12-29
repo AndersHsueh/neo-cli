@@ -532,6 +532,7 @@ function providerFromLegacy(raw: Raw): ProviderConfig | null {
  * 而不是编辑器拉起进程时的目录。
  */
 interface LoadConfigOptions {
+  skipSpawnDir?: boolean;
   settingsDir?: string;
 }
 
@@ -544,7 +545,7 @@ export function loadConfig(overrides: Partial<Config> = {}, options: LoadConfigO
   // 不能在工作区没有文件时直接掉到包装根/模板——那会悄悄用开发机上的密钥，
   // 把「缺凭证」测例和沙箱假 LLM 全部打到错误的配置上。
   // 候选顺序与「第一份存在的文件全赢」集中在 settingsPath.ts，此处只取结果。
-  const found = findSettingsPath({ settingsDir: options.settingsDir });
+  const found = findSettingsPath(options);
   const raw = found ? (readJson(found) ?? {}) : {};
   const dflt = readJson(join(packageRoot(), "settings.example.json")) ?? {};
 

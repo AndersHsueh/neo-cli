@@ -5,6 +5,8 @@
  * ACP 编辑器宿主的平行装配在 `src/acp/session.ts`。
  */
 import { join } from "node:path";
+import { recordProjectUsage } from "../project.ts";
+import { projectKnowledgeTool } from "../tools/projectKnowledge.ts";
 import { tierDisplayName, tierChoiceLabel, type Config } from "../config.ts";
 import { Agent } from "../agent.ts";
 import { clipPaths, clipReason, clipToolArguments, clipToolOutput } from "../streamJson.ts";
@@ -153,7 +155,15 @@ export async function startSession(s: BootstrapSession) {
     alwaysOnRules,
     fallbackController,
   } = s;
+  const project = cfg.project;
   const agent = new Agent({
+    onUsage: project ? (session, provider, model, usage) => {
+      try {
+        recordProjectUsage(project, session, provider, model, usage);
+      } catch (e) {
+        ui.warn("用量未入账 " + (e as Error).message);
+      }
+    } : undefined,
     cfg,
     console: ui,
     mode: args.mode,
@@ -187,9 +197,10 @@ export async function startSession(s: BootstrapSession) {
     // issue #54/#63：嵌套 AGENTS.md / CLAUDE.md。roots = 主根 + 本会话额外根（同一 helper，归属最具体根）。
     nestedAgentsPrompt: (touched) => {
       if (cfg.safeMode) return null;
-      const perm = composePermanentMemory(cfg.cwd, cfg.additionalDirs ?? []);
+      const perm = composePermanentMemory(cfg.cwd, cfg.additionalDirs ?? [], project);
       const files = collectNestedInstructionFiles({
         roots: workRoots(cfg),
+        project,
         touched,
         exclude: perm?.files.map((f) => f.path),
       });
@@ -543,6 +554,7 @@ export async function startSession(s: BootstrapSession) {
 
   // wiki 工具：检索 + 回填唯一路径（raw 不可改拦截在 write_file/edit_file 内）。
   registerWikiTools(registerTool);
+  if (project?.knowledge) registerTool(projectKnowledgeTool(project, () => sess.meta.id));
 
   // 记忆工具：模型显式写入（与自动归纳共用同一合并管线；子代理不可见）。
   registerTool(makeRememberTool({ remember: (body, scope) => memory.remember(body, scope) }));
@@ -683,6 +695,7 @@ export async function startSession(s: BootstrapSession) {
   // banner + shell 行之后输出（见下方「启动输出顺序」），避免记忆提示跑到 banner 前面。
   // issue #54：cwd 根文件 +（git 仓内）祖先指令写入永久项目记忆段；子目录不预载。
   const permanentMem = loadSessionInstructionMemory(cfg.cwd, {
+    project,
     safeMode: cfg.safeMode,
     extraRoots: cfg.additionalDirs ?? [],
   });

@@ -1,3 +1,4 @@
+import { isSharedKnowledge } from "../project.ts";
 /**
  * wiki 工具壳 —— wiki_search / wiki_write。
  *
@@ -205,6 +206,8 @@ export const wikiWriteTool: ToolImpl = {
     }
 
     const layout = scope === "user" ? ensureUserLayout(ctx.cfg) : requireProjectLayout(ctx.cfg);
+    if (isSharedKnowledge(ctx.cfg.project, layout.pagesDir))
+      throw new ToolError("项目共享知识只读，请使用 project_knowledge 提议更新");
     // 跨层判定用的另一层布局（issue #22）：写项目级时查用户级，反之亦然。
     // 另一层未创建 → null → 按「两层都无」处理。
     const otherLayout =

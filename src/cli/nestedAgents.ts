@@ -8,6 +8,7 @@
  */
 import { readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { resolveProject, type Project } from "../project.ts";
 import { realish } from "../worktree.ts";
 
 export const INSTRUCTION_FILE_NAMES = ["AGENTS.md", "NEO.md", ".neo.md", "CLAUDE.md"] as const;
@@ -126,6 +127,15 @@ export function collectAncestorInstructionFiles(
   return out;
 }
 
+function sameProject(project: Project | undefined, path: string): boolean {
+  if (!project) return true;
+  try {
+    return resolveProject(path, project.file)?.id === project.id;
+  } catch {
+    return false;
+  }
+}
+
 /** 单个工作根的永久文件：根文件 + 该根自己的 git 祖先。 */
 function rootPermanentFiles(root: string): { rootFile: InstructionFile | null; ancestors: InstructionFile[] } {
   return { rootFile: pickInstructionFile(root), ancestors: collectAncestorInstructionFiles(root) };
@@ -136,10 +146,11 @@ function rootPermanentFiles(root: string): { rootFile: InstructionFile | null; a
  * #63：`extraRoots` 每个额外根各算一遍（根文件 + 该根自己的 git 祖先），按文件 realpath
  * 去重后合并进同一永久段；已在主根段里的文件不重复出现。
  */
-export function composePermanentMemory(cwd: string, extraRoots: readonly string[] = []): PermanentMemory | null {
+export function composePermanentMemory(cwd: string, extraRoots: readonly string[] = [], project?: Project): PermanentMemory | null {
   const { rootFile: cwdFile, ancestors } = rootPermanentFiles(cwd);
   const seen = new Set<string>();
   const keep = (f: InstructionFile): boolean => {
+    if (!sameProject(project, f.path)) return false;
     const key = realish(f.path);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -173,10 +184,10 @@ export function composePermanentMemory(cwd: string, extraRoots: readonly string[
 /** safe-mode 下根 / 祖先 / 嵌套全部不加载（含 #63 额外根）。 */
 export function loadSessionInstructionMemory(
   cwd: string,
-  opts: { safeMode?: boolean; extraRoots?: readonly string[] } = {},
+  opts: { safeMode?: boolean; extraRoots?: readonly string[]; project?: Project } = {},
 ): PermanentMemory | null {
   if (opts.safeMode) return null;
-  return composePermanentMemory(cwd, opts.extraRoots ?? []);
+  return composePermanentMemory(cwd, opts.extraRoots ?? [], opts.project);
 }
 
 function startDirForTouched(abs: string): string {
@@ -237,6 +248,7 @@ export function collectNestedInstructionFiles(opts: {
   roots: string[];
   touched: string[];
   exclude?: Iterable<string>;
+  project?: Project;
 }): InstructionFile[] {
   const roots = opts.roots.map((r) => realish(resolve(r)));
   const excluded = new Set<string>();
@@ -252,7 +264,7 @@ export function collectNestedInstructionFiles(opts: {
     const startDir = startDirForTouched(located.abs);
     for (const dir of walkUpExclusive(startDir, located.root)) {
       const file = pickInstructionFile(dir);
-      if (!file) continue;
+      if (!file || !sameProject(opts.project, file.path)) continue;
       if (excluded.has(file.path) || excluded.has(resolve(file.path))) continue;
       if (!byPath.has(file.path)) {
         byPath.set(file.path, file);

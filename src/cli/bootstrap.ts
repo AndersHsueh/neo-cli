@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import { loadConfig, switchProvider, applyTier, isImplemented, IMPLEMENTED_PROVIDER_TYPES, ConfigError, parseFallbackTarget, MAX_MODEL_FALLBACKS, normalizeTierName, type Config, type ModelTarget } from "../config.ts";
+import { checkProjectPath, checkProjectSession } from "../project.ts";
+import { switchProvider, applyTier, isImplemented, IMPLEMENTED_PROVIDER_TYPES, ConfigError, parseFallbackTarget, MAX_MODEL_FALLBACKS, normalizeTierName, type Config, type ModelTarget } from "../config.ts";
 import { Classifier, DEFAULT_CLASSIFIER, CLASSIFIER_NAMES, isClassifierName, type ClassifierName } from "../classifier/index.ts";
 import { ModelFallbackController } from "../modelFallback.ts";
 import { JsonlWriter, clipFallbackReason } from "../streamJson.ts";
@@ -51,12 +52,8 @@ import { runDoctorCli } from "./doctor.ts";
 import { settleSessionAdditionalDirs, startupAddDirCheck } from "./additionalDirs.ts";
 import { SAFE_MODE_NOTICE, applySafeMode, isSafeModeEnabled } from "./safeMode.ts";
 import { findSettingsPath } from "../config/settingsPath.ts";
-import {
-  MISSING_SETTINGS_MESSAGE,
-  runFirstUseOnboard,
-  shouldEnterFirstUseOnboard,
-  shouldFailForMissingSettings,
-} from "./firstUseOnboard.ts";
+import { MISSING_SETTINGS_MESSAGE } from "./firstUseOnboard.ts";
+import { loadCliConfig } from "./startupConfig.ts";
 import { loadJsonSchema, type CompiledSchema } from "../structuredOutput.ts";
 import { acpUsageError, reportAcpUsageError } from "../acp/entry.ts";
 import type { SharedMut } from "./session.ts";
@@ -250,44 +247,9 @@ export async function bootstrap() {
     overrides.cwd = ensured.path;
   }
 
-  // provider 与档位要在配置载入后处理：它们决定 model 的解析方式
-  let cfg: Config;
-  try {
-    cfg = loadConfig(overrides);
-  } catch (e) {
-    if (e instanceof ConfigError) {
-      console.error(c.err(`✖ 配置错误：${e.message}`));
-      return 2;
-    }
-    throw e;
-  }
-
-  // #88：候选路径都没有 settings.json 时，仅交互 TTY 进入初次配置向导；
-  // -p / 非 TTY 说明需要先跑交互 neo，exit 2，不发模型请求。
-  // 环境变量（如 NEO_API_KEY）不能跳过本向导。
-  const missingSettingsFlags = {
-    settingsPath: cfg.settingsPath,
-    print: args.print,
-    isAcp: false,
-    stdinIsTTY: process.stdin.isTTY === true,
-    stdoutIsTTY: process.stdout.isTTY === true,
-  };
-  if (shouldEnterFirstUseOnboard(missingSettingsFlags)) {
-    const onboard = await runFirstUseOnboard();
-    if (!onboard.ok) return onboard.exitCode;
-    try {
-      cfg = loadConfig(overrides);
-    } catch (e) {
-      if (e instanceof ConfigError) {
-        console.error(c.err(`✖ 配置错误：${e.message}`));
-        return 2;
-      }
-      throw e;
-    }
-  } else if (shouldFailForMissingSettings(missingSettingsFlags)) {
-    console.error(c.err(`✖ ${MISSING_SETTINGS_MESSAGE}`));
-    return 2;
-  }
+  const config = await loadCliConfig(overrides, args.print);
+  if (typeof config === "number") return config;
+  const cfg = config;
 
   // #70：登录/provider 已从 settings 读完后再卸下自定义面。只改内存，不写文件。
   if (isSafeModeEnabled(args.safeMode)) {
@@ -426,6 +388,9 @@ export async function bootstrap() {
 
   if (cfg.safeMode) {
     ui.info(SAFE_MODE_NOTICE);
+  }
+  if (cfg.project && args.print === null) {
+    ui.info("Project " + cfg.project.id + (cfg.project.knowledge ? " · project_knowledge" : ""));
   }
 
 
@@ -654,6 +619,15 @@ export async function bootstrap() {
       startCwd: cfg.cwd,
       explicit: explicitWorktree,
     });
+    if (cfg.project) {
+      try {
+        checkProjectSession(cfg.project, meta);
+        checkProjectPath(cfg.project, wt.cwd);
+      } catch (e) {
+        console.error(c.err("无法恢复 Project " + (e as Error).message));
+        return 2;
+      }
+    }
     cfg.cwd = wt.cwd;
     settledWorktree = wt.binding;
     if (wt.notice) ui.info(wt.notice);
@@ -699,6 +673,14 @@ export async function bootstrap() {
       recordedDirs: recordedRoots.dirs,
       cliDirs: addDir.dirs,
     });
+    if (cfg.project) {
+      try {
+        for (const dir of settled.dirs) checkProjectPath(cfg.project, dir);
+      } catch (e) {
+        console.error(c.err("拒绝额外目录 " + (e as Error).message));
+        return 2;
+      }
+    }
     cfg.additionalDirs = settled.dirs;
     if (settled.dirs.length > 0) sess.meta.additionalDirs = settled.dirs;
     else delete sess.meta.additionalDirs;

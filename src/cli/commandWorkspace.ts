@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { checkProjectSession } from "../project.ts";
 import type { PermissionMode } from "../agent.ts";
 import { renderPlan } from "../agent.ts";
 import {
@@ -846,6 +847,14 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
         ui.warn(`未找到会话 ${targetId}`);
         return true;
       }
+      if (cfg.project) {
+        try {
+          checkProjectSession(cfg.project, full.meta);
+        } catch (e) {
+          ui.warn("无法恢复 Project " + (e as Error).message);
+          return true;
+        }
+      }
       if (full.messages.length === 0) {
         ui.warn("该会话没有任何消息，无法恢复。");
         return true;
@@ -898,6 +907,10 @@ export async function handleWorkspaceCommands(cmd: string, arg: string, rest: st
       delete meta.forkedFrom;
       delete meta.outputStyle;
       Object.assign(meta, full.meta, { model: cfg.model });
+      if (cfg.project) {
+        agent.opt.sessionId = meta.id;
+        memory.setSessionId(meta.id);
+      }
       // #64 SessionStart(resume)：历史恢复成功后触发一次。
       // 回放（下面的 replayTranscript）只是把旧对话画到屏幕上，**不算**用户提交，
       // 因此这里不发 UserPromptSubmit —— 否则 resume 会凭空触发一次 UPS。

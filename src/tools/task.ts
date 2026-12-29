@@ -544,6 +544,7 @@ export async function runSubagent(
     systemPrompt: effectiveSystemPrompt,
     chatStream: main.injectedStreamFn,
     isSubagent: true,
+    ...(main.opt.onUsage ? { onUsage: main.opt.onUsage, sessionId: main.opt.sessionId } : {}),
     ...(taskId ? { subagentId: taskId } : {}),
     // 子代理的写操作也进父会话的检查点（/undo 能一起恢复）
     checkpoint: ctx.checkpoint,

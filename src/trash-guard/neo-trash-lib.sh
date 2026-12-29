@@ -102,7 +102,7 @@ neo_neo_trash_root() {
 }
 
 neo_has_system_trash() {
-  if command -v gio >/dev/null 2>&1; then
+  if [ "$(uname -s)" != Darwin ] && command -v gio >/dev/null 2>&1; then
     return 0
   fi
   if command -v trash-put >/dev/null 2>&1; then
@@ -186,7 +186,7 @@ neo_try_xdg_trash() {
 
 neo_try_system_trash() {
   _src=$1
-  if command -v gio >/dev/null 2>&1; then
+  if [ "$(uname -s)" != Darwin ] && command -v gio >/dev/null 2>&1; then
     if gio trash -- "$_src" >/dev/null 2>&1 && [ ! -e "$_src" ]; then
       return 0
     fi

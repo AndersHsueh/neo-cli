@@ -1,3 +1,4 @@
+import { isSharedKnowledge } from "../project.ts";
 /**
  * 工具路径守卫与共用上限：绝对路径、cwd 约束、技能库/raw 不可写、参数摘要。
  */
@@ -54,6 +55,8 @@ export function assertNotGlobalSkills(ctx: ToolCtx, path: string): void {
  * 必须在 ctx.approve() 之前调用 —— 先拒绝，不让用户为注定失败的操作白点一次审批。
  */
 export function assertRawImmutable(ctx: ToolCtx, path: string): void {
+  if (isSharedKnowledge(ctx.cfg.project, path))
+    throw new ToolError("项目共享知识只读，请使用 project_knowledge 提议更新");
   if (!insideRawDir(ctx.cfg.cwd, path)) return;
   if (existsSync(path)) {
     throw new ToolError(

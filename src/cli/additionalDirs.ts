@@ -1,3 +1,4 @@
+import { checkProjectPath } from "../project.ts";
 /**
  * issue #63：本会话额外工作根（`--add-dir` / `/add-dir`）。已签合同见 issue #63。
  *
@@ -184,10 +185,11 @@ export function settleSessionAdditionalDirs(opts: {
 
 /** 主根 + 额外根的永久项目记忆（#54 指令文件）与 `.neo/rules` 常驻规则，形状同 `/cd` 的组装。 */
 export function composeSessionProjectMemory(
-  cfg: Pick<Config, "cwd" | "safeMode"> & { additionalDirs?: string[] },
+  cfg: Pick<Config, "cwd" | "safeMode" | "project"> & { additionalDirs?: string[] },
 ): { path: string; text: string } | null {
   const fileMem = loadSessionInstructionMemory(cfg.cwd, {
     safeMode: cfg.safeMode === true,
+    project: cfg.project,
     extraRoots: cfg.additionalDirs ?? [],
   });
   let alwaysOn = "";
@@ -275,6 +277,15 @@ export async function handleAddDirCommand(arg: string, ctx: CommandContext): Pro
       failed += 1;
       continue;
     }
+    if (cfg.project) {
+      try {
+        checkProjectPath(cfg.project, r.path);
+      } catch (e) {
+        ui.line(c.err((e as Error).message));
+        failed += 1;
+        continue;
+      }
+    }
     const hit = scopeOf(r.path, cfg.cwd, extras);
     if (hit) {
       ui.info(inScopeLine(raw, hit));
@@ -325,7 +336,7 @@ function removeDirs(paths: string[], ctx: CommandContext): void {
  * 只列路径不倒正文。safe-mode 下根照样列出，指令文件不加载。
  */
 export function additionalRootsReport(
-  cfg: Pick<Config, "cwd" | "safeMode"> & { additionalDirs?: string[] },
+  cfg: Pick<Config, "cwd" | "safeMode" | "project"> & { additionalDirs?: string[] },
   activeNested: ReadonlyArray<{ path: string }>,
 ): string[] {
   const extras = cfg.additionalDirs ?? [];
