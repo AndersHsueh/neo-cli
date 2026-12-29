@@ -63,7 +63,7 @@ interface Waiter {
   resolve: () => void;
 }
 
-export interface WorkflowRunDeps {
+interface WorkflowRunDeps {
   confirm: (question: string, signal?: AbortSignal) => Promise<boolean>;
   runAgent: (job: WorkflowAgentJob) => Promise<SpawnResult>;
   now?: () => number;

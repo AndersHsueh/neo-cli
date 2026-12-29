@@ -20,7 +20,7 @@ export interface SpawnFn {
 }
 
 /** 真实执行器：用 Bun.spawn 跑一轮 neo -p。抽成函数便于单测注入。 */
-export const spawnOneshot: SpawnFn = async ({ cwd, args }) => {
+const spawnOneshot: SpawnFn = async ({ cwd, args }) => {
   const proc = Bun.spawn(args, {
     cwd,
     stdout: "pipe",
@@ -35,7 +35,7 @@ export const spawnOneshot: SpawnFn = async ({ cwd, args }) => {
   return { exitCode: code, output: `${out}\n${err}`.trim() };
 };
 
-export function neoEntryPath(): string {
+function neoEntryPath(): string {
   // daemon 由 `bun run src/index.ts` 启动，import.meta.dir 指向 src/automation。
   return resolve(import.meta.dir, "..", "index.ts");
 }

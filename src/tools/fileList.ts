@@ -18,14 +18,14 @@ import { join } from "node:path";
 import { isRealDir } from "../skills.ts";
 import { displayFromMain } from "../input/fileIndex.ts";
 
-export interface ListedFile {
+interface ListedFile {
   /** 相对搜索根的路径，统一用 "/" 分隔。 */
   rel: string;
   /** 绝对路径（拼接时已用 resolve，可直接读）。 */
   full: string;
 }
 
-export interface ListResult {
+interface ListResult {
   files: ListedFile[];
   backend: "git" | "walk";
   /** 枚举是否因 maxFiles 截断（只影响完整性提示，不影响匹配语义）。 */
@@ -33,7 +33,7 @@ export interface ListResult {
 }
 
 /** 单次检索枚举的文件数上限：防止极端仓库把内存与时间打爆。 */
-export const MAX_LIST_FILES = 20_000;
+const MAX_LIST_FILES = 20_000;
 
 /** fallback 遍历的深度上限（防软链环）。 */
 const MAX_WALK_DEPTH = 20;
@@ -55,7 +55,7 @@ async function gitList(root: string, maxFiles: number): Promise<string[] | null>
   }
 }
 
-export interface IgnoreRule {
+interface IgnoreRule {
   re: RegExp;
   negate: boolean;
   dirOnly: boolean;

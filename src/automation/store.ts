@@ -59,7 +59,7 @@ function tryLock(dir: string): boolean {
 }
 
 /** 跨进程互斥区。fn 必须同步（不 await），这样进程内也不会交错。 */
-export function withStateLock<T>(dir: string, fn: () => T): T {
+function withStateLock<T>(dir: string, fn: () => T): T {
   const sab = new Int32Array(new SharedArrayBuffer(4));
   const deadline = Date.now() + LOCK_TIMEOUT_MS;
   for (;;) {
@@ -143,7 +143,7 @@ export function newId(): string {
   return randomBytes(4).toString("hex");
 }
 
-export interface AddResult {
+interface AddResult {
   ok: true;
   automation: Automation;
 }

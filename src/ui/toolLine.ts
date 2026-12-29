@@ -18,7 +18,7 @@ import { c, displayWidth, truncate } from "./theme.ts";
 
 export type ToolLineStatus = "running" | "ok" | "partial" | "error";
 
-export interface ToolLineSegments {
+interface ToolLineSegments {
   name: string;
   args: string;
   /** 尾标：运行中的点 / ✓ / x / ✗ + 错误摘要。 */
@@ -156,7 +156,7 @@ export function cardSubject(name: string, argsPreview: string): string {
   return oneLine(value);
 }
 
-export interface ToolCardOptions {
+interface ToolCardOptions {
   name: string;
   /** 第二行原文（`cardSubject` 的结果）；空串 = 不出这一行。 */
   subject: string;

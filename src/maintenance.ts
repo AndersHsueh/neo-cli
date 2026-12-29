@@ -12,13 +12,13 @@ import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { toolTmpDir } from "./runtimeTmp.ts";
 
-export interface CleanupOptions {
+interface CleanupOptions {
   /** 超过该年龄才删（默认 7 天）。 */
   maxAgeMs?: number;
   now?: number;
 }
 
-export interface CleanupResult {
+interface CleanupResult {
   removedTmpFiles: number;
   removedMailboxDirs: string[];
   freedBytes: number;
@@ -37,7 +37,7 @@ function ageOf(path: string, now: number): number | null {
 }
 
 /** 清指定 tmp 目录下过期文件；返回删除数/释放字节。 */
-export function cleanupTmpFiles(
+function cleanupTmpFiles(
   dir: string,
   opts: CleanupOptions = {},
 ): { removed: number; freedBytes: number; errors: string[] } {

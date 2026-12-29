@@ -9,7 +9,7 @@ import { contentText, type Message } from "../llm.ts";
 import { renderMarkdown } from "./render.ts";
 import { c, truncate } from "./theme.ts";
 
-export interface TranscriptOptions {
+interface TranscriptOptions {
   /** 回放最近几轮（一个 user 消息起一轮），默认 3。 */
   turns?: number;
   /** 渲染宽度，默认 100。 */

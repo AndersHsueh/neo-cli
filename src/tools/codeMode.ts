@@ -27,14 +27,14 @@ import { ToolError, gateTool, notExecuted } from "./types.ts";
 export const CODE_MODE_TOOL_NAME = "run_js";
 
 /** 墙钟默认值：10 分钟（含审批等待）。 */
-export const CODE_MODE_TIMEOUT_MS = 10 * 60 * 1000;
+const CODE_MODE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** 被墙钟超时 abort 的信号。runScript 用它区分超时与 Ctrl+C。 */
 const timedOutSignals = new WeakSet<AbortSignal>();
 
 
 /** 开关环境变量。`=0` 在任何情况下都赢。 */
-export const CODE_MODE_ENV = "NEO_EXPERIMENTAL_CODE_MODE";
+const CODE_MODE_ENV = "NEO_EXPERIMENTAL_CODE_MODE";
 
 /**
  * 脚本里**不可见**的工具（即使主清单里有）。
@@ -43,7 +43,7 @@ export const CODE_MODE_ENV = "NEO_EXPERIMENTAL_CODE_MODE";
  *  - task / compact_ctx / ask_user / submit_plan / exit_plan_mode：派生、压缩宿主、
  *    TUI 提问与规划控制套在脚本里，审批与生命周期都说不清（P1 不做）。
  */
-export const CODE_MODE_EXCLUDED_TOOLS: readonly string[] = [
+const CODE_MODE_EXCLUDED_TOOLS: readonly string[] = [
   CODE_MODE_TOOL_NAME,
   "run_workflow",
   "task",
@@ -61,7 +61,7 @@ export const CODE_MODE_EXCLUDED_TOOLS: readonly string[] = [
  * 用户级路径与 loadConfig 共用 `userSettingsPath()`：只有实际载入的是那份文件时，
  * settings 里的 `experimental.code_mode: true` 才可能打开开关（工作区 settings 排在前面）。
  */
-export function codeModeEnabled(cfg: Config): boolean {
+function codeModeEnabled(cfg: Config): boolean {
   const env = (process.env[CODE_MODE_ENV] ?? "").trim();
   if (env === "0") return false;
   if (env === "1") return true;
@@ -99,7 +99,7 @@ export function codeModeVisibleForPrompt(cfg: Config, nonInteractive: boolean): 
  * = 本轮 `toolSpecsFor()` 的名字 + 已注册但尚未装入的 `mcp__*`（issue #68 的
  * 「直接点名即执行并装入」路径），去掉 run_js 自身与排除名单。
  */
-export function scriptToolNames(cfg: Config, visible: readonly string[]): string[] {
+function scriptToolNames(cfg: Config, visible: readonly string[]): string[] {
   const set = new Set(visible);
   for (const n of toolNames(cfg)) {
     if (n.startsWith("mcp__")) set.add(n);
@@ -133,7 +133,7 @@ type ScriptTools = Record<string, (args?: Record<string, unknown>) => Promise<un
  *
  * 注意：**不**在这里做输出截断 —— 截断统一由 dispatch → limitOutput 负责。
  */
-export async function runScript(
+async function runScript(
   code: string,
   ctx: ToolCtx,
   visibleNames: readonly string[],

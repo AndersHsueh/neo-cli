@@ -21,14 +21,14 @@ export const REWIND_TURN_QUESTION = "回滚到哪一轮之前？";
 export const REWIND_MODE_QUESTION = "回滚什么？";
 
 /** 模式选项（顺序固定：both 在最前，与 `/rewind` 默认值一致）。 */
-export const REWIND_MODES: ReadonlyArray<{ mode: RewindMode; label: string; hint: string }> = [
+const REWIND_MODES: ReadonlyArray<{ mode: RewindMode; label: string; hint: string }> = [
   { mode: "both", label: "代码 + 对话", hint: "默认" },
   { mode: "code", label: "只回滚代码", hint: "对话保留" },
   { mode: "conversation", label: "只回滚对话", hint: "文件保留" },
 ];
 
 /** 菜单项（与 ui/select.ts 的 SelectOption 同形，避免 composer 再转一次）。 */
-export interface RewindMenuItem<T> {
+interface RewindMenuItem<T> {
   label: string;
   hint?: string;
   value: T;

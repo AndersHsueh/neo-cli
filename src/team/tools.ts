@@ -24,7 +24,7 @@ import {
   type TeamFile,
 } from "./store.ts";
 
-export interface TeamDeps {
+interface TeamDeps {
   cfg: Config;
   /** 当前队长 session id（队友也用它定位自己所在队伍）。 */
   sessionId: string;

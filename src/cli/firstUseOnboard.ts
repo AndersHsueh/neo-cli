@@ -102,12 +102,12 @@ export function writeFirstUseSettings(path: string, raw: Record<string, unknown>
   chmodSync(path, 0o600);
 }
 
-export interface FirstUseChoice<T> {
+interface FirstUseChoice<T> {
   label: string;
   value: T;
 }
 
-export interface FirstUseIo {
+interface FirstUseIo {
   write(text: string): void;
   writeErr(text: string): void;
   ask(prompt: string): Promise<string>;
@@ -116,29 +116,29 @@ export interface FirstUseIo {
   confirmRetry(question: string): Promise<boolean>;
 }
 
-export interface ProbeModelsInput {
+interface ProbeModelsInput {
   baseUrl: string;
   apiKey: string;
   apiType: ProviderType;
 }
 
-export interface ProbeModelsResult {
+interface ProbeModelsResult {
   models: string[];
   maxOutputTokens: Record<string, number>;
 }
 
-export interface TestConnectivityInput extends ProbeModelsInput {
+interface TestConnectivityInput extends ProbeModelsInput {
   model: string;
 }
 
-export interface FirstUseServices {
+interface FirstUseServices {
   probeModels(input: ProbeModelsInput): Promise<ProbeModelsResult>;
   testConnectivity(input: TestConnectivityInput): Promise<{ ok: true } | { ok: false; error: string }>;
   settingsPath(): string;
   writeSettings(path: string, raw: Record<string, unknown>): void;
 }
 
-export type FirstUseResult =
+type FirstUseResult =
   | { ok: true; path: string }
   | { ok: false; exitCode: 2; reason: "cancelled" | "declined" | "exists" };
 
@@ -179,7 +179,7 @@ function makeProbeConfig(input: TestConnectivityInput & { maxTokens?: number }):
 }
 
 /** 复用 modelsRequests 的 /models 路径与头，加上与能力探测相同的超时。 */
-export async function probeOnboardModels(input: ProbeModelsInput): Promise<ProbeModelsResult> {
+async function probeOnboardModels(input: ProbeModelsInput): Promise<ProbeModelsResult> {
   const cfg = makeProbeConfig({ ...input, model: "onboard-probe" });
   const reqs = modelsRequests(cfg);
   let lastErr: unknown;
@@ -216,7 +216,7 @@ export async function probeOnboardModels(input: ProbeModelsInput): Promise<Probe
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr ?? "探测失败"));
 }
 
-export async function testOnboardConnectivity(
+async function testOnboardConnectivity(
   input: TestConnectivityInput,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {

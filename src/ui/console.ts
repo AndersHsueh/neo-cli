@@ -33,7 +33,7 @@ import { toolBurstSummary, toolPaneRows } from "./toolPane.ts";
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const MATRIX_FRAMES = ["ﾐ", "ﾋ", "ﾉ", "ﾘ", "ﾔ", "ｶ", "ﾁ", "ﾈ"];
 
-export type StreamKind = "reasoning" | "answer" | "tool-args";
+type StreamKind = "reasoning" | "answer" | "tool-args";
 
 /** 构造注入点：默认走真实 stdout/stdin，测试注入收集器。 */
 export interface ConsoleDeps {

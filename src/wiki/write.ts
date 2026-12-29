@@ -84,7 +84,7 @@ export function validatePageContent(content: string): string[] {
 const LINK_ALLOWED_NAMES = new Set(["INDEX", "index", "log", "AGENTS"]);
 
 /** 缺失目标的两种情形。 */
-export type LinkIssueKind = "missing" | "cross-layer";
+type LinkIssueKind = "missing" | "cross-layer";
 
 export interface LinkIssue {
   kind: LinkIssueKind;
@@ -98,7 +98,7 @@ export interface LinkIssue {
   message: string;
 }
 
-export interface LinkCheckResult {
+interface LinkCheckResult {
   issues: LinkIssue[];
   /** 本层存在的目标（已归一化）。 */
   resolved: string[];
@@ -113,7 +113,7 @@ function scopeLabel(scope: "project" | "user"): string {
  * 列出某层 pagesDir 下的主题页名（归一化后、不含 .md）。
  * 目录不存在返回空集（该层视为不存在）。
  */
-export function listPageNames(pagesDir: string | null | undefined): Set<string> {
+function listPageNames(pagesDir: string | null | undefined): Set<string> {
   const names = new Set<string>();
   if (!pagesDir || !existsSync(pagesDir)) return names;
   let files: string[] = [];
@@ -355,7 +355,7 @@ function escapeRe(s: string): string {
 /* 回填操作                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface WriteBackResult {
+interface WriteBackResult {
   action: "create" | "append";
   page: string;
   indexSynced: boolean;
@@ -478,7 +478,7 @@ export function writeBack(
 }
 
 /** 从页面内容提取摘要段的第一行非空文本，供 INDEX 一句话摘要用。 */
-export function extractFirstSummary(content: string): string {
+function extractFirstSummary(content: string): string {
   const m = /^## (?:摘要|Summary)\s*\n+([\s\S]*?)(?=\n## |\n> |$)/m.exec(content);
   const first = (m?.[1] ?? "").split("\n").map((l) => l.trim()).find((l) => l !== "");
   return first ?? "";

@@ -13,7 +13,7 @@ import {
   type SessionSearchScope,
 } from "./sessionSearch.ts";
 
-export function collectRunningIds(
+function collectRunningIds(
   currentId: string,
   isRunning: (id: string) => boolean,
 ): Set<string> {
@@ -59,7 +59,7 @@ export function buildResumeSelectOptions(opts: {
   });
 }
 
-export function previewResumeSession(ui: Console, id: string): void {
+function previewResumeSession(ui: Console, id: string): void {
   const f = loadSession(id);
   if (!f) {
     ui.info("预览：会话 " + id + " 无法加载");

@@ -22,7 +22,7 @@ export interface WatchTimers {
   clear: (t: unknown) => void;
 }
 
-export interface WatchFilesDeps {
+interface WatchFilesDeps {
   cwd: string;
   /** 轮询间隔，默认 1000ms。 */
   pollMs?: number;

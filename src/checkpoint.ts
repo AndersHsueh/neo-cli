@@ -28,7 +28,7 @@ const MANIFEST = "manifest.jsonl";
 const DEFAULT_MAX_ENTRIES = 100;
 const MAX_SNAPSHOT_BYTES = 2_000_000;
 
-export interface CheckpointEntry {
+interface CheckpointEntry {
   seq: number;
   /** 工具名：write_file / edit_file。 */
   op: string;
@@ -48,14 +48,14 @@ export interface CheckpointEntry {
   note?: string;
 }
 
-export interface UndoResult {
+interface UndoResult {
   entry: CheckpointEntry;
   /** content = 还原为快照内容；deleted = 删除新建文件；skipped = 无法恢复。 */
   restored: "content" | "deleted" | "skipped";
   reason?: string;
 }
 
-export interface CheckpointOptions {
+interface CheckpointOptions {
   cwd: string;
   sessionId: string;
   /** 备份根目录覆盖（测试/迁移用）；默认 <cwd>/.neo/backups/<sessionId>。 */

@@ -12,7 +12,7 @@ import type { Console } from "../ui/console.ts";
 import { c } from "../ui/theme.ts";
 
 /** 一次 shell 直通的授权结果。 */
-export type ShellVerdict = "allow" | "deny" | "plan";
+type ShellVerdict = "allow" | "deny" | "plan";
 
 /**
  * 只做授权，不执行。拆出来是为了让 TUI 能在**挂起输入框之前**把确认框画出来。

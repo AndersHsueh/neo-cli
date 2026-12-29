@@ -21,20 +21,20 @@ import { WORKFLOW_API_VERSION, type WorkflowSnapshot, type WorkflowUsage } from 
 /** 快照代数。只加字段，不改已有字段的意思。 */
 export const WORKFLOW_SNAPSHOT_VERSION = 1;
 
-export interface WorkflowSessionFlags {
+interface WorkflowSessionFlags {
   nonInteractive: boolean;
   isSubagent: boolean;
   planning: boolean;
 }
 
-export interface WorkflowProtocolControls {
+interface WorkflowProtocolControls {
   stop: boolean;
   pause: boolean;
   resume: boolean;
   save: boolean;
 }
 
-export interface WorkflowProtocolRun {
+interface WorkflowProtocolRun {
   id: string;
   status: WorkflowSnapshot["status"];
   origin: string;
@@ -51,16 +51,16 @@ export interface WorkflowProtocolRun {
   controls: WorkflowProtocolControls;
 }
 
-export interface WorkflowProtocolSnapshot {
+interface WorkflowProtocolSnapshot {
   v: typeof WORKFLOW_SNAPSHOT_VERSION;
   exposed: boolean;
   runs: WorkflowProtocolRun[];
   savedCommands: string[];
 }
 
-export type WorkflowProtocolAction = "stop" | "pause" | "resume" | "save";
+type WorkflowProtocolAction = "stop" | "pause" | "resume" | "save";
 
-export type WorkflowProtocolResult = { ok: true; id: string } | { ok: false; error: string };
+type WorkflowProtocolResult = { ok: true; id: string } | { ok: false; error: string };
 
 /** 关着、非交互、子代理、规划态：名字不出现。菜单用同一函数。 */
 export function workflowSavedCommandNames(cfg: Config, session: WorkflowSessionFlags): string[] {

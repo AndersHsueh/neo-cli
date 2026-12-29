@@ -19,7 +19,7 @@ export function workflowKeyLine(c: Composer): string | null {
   return key.label;
 }
 
-export function tryWorkflowKey(this: Composer, action: KeyAction): boolean {
+function tryWorkflowKey(this: Composer, action: KeyAction): boolean {
   if (action.type !== "workflow-key") return false;
   if (!workflowKeyLine(this)) return false;
   this.deps.onWorkflowKey?.();

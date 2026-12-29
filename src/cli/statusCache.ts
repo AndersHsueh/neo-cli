@@ -15,7 +15,7 @@
 /** 字段缓存窗口：500ms，与 repl.ctxUsage 既有节流口径一致。 */
 export const STATUS_FIELD_TTL_MS = 500;
 
-export interface ThrottledStatusFieldsDeps<TBranch> {
+interface ThrottledStatusFieldsDeps<TBranch> {
   getBranch: () => TBranch;
   ctxUsage: () => number;
   getProjectLabel?: () => string;
@@ -25,7 +25,7 @@ export interface ThrottledStatusFieldsDeps<TBranch> {
   ttlMs?: number;
 }
 
-export interface ThrottledStatusFields<TBranch> {
+interface ThrottledStatusFields<TBranch> {
   branch: () => TBranch;
   ctxUsage: () => number;
   projectLabel: () => string;

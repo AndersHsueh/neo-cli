@@ -12,17 +12,17 @@ import { realish } from "../worktree.ts";
 
 export const INSTRUCTION_FILE_NAMES = ["AGENTS.md", "NEO.md", ".neo.md", "CLAUDE.md"] as const;
 
-export const NESTED_AGENTS_MAX_BODY_CHARS = 4_000;
-export const NESTED_AGENTS_MAX_TOTAL_CHARS = 12_000;
+const NESTED_AGENTS_MAX_BODY_CHARS = 4_000;
+const NESTED_AGENTS_MAX_TOTAL_CHARS = 12_000;
 
-export interface InstructionFile {
+interface InstructionFile {
   path: string;
   dir: string;
   name: string;
   text: string;
 }
 
-export interface PermanentMemory {
+interface PermanentMemory {
   path: string;
   text: string;
   files: InstructionFile[];

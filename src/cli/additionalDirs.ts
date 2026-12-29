@@ -39,7 +39,7 @@ export function isFilesystemRoot(p: string): boolean {
   return resolve(p, "..") === resolve(p);
 }
 
-export type AddDirResolution = { ok: true; path: string } | { ok: false; error: string };
+type AddDirResolution = { ok: true; path: string } | { ok: false; error: string };
 
 /**
  * 解析并校验一个候选目录：相对 `base`，`~` 展开；必须已存在且是目录（symlink 到目录可以，

@@ -69,7 +69,7 @@ export function projectSkillsDir(cfg: Config): string {
  * 全局技能软链的落地目录：始终是当前 cfg.cwd（隔离子代理是自己的 worktree）。
  * 不得写到 discoveryCwd（父主根的 skills/）——那会改到父树、还可能把它弄脏。
  */
-export function skillLinkDir(cfg: Config): string {
+function skillLinkDir(cfg: Config): string {
   return join(cfg.cwd, "skills");
 }
 
@@ -613,7 +613,7 @@ export function buildSkillSlashPrompt(opts: {
 }
 
 /** `/技能名` 只读解析的结果。 */
-export type SlashSkillResult =
+type SlashSkillResult =
   | { ok: true; meta: SkillMeta; body: string; files: string[]; createdLink: boolean }
   | { ok: false; reason: "invalid" | "not_found"; message: string; available: string[] };
 

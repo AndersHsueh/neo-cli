@@ -12,9 +12,9 @@ import type { ShellConfig } from "../shell.ts";
 import type { VoiceBackend } from "./config.ts";
 import { runVoiceCommand, type VoiceSpawn } from "./exec.ts";
 
-export type TranscribeResult = { ok: true; text: string } | { ok: false; error: string };
+type TranscribeResult = { ok: true; text: string } | { ok: false; error: string };
 
-export interface TranscribeDeps {
+interface TranscribeDeps {
   shellConfig?: ShellConfig;
   spawn?: VoiceSpawn;
   fetch?: typeof fetch;

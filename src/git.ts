@@ -4,7 +4,7 @@
  * 状态条只关心「当前分支」；会话中途切分支不在本版范围，所以按 cwd 缓存一次。
  * spawn 可注入：单测用真临时仓库，不依赖当前工作目录。
  */
-export interface GitDeps {
+interface GitDeps {
   /** 执行 git 命令并返回 stdout；失败返回 null。 */
   exec?: (args: string[], cwd: string) => string | null;
 }

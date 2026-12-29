@@ -23,7 +23,7 @@ export interface CompiledSchema {
   errors(value: unknown): string;
 }
 
-export type LoadSchemaResult =
+type LoadSchemaResult =
   | { ok: true; schema: CompiledSchema }
   | { ok: false; error: string };
 
@@ -105,7 +105,7 @@ const SINGLE_FENCE_RE = /^```[ \t]*(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n?```$/;
  * 整段 `JSON.parse`（允许前后空白）；失败时仅当全文是单个 ```json / ``` 围栏时再解一次。
  * 围栏外还有叙述、多个围栏、半段 JSON 一律返回 null（交给回喂）。
  */
-export function extractJsonValue(answer: string): { ok: true; value: unknown } | { ok: false } {
+function extractJsonValue(answer: string): { ok: true; value: unknown } | { ok: false } {
   const whole = answer.trim();
   if (whole === "") return { ok: false };
   try {
@@ -122,7 +122,7 @@ export function extractJsonValue(answer: string): { ok: true; value: unknown } |
   }
 }
 
-export type SchemaCheck =
+type SchemaCheck =
   | { ok: true; value: unknown }
   | { ok: false; diagnostic: string };
 

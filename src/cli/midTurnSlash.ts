@@ -8,7 +8,7 @@
  *
  * 同名命令按参数形态分类，不按命令名一刀切。
  */
-export type MidTurnSlashPolicy = "interrupt" | "immediate" | "defer";
+type MidTurnSlashPolicy = "interrupt" | "immediate" | "defer";
 
 /** 只读查看：立即执行、不打断。带会改状态的子命令时不要放这里。 */
 const IMMEDIATE = new Set([

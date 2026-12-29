@@ -12,7 +12,7 @@ import { detectRepo } from "../worktree.ts";
 import { builtinOutputStyles, isBuiltinOutputStyleName } from "./builtin.ts";
 import type { DiscoverResult, OutputStyle } from "./types.ts";
 
-export interface DiscoverOptions {
+interface DiscoverOptions {
   cwd: string;
   home: string;
 }
@@ -73,7 +73,7 @@ function parseBool(raw: string | undefined): boolean | undefined {
  * 拆 frontmatter。解析失败（未闭合等）时字段为空，正文仍用整份文件。
  * force-for-plugin 与未知字段忽略。
  */
-export function splitStyleFrontmatter(raw: string): {
+function splitStyleFrontmatter(raw: string): {
   fields: Record<string, string>;
   body: string;
   failed: boolean;
@@ -104,7 +104,7 @@ export function splitStyleFrontmatter(raw: string): {
   return { fields, body: lines.slice(end + 1).join("\n"), failed: false };
 }
 
-export function styleNameFromPath(absPath: string): string {
+function styleNameFromPath(absPath: string): string {
   return basename(absPath).replace(/\.md$/i, "");
 }
 

@@ -185,7 +185,7 @@ function versionOf(deps: ReturnType<typeof resolveDeps>, path: string): string |
 /* 静态探测                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface ProbeStaticOptions {
+interface ProbeStaticOptions {
   cwd: string;
   home?: string;
   /** 不传则 getShell()（生产路径）；测试可注入。 */
@@ -304,7 +304,7 @@ function detectTimezone(): string | null {
 /* 动态探测                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface ProbeDynamicOptions {
+interface ProbeDynamicOptions {
   cwd: string;
   deps?: ProbeDeps;
 }
@@ -392,7 +392,7 @@ export function isSnapshotFresh(snap: EnvStatic, ttlHours: number, nowMs = Date.
 /* 组合入口                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface LoadEnvOptions {
+interface LoadEnvOptions {
   /** 是否允许落盘（交互式 true；-p / 非交互 false）。 */
   persist: boolean;
   /** 忽略 TTL 强制重采。 */
@@ -404,7 +404,7 @@ export interface LoadEnvOptions {
   cfg?: Config;
 }
 
-export interface LoadedEnv {
+interface LoadedEnv {
   snapshot: EnvSnapshot;
   /** 快照文件路径（persist=false 时仍返回理论路径，供 /env 展示）。 */
   snapshotPath: string;

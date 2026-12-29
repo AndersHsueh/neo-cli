@@ -5,7 +5,7 @@
  * 菜单条目和 prompts/get 结果的文本化，方便单测直接驱动。
  */
 /** list 跟页上限：到顶就截断并告警，避免不诚实的 cursor 把启动拖死。 */
-export const MAX_LIST_PAGES = 20;
+const MAX_LIST_PAGES = 20;
 
 export interface McpResourceInfo {
   uri: string;
@@ -38,7 +38,7 @@ export interface McpResourceReadResult {
   uri?: string;
 }
 
-export interface McpPromptMessage {
+interface McpPromptMessage {
   role?: string;
   content?: unknown;
 }

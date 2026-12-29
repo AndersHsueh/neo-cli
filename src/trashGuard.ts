@@ -36,11 +36,11 @@ function sourceDir(): string {
   return join(import.meta.dir, "trash-guard");
 }
 
-export function trashGuardRoot(): string {
+function trashGuardRoot(): string {
   return join(toolTmpDir(), "trash-guard");
 }
 
-export function trashGuardBin(): string {
+function trashGuardBin(): string {
   return join(trashGuardRoot(), "bin");
 }
 
@@ -63,7 +63,7 @@ function installFile(src: string, dest: string, mode: number): void {
 }
 
 /** 把守卫脚本落到运行时目录。失败抛错，调用方不得改回直接删除。 */
-export function ensureTrashGuardInstalled(): { root: string; bin: string } {
+function ensureTrashGuardInstalled(): { root: string; bin: string } {
   const srcRoot = sourceDir();
   const root = trashGuardRoot();
   const bin = trashGuardBin();
@@ -84,19 +84,19 @@ function fishQuote(value: string): string {
 }
 
 /** 用户原文上限，避免把几十 KB 粘贴塞进命令行触发 ARG_MAX。 */
-export const USER_TEXT_LIMIT = 4096;
+const USER_TEXT_LIMIT = 4096;
 
-export function clipUserText(text: string): string {
+function clipUserText(text: string): string {
   return text.length <= USER_TEXT_LIMIT ? text : text.slice(0, USER_TEXT_LIMIT);
 }
 
-export interface GuardWrapInput {
+interface GuardWrapInput {
   command: string;
   kind: ShellKind;
   userText?: string;
 }
 
-export interface GuardWrapResult {
+interface GuardWrapResult {
   command: string;
   env: Record<string, string>;
 }

@@ -13,7 +13,7 @@
  */
 import { fitAfterPrefix } from "./ui/theme.ts";
 
-export type LoopMode = "interval" | "self";
+type LoopMode = "interval" | "self";
 
 export interface LoopSpec {
   mode: LoopMode;
@@ -49,7 +49,7 @@ export function parseInterval(text: string): number | null {
   return Math.round(ms);
 }
 
-export type ParsedLoopCommand =
+type ParsedLoopCommand =
   | { kind: "status" }
   | { kind: "stop" }
   | { kind: "start"; spec: LoopSpec; warning?: string }
@@ -126,12 +126,12 @@ export function formatLoopStatus(state: LoopState | null, now: number, width?: n
   return lines;
 }
 
-export interface LoopTimers {
+interface LoopTimers {
   set: (fn: () => void, ms: number) => unknown;
   clear: (t: unknown) => void;
 }
 
-export interface LoopSchedulerOptions {
+interface LoopSchedulerOptions {
   /** 尝试把一拍注入会话；返回 false = 忙碌/队列非空，这一拍丢弃。 */
   enqueue: (prompt: string) => boolean;
   /** 定时器注入（测试用假时钟）。 */

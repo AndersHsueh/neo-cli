@@ -257,7 +257,7 @@ export function noteInbound(
 /* 有效状态派生（纯函数）                                              */
 /* ------------------------------------------------------------------ */
 
-export interface EffectiveOpts {
+interface EffectiveOpts {
   alive: boolean;
   nowMs: number;
   cfg: Pick<MailboxConfig, "deadAfterMs" | "staleAfterMs">;

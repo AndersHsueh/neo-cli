@@ -27,7 +27,7 @@ import { PLAN_ONLY_TOOL_NAMES, TOOL_NAMES_EXCLUDED_FOR_SUBAGENT, toolNames } fro
 /** 与技能名同一套白名单：小写字母 / 数字 / 连字符，且不以连字符开头。 */
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
-export type AgentSource = "project-neo" | "project-claude" | "user-neo" | "user-claude";
+type AgentSource = "project-neo" | "project-claude" | "user-neo" | "user-claude";
 
 export interface NamedAgent {
   name: string;
@@ -45,7 +45,7 @@ export interface NamedAgent {
   isolation?: string;
 }
 
-export interface AgentDiscovery {
+interface AgentDiscovery {
   agents: NamedAgent[];
   warnings: string[];
 }
@@ -59,15 +59,15 @@ export function agentsStore(cfg: Config): string {
   return cfg.agentsStore || join(userHome(), ".neo", "agents");
 }
 
-export function projectAgentsDir(cfg: Config): string {
+function projectAgentsDir(cfg: Config): string {
   return join(cfg.cwd, ".neo", "agents");
 }
 
-export function projectClaudeAgentsDir(cfg: Config): string {
+function projectClaudeAgentsDir(cfg: Config): string {
   return join(cfg.cwd, ".claude", "agents");
 }
 
-export function userClaudeAgentsDir(): string {
+function userClaudeAgentsDir(): string {
   return join(userHome(), ".claude", "agents");
 }
 
@@ -85,7 +85,7 @@ export function describeAgentSource(source: AgentSource): string {
 }
 
 /** Claude 工具名 → neo 工具名的小对照表。未知名只告警并丢弃，绝不默许放行。 */
-export const CLAUDE_TOOL_ALIASES: Readonly<Record<string, string>> = {
+const CLAUDE_TOOL_ALIASES: Readonly<Record<string, string>> = {
   Read: "read_file",
   Write: "write_file",
   Edit: "edit_file",
@@ -97,7 +97,7 @@ export const CLAUDE_TOOL_ALIASES: Readonly<Record<string, string>> = {
 
 const TIER_NAMES = new Set(["fast", "balanced", "default", "deep", "deep_reasoning", "inherit"]);
 
-export type AgentModelResolution =
+type AgentModelResolution =
   | { kind: "inherit" }
   | { kind: "tier"; tier: ModelTier }
   | { kind: "model"; model: string }
@@ -130,7 +130,7 @@ export function resolveAgentModel(raw: string | undefined, cfg: Config): AgentMo
 /* frontmatter                                                         */
 /* ------------------------------------------------------------------ */
 
-export interface AgentFrontmatter {
+interface AgentFrontmatter {
   fields: Record<string, string>;
   tools?: string[];
   body: string;
@@ -223,7 +223,7 @@ export function parseAgentMarkdown(content: string): AgentFrontmatter {
   };
 }
 
-export interface ResolvedTools {
+interface ResolvedTools {
   names?: string[];
   warnings: string[];
 }

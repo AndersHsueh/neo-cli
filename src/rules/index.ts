@@ -22,7 +22,7 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 export const RULE_DIRS = [".neo/rules", ".claude/rules"] as const;
 
 /** 单条规则的正文上限（字符）。 */
-export const RULE_MAX_BODY_CHARS = 4_000;
+const RULE_MAX_BODY_CHARS = 4_000;
 /** 每会话规则总长上限（与 AGENTS.md 分开计量）。 */
 export const RULE_MAX_ALWAYS_ON_CHARS = 16_000;
 /** 一轮 scoped 规则总长上限。 */

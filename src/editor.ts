@@ -18,13 +18,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /** 编辑器来源的环境变量（只读这两个，不读别的）。 */
-export interface EditorEnv {
+interface EditorEnv {
   VISUAL?: string | undefined;
   EDITOR?: string | undefined;
 }
 
 /** 解析出的编辑器命令（argv，不含文件路径）。 */
-export type EditorArgv = string[];
+type EditorArgv = string[];
 
 /**
  * 从环境变量解析编辑器命令。
@@ -80,9 +80,9 @@ export function splitEditorCommand(command: string): string[] {
 }
 
 /** 打开编辑器后的两种结局。 */
-export type EditResult = { ok: true; text: string } | { ok: false; error: string };
+type EditResult = { ok: true; text: string } | { ok: false; error: string };
 
-export interface EditInEditorOptions {
+interface EditInEditorOptions {
   /** 当前输入框内容（写进临时文件给编辑器）。 */
   initial: string;
   /** 编辑器来源环境（注入便于测试）。 */

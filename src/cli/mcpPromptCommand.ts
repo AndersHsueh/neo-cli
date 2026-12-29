@@ -8,7 +8,7 @@ import { formatMcpPromptResult, type McpPromptInfo } from "../mcp/catalog.ts";
 import type { CommandContext } from "./commandContext.ts";
 import { matchingMcpSkills } from "./mcpSkillCommand.ts";
 
-export type McpPromptEntry = McpPromptInfo & { server: string };
+type McpPromptEntry = McpPromptInfo & { server: string };
 
 function promptList(ctx: CommandContext): McpPromptEntry[] {
   if (ctx.cfg.safeMode) return [];
@@ -19,7 +19,7 @@ function norm(s: string): string {
   return s.toLowerCase();
 }
 
-export function matchingMcpPrompts(name: string, prompts: McpPromptEntry[]): McpPromptEntry[] {
+function matchingMcpPrompts(name: string, prompts: McpPromptEntry[]): McpPromptEntry[] {
   const colon = name.indexOf(":");
   if (colon > 0) {
     const server = name.slice(0, colon);

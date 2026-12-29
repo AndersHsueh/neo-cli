@@ -146,7 +146,7 @@ export const ENV_BLOCK_END = "<!-- neo:env:end -->";
 const FINGERPRINT_RE = /<!-- neo:env:fingerprint:([0-9a-f]+) -->/;
 
 /** 指纹只取「变了才值得记 log」的关键字段：机器/OS/shell。 */
-export function envFingerprint(snap: EnvSnapshot): string {
+function envFingerprint(snap: EnvSnapshot): string {
   const s = snap.static;
   return createHash("sha256")
     .update(`${s.machineKey}|${s.os.platform}|${s.os.release}|${s.shell.path}|${s.shell.kind}`)
@@ -154,7 +154,7 @@ export function envFingerprint(snap: EnvSnapshot): string {
     .slice(0, 12);
 }
 
-export function envPageSummary(snap: EnvSnapshot): string {
+function envPageSummary(snap: EnvSnapshot): string {
   const s = snap.static;
   return (
     `本机环境快照（自动生成）：${s.os.pretty} · ${shellKindLabel(s.shell.kind)} · ` +
@@ -166,7 +166,7 @@ function mdCell(v: string): string {
   return v.replace(/\|/g, "\\|").replace(/\n/g, " ");
 }
 
-export interface EnvPageRender {
+interface EnvPageRender {
   summary: string;
   /** 生成块（含 start/end 标记与指纹）。 */
   block: string;

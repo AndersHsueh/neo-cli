@@ -14,7 +14,7 @@ export function instruction(raw: string): string {
     .replace(/\s+/g, " ").trim();
 }
 
-export interface Prediction {
+interface Prediction {
   tier: ModelTier;
   reason: string;
   uncertain: boolean;

@@ -52,7 +52,7 @@ export function effectivePermissionMode(
 }
 
 /** 规划态的一步。 */
-export interface PlanStep {
+interface PlanStep {
   title: string;
   detail?: string;
 }
@@ -66,7 +66,7 @@ export interface PlanDraft {
   files: string[];
 }
 
-export type PlanPhase = "clarify" | "proposed" | "implementing";
+type PlanPhase = "clarify" | "proposed" | "implementing";
 
 export interface PlanSnapshot {
   phase: PlanPhase;

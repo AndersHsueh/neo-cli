@@ -19,10 +19,10 @@ export const DEFAULT_MAX_MINUTES = 30;
 /** 墙钟上限夹紧上界（分钟）。 */
 export const MAX_MAX_MINUTES = 240;
 /** 驱动轮次默认值（与 `/drive` 同口径）。 */
-export const DEFAULT_MAX_ROUNDS = 5;
+const DEFAULT_MAX_ROUNDS = 5;
 
 /** 解析后的 `-p --drive` 规格。 */
-export interface OneShotDriveSpec {
+interface OneShotDriveSpec {
   /** 检查命令；空串 = 没有检查命令（只靠 judge）。 */
   check: string;
   /** 模型判断标准；不给 = 不启用模型判断。 */
@@ -33,14 +33,14 @@ export interface OneShotDriveSpec {
   maxMinutes: number;
 }
 
-export interface ParsedDriveArgs {
+interface ParsedDriveArgs {
   ok: true;
   spec: OneShotDriveSpec;
   /** 是否显式给了 `-y`（无人值守必须为 true）。 */
   autoApprove: boolean;
 }
 
-export interface DriveArgsError {
+interface DriveArgsError {
   ok: false;
   error: string;
 }

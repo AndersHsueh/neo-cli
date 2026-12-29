@@ -13,7 +13,7 @@ import { fitAfterPrefix } from "../ui/theme.ts";
 import { describeSchedule, nextRunAfter } from "./schedule.ts";
 import type { Automation, AutomationRun, AutomationState } from "./types.ts";
 
-export type ParsedAutomationCommand =
+type ParsedAutomationCommand =
   | { kind: "list" }
   | { kind: "help" }
   | {

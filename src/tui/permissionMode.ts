@@ -13,10 +13,10 @@
  */
 import { c, type palette } from "../ui/theme.ts";
 
-export type PermissionModeName = "ask" | "auto-edit" | "auto-all" | "plan";
+type PermissionModeName = "ask" | "auto-edit" | "auto-all" | "plan";
 
 /** 循环顺序（`/mode` 的四个档位）。 */
-export const MODE_CYCLE: readonly PermissionModeName[] = ["ask", "auto-edit", "auto-all", "plan"];
+const MODE_CYCLE: readonly PermissionModeName[] = ["ask", "auto-edit", "auto-all", "plan"];
 
 /** 读入别名 → 规范名。edit / yolo 不用于显示。 */
 const ALIASES: Record<string, PermissionModeName> = {
@@ -47,7 +47,7 @@ export function cycleMode(current: string | undefined | null): PermissionModeNam
   return MODE_CYCLE[(i + 1) % MODE_CYCLE.length] as PermissionModeName;
 }
 
-export type AccentRole = keyof typeof palette;
+type AccentRole = keyof typeof palette;
 
 /**
  * 输入框横线强调色：
@@ -57,7 +57,7 @@ export type AccentRole = keyof typeof palette;
  *  - auto-all（读入别名 yolo）：red
  *  - 其余（ask / 未知）：dimGreen —— 与旧外观（`c.dim`）一致，默认观感不变
  */
-export function accentRole(mode: string | undefined | null, shellMode: boolean, planning = false): AccentRole {
+function accentRole(mode: string | undefined | null, shellMode: boolean, planning = false): AccentRole {
   if (shellMode) return "amber";
   // 规划工作流生效权限也是 plan，横线用同一套 cyan，和 /mode plan 只读闸门同色。
   if (planning) return "cyan";

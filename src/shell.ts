@@ -56,7 +56,7 @@ export interface ShellSpec {
   warnings: string[];
 }
 
-export interface ResolveShellDeps {
+interface ResolveShellDeps {
   platform?: NodeJS.Platform;
   env?: Record<string, string | undefined>;
   /** 路径是否为可执行文件；默认 fs.access(X_OK)+isFile()。 */
@@ -253,7 +253,7 @@ export function shellArgv(spec: ShellSpec, command: string): string[] {
   return [spec.path, ...spec.args, command];
 }
 
-export interface ShellInvocation {
+interface ShellInvocation {
   argv: string[];
   /** 传给 Bun.spawn 的环境（登录 POSIX shell 会注入 NEO_INHERITED_PATH）。 */
   env: Record<string, string | undefined>;

@@ -127,7 +127,7 @@ import {
 export type ComposerStatus = Omit<StatusSnapshot, "width" | "queueCount">;
 
 /** 粘贴折叠阈值（与 settings.json 的 paste.fold_* 对齐）。 */
-export interface ComposerPasteConfig {
+interface ComposerPasteConfig {
   foldLines: number;
   foldChars: number;
 }
@@ -226,7 +226,7 @@ export interface ComposerDeps {
   onWorkflowKey?: () => void;
 }
 
-export interface SelectSession {
+interface SelectSession {
   question: string;
   options: SelectOption<unknown>[];
   state: SelectState;
@@ -243,7 +243,7 @@ export interface SelectSession {
   };
 }
 
-export interface AskState {
+interface AskState {
   question: string;
   buf: TextBuffer;
   resolve: (v: string) => void;
@@ -269,7 +269,7 @@ export interface AskUserSession {
  * 打开时把输入框草稿整份存进 `draft`（Esc/无匹配取消时原样还原），之后输入框正文
  * 变成「预览区」：每次查询变化或再按 Ctrl+R 都重写 `composer.buf`。
  */
-export interface HistorySearchSession {
+interface HistorySearchSession {
   /** 打开检索前的草稿快照（文本/光标/附件/shell 模式）。 */
   draft: { text: string; cursor: number; attachments: unknown[]; shellMode: boolean };
   /** 检索查询（子串、区分大小写；空 = 匹配全部）。 */
@@ -281,7 +281,7 @@ export interface HistorySearchSession {
 }
 
 /** Ctrl+S 草稿暂存槽（issue #74，单槽）。 */
-export interface StashSlot {
+interface StashSlot {
   text: string;
   cursor: number;
   attachments: unknown[];
@@ -304,7 +304,7 @@ export interface ComposedFrame {
 
 export const INPUT_VIEWPORT = 8;
 export const DOUBLE_CTRL_C_MS = 2000;
-export const NOTICE_DEFAULT_MS = 1800;
+const NOTICE_DEFAULT_MS = 1800;
 
 export class Composer {
   readonly buf = new TextBuffer();

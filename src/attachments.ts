@@ -10,7 +10,7 @@
  * 规避 bun test 单进程模块表共享的污染问题（踩坑 #6 同源教训）。
  */
 
-export interface TextAttachment {
+interface TextAttachment {
   kind: "text";
   /** 精确 chip 串，如 `[Pasted text #1 +3 lines]`。 */
   chip: string;
@@ -20,7 +20,7 @@ export interface TextAttachment {
   lines: number;
 }
 
-export interface ImageAttachment {
+interface ImageAttachment {
   kind: "image";
   /** 精确 chip 串，如 `[Image #1]`。 */
   chip: string;
@@ -44,7 +44,7 @@ export function makeTextAttachment(n: number, content: string): TextAttachment {
 }
 
 /** 生成图片 chip 串（纯函数）。 */
-export function makeImageChip(n: number): string {
+function makeImageChip(n: number): string {
   return `[Image #${n}]`;
 }
 

@@ -18,16 +18,16 @@ import { fileURLToPath } from "node:url";
 import type { WikiLayout } from "./paths.ts";
 import { lastIngestDate } from "./write.ts";
 
-export type IngestMode = "full" | "incremental";
+type IngestMode = "full" | "incremental";
 
-export interface IngestState {
+interface IngestState {
   /** 上次 ingest 完成时间（ISO）。 */
   lastRunAt: string;
   /** 上次 ingest 时的 raw 文件清单（相对 raw/ 的路径）。 */
   lastRawFiles: string[];
 }
 
-export interface IngestPlan {
+interface IngestPlan {
   mode: IngestMode;
   /** 判定理由（给用户看）。 */
   reason: string;

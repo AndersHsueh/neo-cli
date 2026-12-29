@@ -229,7 +229,7 @@ ${envText ? `${envText}\n` : ""}${treeText}${repoMapText}
  *  - 用户级：~/.neo/wiki/wiki/INDEX.md，最多 20 条。
  * 两库都不存在时返回空串（不输出该节）。零 LLM、纯文件读。
  */
-export function buildWikiIndexSection(cfg: Config): string {
+function buildWikiIndexSection(cfg: Config): string {
   const project = readTopics(resolveProjectMemoryLayout(cfg.cwd), 40);
   // 兼容测试里的部分 Config（无 memory 段）：无配置即视为无用户库
   const userRoot = cfg.memory?.scopeMode === "project" ? undefined : cfg.memory?.userWikiDir;

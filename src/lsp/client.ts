@@ -19,7 +19,7 @@ export interface LspDiagnostic {
   code?: string | number;
 }
 
-export interface LspClientOptions {
+interface LspClientOptions {
   name: string;
   command: string;
   args?: string[];

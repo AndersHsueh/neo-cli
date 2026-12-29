@@ -17,7 +17,7 @@
 import type { McpRpc } from "./jsonrpc.ts";
 import { parseSseBlocks, type JsonRpcResponse } from "./sseParse.ts";
 
-export interface SseRpcOptions {
+interface SseRpcOptions {
   /** GET 长连接地址（配置里的 `url`）。 */
   url: string;
   /** 额外请求头（鉴权等）。 */

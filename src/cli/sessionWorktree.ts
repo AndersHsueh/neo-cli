@@ -31,13 +31,13 @@ import {
   worktreeRoot,
 } from "../worktree.ts";
 
-export const WORKTREE_SUBCOMMAND_HINT = "可用：list | create <name> | enter <name> | exit | remove <name> [--force]";
-export const NOT_ISOLATED_MESSAGE =
+const WORKTREE_SUBCOMMAND_HINT = "可用：list | create <name> | enter <name> | exit | remove <name> [--force]";
+const NOT_ISOLATED_MESSAGE =
   "当前不在托管 worktree 会话里（启动时未用 --worktree，也未 /worktree create|enter；/cd 到 worktree 路径不算进入）";
-export const WORKTREE_CLEARED_NOTE = "（换主根会清空额外根；/cd - 与 /worktree exit 都不恢复）";
+const WORKTREE_CLEARED_NOTE = "（换主根会清空额外根；/cd - 与 /worktree exit 都不恢复）";
 
 /** p 是否在 dir 之内（含 dir 本身）；两边先 canonicalize，用 relative 判包含，不用字符串前缀。 */
-export function isPathWithin(dir: string, p: string): boolean {
+function isPathWithin(dir: string, p: string): boolean {
   const d = canonicalize(dir);
   const x = canonicalize(p);
   if (d === x) return true;
@@ -70,7 +70,7 @@ export function worktreeSwitchBusyReason(opts: {
 }
 
 /** 换根依赖 + 闸门输入（工具宿主与斜杠共用）。 */
-export interface SessionWorktreeDeps extends CwdSwitchDeps {
+interface SessionWorktreeDeps extends CwdSwitchDeps {
   turnActive?: boolean;
   wikiRunning?: boolean;
   backgroundTasks?: Array<{ status: string; kind?: string }>;
@@ -80,7 +80,7 @@ export interface SessionWorktreeDeps extends CwdSwitchDeps {
 /* 进入 / 退出                                                          */
 /* ------------------------------------------------------------------ */
 
-export type EnterResult =
+type EnterResult =
   | {
       ok: true;
       unchanged: boolean;
@@ -96,7 +96,7 @@ export type EnterResult =
     }
   | { ok: false; error: string; notExecuted?: boolean };
 
-export interface EnterOptions {
+interface EnterOptions {
   fromTool?: boolean;
   /** 工具入口：在真正动手前过审批/PreToolUse。creating=true 时按写操作审批。返回非 null = 不执行。 */
   gate?: (creating: boolean) => Promise<string | null>;
@@ -213,12 +213,12 @@ export async function enterSessionWorktree(
   };
 }
 
-export type ExitResult =
+type ExitResult =
   | { ok: true; name: string; path: string; cwd: string; cleared: string[]; warnings: string[] }
   | { ok: false; error: string; notExecuted?: boolean };
 
 /** `/worktree exit` 与 `exit_worktree`：退回 isolation origin，清绑定；永不删树、不删分支。 */
-export async function exitSessionWorktree(
+async function exitSessionWorktree(
   deps: SessionWorktreeDeps,
   opts: { fromTool?: boolean; gate?: () => Promise<string | null> } = {},
 ): Promise<ExitResult> {
@@ -259,7 +259,7 @@ export async function exitSessionWorktree(
 }
 
 /** 成功反馈（斜杠与工具共用文案）。第一行是结论。 */
-export function formatEnterLines(r: Extract<EnterResult, { ok: true }>): string[] {
+function formatEnterLines(r: Extract<EnterResult, { ok: true }>): string[] {
   if (r.unchanged) {
     return [`当前主根已在 worktree ${r.name} 内（${r.cwd}），未移动、未刷新。`];
   }
@@ -272,7 +272,7 @@ export function formatEnterLines(r: Extract<EnterResult, { ok: true }>): string[
   return lines;
 }
 
-export function formatExitLines(r: Extract<ExitResult, { ok: true }>): string[] {
+function formatExitLines(r: Extract<ExitResult, { ok: true }>): string[] {
   return [
     `已退出 worktree ${r.name} → 主根 ${r.cwd}`,
     `树与分支 ${worktreeBranch(r.name)} 保留在 ${r.path}（删除用 /worktree remove ${r.name}）`,

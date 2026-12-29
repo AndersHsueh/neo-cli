@@ -27,12 +27,12 @@ import {
   renderEnvPage,
 } from "./render.ts";
 
-export const ENV_PAGE_NAME = "环境.md";
+const ENV_PAGE_NAME = "环境.md";
 
 const SUMMARY_HEADING_RE = /^## (?:摘要|Summary)\s*$/m;
 const DATE_STAMP_RE = /(最后更新|Last updated)(：|:)\s*\d{4}-\d{2}-\d{2}/;
 
-export interface EnvPageMergeResult {
+interface EnvPageMergeResult {
   content: string;
   previousFingerprint: string | null;
   /** 是否命中已有生成块（否则是追加）。 */
@@ -104,7 +104,7 @@ export function mergeEnvPage(
   return { content: out.endsWith("\n") ? out : `${out}\n`, previousFingerprint, replacedBlock };
 }
 
-export interface EnvPageSyncResult {
+interface EnvPageSyncResult {
   action: "created" | "updated" | "unchanged";
   pagePath: string;
   logged: boolean;

@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 import { WORKFLOW_API_VERSION } from "./types.ts";
 
-export interface SavedWorkflow {
+interface SavedWorkflow {
   apiVersion: number;
   name: string;
   source: string;
@@ -37,7 +37,7 @@ export function saveWorkflowFile(workflow: SavedWorkflow): { ok: true; path: str
   return { ok: true, path };
 }
 
-export type LoadWorkflowResult =
+type LoadWorkflowResult =
   | { ok: true; workflow: SavedWorkflow }
   | { ok: false; missing: true }
   | { ok: false; missing?: false; error: string };

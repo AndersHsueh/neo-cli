@@ -11,7 +11,7 @@ import { emptyHooksConfig } from "../hooks/types.ts";
 /** 启动与 /hooks /mcp /skills /agents /context 共用的提示原文。 */
 export const SAFE_MODE_NOTICE = "当前为干净配置，自定义项未加载";
 
-export function isSafeModeEnvValue(raw: string | undefined): boolean {
+function isSafeModeEnvValue(raw: string | undefined): boolean {
   if (raw === undefined) return false;
   const v = raw.trim().toLowerCase();
   return v === "1" || v === "true" || v === "yes";

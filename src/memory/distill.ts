@@ -36,7 +36,7 @@ export interface DistillOp {
   supersedes?: string;
 }
 
-export interface DistillInput {
+interface DistillInput {
   record: TurnRecord;
   inventory: MemoryInventoryItem[];
   maxOps: number;
@@ -44,12 +44,12 @@ export interface DistillInput {
   minInferredConfidence: number;
 }
 
-export interface DroppedOp {
+interface DroppedOp {
   index: number;
   reason: string;
 }
 
-export interface ValidateResult {
+interface ValidateResult {
   ops: DistillOp[];
   dropped: DroppedOp[];
 }

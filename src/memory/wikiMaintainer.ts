@@ -54,7 +54,7 @@ export const WIKI_WORKER_TOOLS: readonly string[] = [
 ];
 
 /** worker 墙钟上限（5 分钟）：超时按失败降级，不重试。 */
-export const WIKI_WORKER_TIMEOUT_MS = 300_000;
+const WIKI_WORKER_TIMEOUT_MS = 300_000;
 
 /** worker 内 wiki_write 的写锁等待上限：超时放弃这一轮，下一轮再判。 */
 export const WIKI_WORKER_LOCK_TIMEOUT_MS = 5_000;
@@ -88,7 +88,7 @@ export interface MaintenanceSignals {
   lintIssues: LintIssue[];
 }
 
-export interface MaintenanceDecision {
+interface MaintenanceDecision {
   /** 增量编译（只含本次要处理的 raw）。 */
   ingest?: { added: string[]; removed: string[] };
   /** 交给 worker 修的体检问题。 */

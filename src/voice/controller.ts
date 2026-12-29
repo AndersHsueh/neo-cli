@@ -22,7 +22,7 @@ import { checkVoiceAvailability } from "./availability.ts";
 import { startRecording, cleanupAudio, type RecordingHandle } from "./recorder.ts";
 import { transcribeAudio } from "./transcribe.ts";
 
-export type VoiceState = "disabled" | "armed" | "recording" | "transcribing";
+type VoiceState = "disabled" | "armed" | "recording" | "transcribing";
 
 export interface VoiceDeps {
   cfg: VoiceConfig;

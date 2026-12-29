@@ -140,7 +140,7 @@ export interface CwdSwitchDeps {
   onStatusLineRefresh?: () => void;
 }
 
-export type CwdSwitchResult =
+type CwdSwitchResult =
   | { ok: true; cwd: string; unchanged: boolean; warnings?: string[]; clearedAdditionalDirs?: string[] }
   | { ok: false; error: string };
 

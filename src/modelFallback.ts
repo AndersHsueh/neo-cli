@@ -34,7 +34,7 @@ export interface ModelFallbackEvent {
   attempts: FallbackFailure[];
 }
 
-export interface ModelFallbackOptions {
+interface ModelFallbackOptions {
   /** 会话共享配置对象；只在完整响应成功后原地提交目标。 */
   cfg: Config;
   /** 有序备用链（不含当前主模型）。 */

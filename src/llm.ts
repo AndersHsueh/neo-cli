@@ -116,7 +116,7 @@ function buildBody(cfg: Config, messages: Message[], tools: ToolSpec[], stream: 
 /* 协议选择                                                            */
 /* ------------------------------------------------------------------ */
 
-export interface Endpoint {
+interface Endpoint {
   proto: ProviderType;
   baseUrl: string;
 }

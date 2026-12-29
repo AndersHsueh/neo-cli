@@ -31,7 +31,7 @@ import { SESSION_START_SOURCES } from "../hooks/index.ts";
 import type { Agent } from "./loop.ts";
 
 /** 一次生命周期 hook 调用的结果。 */
-export interface LifecycleHookResult {
+interface LifecycleHookResult {
   /** 是否要求阻断（SessionStart 恒为 false —— 失败只诊断）。 */
   blocked: boolean;
   /** 阻断原因 / 诊断文本。 */

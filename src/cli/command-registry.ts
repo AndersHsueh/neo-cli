@@ -10,7 +10,7 @@
  */
 import type { CommandContext } from "./commands.ts";
 
-export type CommandHandler = (line: string, ctx: CommandContext) => Promise<void>;
+type CommandHandler = (line: string, ctx: CommandContext) => Promise<void>;
 
 const handlers = new Map<string, CommandHandler>();
 

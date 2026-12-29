@@ -9,7 +9,7 @@ import { parseHooksConfig } from "./hooks/types.ts";
 import { collectEnabledPluginAssets, defaultPluginsStore } from "./plugins.ts";
 
 /** parseMcpServers 由 config.ts 注入，避免 pluginMerge ↔ config 运行时循环依赖。 */
-export type ParseMcpServers = (raw: unknown) => { servers: McpServerConfig[]; warnings: string[] };
+type ParseMcpServers = (raw: unknown) => { servers: McpServerConfig[]; warnings: string[] };
 
 /**
  * 就地合并插件资产到 cfg。调用点：loadConfig 构造 cfg 之后。

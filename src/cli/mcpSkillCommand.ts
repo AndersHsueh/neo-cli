@@ -10,7 +10,7 @@ import type { McpResourceReadResult, McpSkillInfo } from "../mcp/client.ts";
 import { buildSkillSlashPrompt } from "../skills.ts";
 import type { CommandContext } from "./commandContext.ts";
 
-export type McpSkillEntry = McpSkillInfo & { server: string };
+type McpSkillEntry = McpSkillInfo & { server: string };
 
 function skillList(ctx: CommandContext): McpSkillEntry[] {
   if (ctx.cfg.safeMode) return [];

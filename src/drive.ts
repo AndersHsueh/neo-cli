@@ -16,7 +16,7 @@
 import { fitAfterPrefix } from "./ui/theme.ts";
 
 /** 完成判定的来源：verified = 检查命令 exit 0；model = 模型判断（issue #50）。 */
-export type DriveSource = "verified" | "model";
+type DriveSource = "verified" | "model";
 
 export interface DriveSpec {
   /** 完成条件：一条 shell 命令，退出码 0 = 达成。空串 = 没有检查命令（只靠 judge）。 */
@@ -29,7 +29,7 @@ export interface DriveSpec {
   maxRounds: number;
 }
 
-export type DriveStatus = "running" | "done" | "exhausted" | "stopped";
+type DriveStatus = "running" | "done" | "exhausted" | "stopped";
 
 export interface DriveCheckResult {
   ok: boolean;
@@ -57,7 +57,7 @@ export interface DriveState {
   lastJudgeNote: string | null;
 }
 
-export interface DriveOutcome {
+interface DriveOutcome {
   action: "none" | "done" | "continue" | "exhausted" | "skipped" | "idle-stop";
   state: DriveState | null;
 }
@@ -96,7 +96,7 @@ export interface DriveDeps {
   onEnd?: (state: DriveState, action: DriveOutcome["action"]) => void;
 }
 
-export const DEFAULT_DRIVE_MAX_ROUNDS = 5;
+const DEFAULT_DRIVE_MAX_ROUNDS = 5;
 /** 连续多少轮没有工具调用就暂停（防空转烧钱）。 */
 export const DRIVE_IDLE_LIMIT = 2;
 /** 模型判断连续失败多少次就暂停（issue #50，PRD §2.2）。 */

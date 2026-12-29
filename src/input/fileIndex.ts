@@ -17,7 +17,7 @@ export interface RunOutput {
   stdout: string;
 }
 
-export interface FileIndexOptions {
+interface FileIndexOptions {
   cwd: string;
   /**
    * #63：额外工作根（按加入顺序）。主根文件仍是主根相对路径；额外根文件写成相对主根
@@ -38,8 +38,8 @@ export interface FileIndexOptions {
   walk?: (cwd: string, limit: number) => string[];
 }
 
-export const DEFAULT_FILE_LIMIT = 20_000;
-export const DEFAULT_INDEX_TTL_MS = 5_000;
+const DEFAULT_FILE_LIMIT = 20_000;
+const DEFAULT_INDEX_TTL_MS = 5_000;
 
 /** 回退遍历时整体跳过的目录名。 */
 const SKIP_DIRS = new Set([
@@ -61,7 +61,7 @@ const SKIP_DIRS = new Set([
 const MAX_WALK_DEPTH = 12;
 
 /** 默认同步 git 调用（仅测试/兜底用）：失败返回 ok=false，由调用方回退。 */
-export function defaultRun(args: string[], cwd: string): RunOutput {
+function defaultRun(args: string[], cwd: string): RunOutput {
   try {
     const res = Bun.spawnSync(args, { cwd, stdout: "pipe", stderr: "ignore" });
     const stdout = new TextDecoder().decode(res.stdout ?? new Uint8Array());
@@ -76,7 +76,7 @@ export function defaultRun(args: string[], cwd: string): RunOutput {
  * 为什么必须异步：`git ls-files` 在 2 万文件仓库实测 75ms，同步会卡住 Tab 按键
  * （simplify 效率审查的 critical）。异步后按键路径只剩缓存读取（~1µs）。
  */
-export async function defaultRunAsync(args: string[], cwd: string): Promise<RunOutput> {
+async function defaultRunAsync(args: string[], cwd: string): Promise<RunOutput> {
   try {
     const proc = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "ignore" });
     const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
@@ -90,7 +90,7 @@ export async function defaultRunAsync(args: string[], cwd: string): Promise<RunO
  * git 清单（NUL 分隔，路径含空格不会裂）。返回 null 表示「git 路径不可用」，
  * 包括失败与空输出两种情况 —— 空输出在非空仓库里没有意义，回退更安全。
  */
-export function listFromGit(
+function listFromGit(
   cwd: string,
   limit: number,
   run: (args: string[], cwd: string) => RunOutput = defaultRun,
@@ -107,7 +107,7 @@ function splitGitOutput(stdout: string, limit: number): string[] | null {
 }
 
 /** 异步版 listFromGit（生产路径）。 */
-export async function listFromGitAsync(
+async function listFromGitAsync(
   cwd: string,
   limit: number,
   runAsync: (args: string[], cwd: string) => Promise<RunOutput> = defaultRunAsync,

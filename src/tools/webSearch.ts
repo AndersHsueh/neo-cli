@@ -10,7 +10,7 @@
 import { ToolError, type ToolCtx, type ToolImpl } from "./types.ts";
 import { codePointToString, NAMED_ENTITIES } from "./entities.ts";
 
-export interface SearchResult {
+interface SearchResult {
   title: string;
   url: string;
   snippet: string;

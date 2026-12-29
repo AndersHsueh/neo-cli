@@ -18,7 +18,7 @@ import { fitAfterPrefix } from "../ui/theme.ts";
  */
 
 /** 进程还活着就是 running。前台等过用 `promoted`，不用另一个生命周期态。 */
-export type ShellStatus = "running" | "exited" | "killed";
+type ShellStatus = "running" | "exited" | "killed";
 
 export interface ShellJobView {
   id: string;
@@ -58,7 +58,7 @@ interface Job {
   done: Promise<{ code: number }>;
 }
 
-export interface BackgroundShellOptions {
+interface BackgroundShellOptions {
   /** 同时保留的后台命令上限（默认 5）；前台超时转入也受此限制。 */
   max?: number;
   /** stdout/stderr 各保留的最大字符数（默认 64k，只留尾部）。 */
@@ -66,7 +66,7 @@ export interface BackgroundShellOptions {
   now?: () => number;
 }
 
-export const DEFAULT_SHELL_MAX = 5;
+const DEFAULT_SHELL_MAX = 5;
 const DEFAULT_KEEP_CHARS = 64 * 1024;
 
 export class BackgroundShells {

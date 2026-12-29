@@ -15,9 +15,9 @@ import { dirname, join } from "node:path";
 
 import { defaultExec, type WorktreeDeps } from "./worktree.ts";
 
-export const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
+const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
 
-export interface WorktreeIncludeResult {
+interface WorktreeIncludeResult {
   /** 实际拷过去的相对路径（主仓根相对）。 */
   copied: string[];
   /** 每个失败文件一条（含路径与原因）。 */

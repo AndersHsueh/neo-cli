@@ -10,11 +10,11 @@ import { isRecallMessage } from "../memory/port.ts";
 import { truncateArgs } from "./render.ts";
 
 /** 压缩后保留的近期原文条数（上限）。最近的路径/命令/错误细节靠它活着。 */
-export const COMPACT_KEEP_TAIL = 6;
+const COMPACT_KEEP_TAIL = 6;
 /** 喂给摘要器的单条消息字符上限。旧的 160 字符会砍掉路径、命令与错误栈。 */
-export const COMPACT_MSG_CHAR_CAP = 2_000;
+const COMPACT_MSG_CHAR_CAP = 2_000;
 /** 摘要器输入总字符上限，防止一次压缩把窗口再撑爆。 */
-export const COMPACT_INPUT_CHAR_CAP = 60_000;
+const COMPACT_INPUT_CHAR_CAP = 60_000;
 
 export interface CompactionPlan {
   /** 将被摘要替换的较早消息。 */

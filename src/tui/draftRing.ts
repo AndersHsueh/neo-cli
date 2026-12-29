@@ -9,9 +9,9 @@
  */
 
 /** 会话内最多保留几份被 Ctrl+C 清掉的草稿。 */
-export const DRAFT_RING_LIMIT = 10;
+const DRAFT_RING_LIMIT = 10;
 
-export interface DraftSnapshot {
+interface DraftSnapshot {
   text: string;
   cursor: number;
   attachments: unknown[];

@@ -15,7 +15,7 @@ import { copyWorktreeInclude } from "./worktreeInclude.ts";
 import { existsSync, statSync } from "node:fs";
 import { canonicalize, createFreshWorktree, detectRepo, isDirty, removeWorktree, worktreeBranch } from "./worktree.ts";
 
-export type SubagentIsolation = "worktree";
+type SubagentIsolation = "worktree";
 
 /** 校验 isolation 取值：缺省/空 → undefined；"worktree" → "worktree"；其它 → 错误文案。 */
 export function normalizeIsolation(raw: unknown): { ok: true; value?: SubagentIsolation } | { ok: false; error: string } {
@@ -79,7 +79,7 @@ export function finishSubagentWorktree(wt: SubagentWorktree, completed: boolean)
 }
 
 /** /tasks chat：该任务隔离树已不存在时的规定文案。 */
-export function missingIsolationWorktreeNotice(name: string, path: string): string {
+function missingIsolationWorktreeNotice(name: string, path: string): string {
   return `该任务的 worktree ${name}（${path}）已不存在，续聊在当前目录进行`;
 }
 

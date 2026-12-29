@@ -76,7 +76,7 @@ export function snapshotOldText(path: string): string | null {
 }
 
 /** 写作类工具的 `tool_call` 通知体（PRD §2.9）。 */
-export interface ToolCallStart {
+interface ToolCallStart {
   toolCallId: string;
   title: string;
   name: string;
@@ -100,7 +100,7 @@ export function toolCallStartOf(data: ToolStartEventData, cwd: string): ToolCall
 }
 
 /** 写作类工具的 `tool_call_update` 通知体（PRD §2.10：diff + locations）。 */
-export interface ToolCallEnd {
+interface ToolCallEnd {
   toolCallId: string;
   status: ToolCallStatus;
   content?: ToolCallContent[];

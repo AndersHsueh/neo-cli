@@ -34,19 +34,19 @@ export const DOCTOR_OK_EXIT = 0;
 export const DOCTOR_USAGE_EXIT = 2;
 
 /** CLI 不实时连接 MCP 时的说明（避免挂起）。 */
-export const MCP_CLI_NO_CONNECT_NOTE =
+const MCP_CLI_NO_CONNECT_NOTE =
   "CLI 未尝试实时连接 MCP（避免挂起）；交互会话里的 /doctor 会使用已加载的 MCP 状态。";
 
-export type DoctorSeverity = "error" | "warning" | "info";
+type DoctorSeverity = "error" | "warning" | "info";
 
-export interface DoctorFinding {
+interface DoctorFinding {
   severity: DoctorSeverity;
   problem: string;
   location: string;
   advice: string;
 }
 
-export interface DoctorReport {
+interface DoctorReport {
   settingsPath: string | null;
   /** null = 未找到文件；true/false = 找到后是否可解析为 JSON 对象。 */
   settingsParseable: boolean | null;
@@ -56,7 +56,7 @@ export interface DoctorReport {
   summary: string[];
 }
 
-export interface RunDoctorOptions {
+interface RunDoctorOptions {
   cwd?: string;
   safeMode?: boolean;
   env?: NodeJS.ProcessEnv;
@@ -68,14 +68,14 @@ export interface RunDoctorOptions {
   mcpStates?: McpServerState[];
 }
 
-export type SecretStatus = "present" | "missing";
+type SecretStatus = "present" | "missing";
 
 /** 只回答密钥是否存在，绝不回显原文。 */
 export function maskSecretStatus(value: string | null | undefined): SecretStatus {
   return value != null && value.trim() !== "" ? "present" : "missing";
 }
 
-export function formatSecretLabel(status: SecretStatus): string {
+function formatSecretLabel(status: SecretStatus): string {
   return status === "present" ? "已配置（***）" : "缺失";
 }
 
@@ -171,7 +171,7 @@ export function formatDoctorReport(report: DoctorReport): string {
   return lines.join("\n").trimEnd() + "\n";
 }
 
-export function doctorUsageError(args: Args): string | null {
+function doctorUsageError(args: Args): string | null {
   if (args.rest[0] !== "doctor") return null;
   if (args.rest.length > 1) {
     return `neo doctor 不接受额外参数（收到 ${args.rest.slice(1).join(" ")}）`;

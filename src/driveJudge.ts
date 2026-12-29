@@ -10,7 +10,7 @@ import type { Config } from "./config.ts";
 import type { JudgeInput, JudgeResult } from "./drive.ts";
 import type { StreamResult } from "./llm.ts";
 
-export interface JudgeDeps {
+interface JudgeDeps {
   /** 当前配置（取 contextWindow 与模型）。 */
   cfg: Config;
   /** 流式函数（交互用 agent.injectedStreamFn ?? chatStream；-p 同）。 */

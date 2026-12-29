@@ -17,38 +17,38 @@
  */
 
 /** `/loop` 定时器：退出前必须停，否则残留在进程退出路径上。 */
-export interface DisposableLoop {
+interface DisposableLoop {
   dispose(): void;
 }
 
 /** 自动续跑（`/drive`）：退出前必须停，否则还会往已退出的会话里排轮。 */
-export interface StoppableDrive {
+interface StoppableDrive {
   stop(): void;
 }
 
 /** 后台子代理任务表（issue #16）。 */
-export interface CancellableTasks {
+interface CancellableTasks {
   cancelAll(): void;
 }
 
 /** 后台长驻 shell（issue #28）。 */
-export interface KillableShells {
+interface KillableShells {
   killAll(): void;
 }
 
 /** 事件驱动监视（issue #87）：先停注入，再按进程组杀掉。 */
-export interface StoppableMonitors {
+interface StoppableMonitors {
   stopInjection(): void;
   killAll(): void;
 }
 
 /** 语言服务器（issue #23）。 */
-export interface ClosableLspServers {
+interface ClosableLspServers {
   closeAll(): void;
 }
 
 /** MCP 客户端（v0.1.x）。 */
-export interface ClosableMcp {
+interface ClosableMcp {
   closeAll(): void;
 }
 

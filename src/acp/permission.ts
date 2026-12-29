@@ -30,9 +30,9 @@ export interface PermissionUi {
   request(params: RequestPermissionRequest): Promise<RequestPermissionResponse>;
 }
 
-export type PermissionOutcome = "allow" | "deny" | "cancel";
+type PermissionOutcome = "allow" | "deny" | "cancel";
 
-export interface PermissionBridgeOptions {
+interface PermissionBridgeOptions {
   /** 初始权限模式。会话中途切换走 `setMode()`，不要再改这个字段。 */
   mode: PermissionMode;
   /** 编辑器 UI；null = 客户端不支持，全部回退 settings。 */
@@ -49,7 +49,7 @@ export interface PermissionBridgeOptions {
 
 const DEFAULT_TIMEOUT_MS = 300_000;
 
-export interface PermissionBridge {
+interface PermissionBridge {
   /** 判定一次工具调用能不能执行。`toolCall` 是给编辑器看的上下文。 */
   ask(
     tool: string,

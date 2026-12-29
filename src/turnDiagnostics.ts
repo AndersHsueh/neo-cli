@@ -25,7 +25,7 @@ export interface LastTurnMeta {
   completionTokens?: number;
 }
 
-export interface TurnLogEntry {
+interface TurnLogEntry {
   version: 1;
   ts: string;
   sessionId: string;
@@ -48,7 +48,7 @@ export interface TurnLogEntry {
   compaction?: { before: number; after: number };
 }
 
-export interface TurnLogInput {
+interface TurnLogInput {
   sessionId: string;
   turn: number;
   provider: string;

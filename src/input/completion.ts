@@ -22,7 +22,7 @@ export interface CommandEntry {
   description: string;
 }
 
-export interface TriggerContext {
+interface TriggerContext {
   kind: "file" | "command";
   /** 需要被替换的原文片段（含 `@` 或 `/`）。 */
   token: string;
@@ -32,7 +32,7 @@ export interface TriggerContext {
   start: number;
 }
 
-export interface McpCompletionResource {
+interface McpCompletionResource {
   server?: string;
   uri: string;
   name?: string;
@@ -40,7 +40,7 @@ export interface McpCompletionResource {
   mimeType?: string;
 }
 
-export interface CompleteInput {
+interface CompleteInput {
   files: string[];
   commands: CommandEntry[];
   limit?: number;
@@ -54,7 +54,7 @@ export interface CompleteInput {
   };
 }
 
-export type CandidateHintKind = "file" | "command" | "resource" | "mcp-server" | "mixed";
+type CandidateHintKind = "file" | "command" | "resource" | "mcp-server" | "mixed";
 
 export interface CompleteResult {
   /** 替换用的完整候选（含 `@` / `/` 前缀）。 */
@@ -325,7 +325,7 @@ export function stripTrailingPunct(s: string): string {
 }
 
 /** 补全插入结果：替换 token 后的整行 + 新光标位置。 */
-export interface AppliedCompletion {
+interface AppliedCompletion {
   line: string;
   cursor: number;
 }

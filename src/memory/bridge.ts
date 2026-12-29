@@ -26,9 +26,9 @@ import {
 import { readAudit } from "./journal.ts";
 import { USER_FACT_HEADING, USER_INFER_HEADING } from "./merge.ts";
 
-export type MemorySessionMode = "interactive" | "oneshot";
+type MemorySessionMode = "interactive" | "oneshot";
 
-export interface MemoryBridgeOptions {
+interface MemoryBridgeOptions {
   cfg: Config;
   cwd: string;
   sessionId: string;

@@ -17,7 +17,7 @@ import { isRecallMessage } from "../memory/port.ts";
 import type { Message, StreamResult, Usage } from "../llm.ts";
 import { advisorSystemPrompt } from "../prompt/advisor.ts";
 
-export interface AdvisorConsultInput {
+interface AdvisorConsultInput {
   /** 主会话 messages 活引用；内部会浅拷贝并滤 recall。 */
   messages: readonly Message[];
   /** 主 cfg；内部浅拷贝后按顾问绑定改路由。 */
@@ -35,7 +35,7 @@ export interface AdvisorConsultInput {
   ) => Promise<StreamResult>;
 }
 
-export interface AdvisorConsultResult {
+interface AdvisorConsultResult {
   text: string;
   usage: Usage | null;
   ok: boolean;
@@ -57,7 +57,7 @@ export function trimAdvisorTranscript(
 }
 
 /** 按顾问绑定浅拷贝一份 cfg（不污染主路由）。 */
-export function advisorCfgOf(mainCfg: Config, advisor: AdvisorConfig): Config {
+function advisorCfgOf(mainCfg: Config, advisor: AdvisorConfig): Config {
   const cfg: Config = {
     ...mainCfg,
     providers: mainCfg.providers,

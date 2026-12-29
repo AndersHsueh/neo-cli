@@ -10,11 +10,11 @@
  */
 
 /** 撤销栈深度：够覆盖「手滑删了一段又改了几句」，又不至于把整场会话留在内存里。 */
-export const UNDO_LIMIT = 100;
+const UNDO_LIMIT = 100;
 /** kill ring 深度。 */
-export const KILL_RING_LIMIT = 30;
+const KILL_RING_LIMIT = 30;
 
-export interface BufSnapshot {
+interface BufSnapshot {
   text: string;
   cursor: number;
 }

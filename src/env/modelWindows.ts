@@ -344,10 +344,10 @@ export function mergeModelCapabilities(
 }
 
 /** 数值缺失时的占位（与窗口行既有文案一致）。 */
-export const UNKNOWN_LABEL = "未知";
+const UNKNOWN_LABEL = "未知";
 
 /** 三态能力 → 展示文案（全文统一：是/否/未知）。 */
-export function formatCapabilityFlag(v: CapabilityFlag | undefined): string {
+function formatCapabilityFlag(v: CapabilityFlag | undefined): string {
   if (v === true) return "是";
   if (v === false) return "否";
   return UNKNOWN_LABEL;
@@ -360,7 +360,7 @@ function formatTokens(v: number | null | undefined): string {
 }
 
 /** 当前 provider 在 settings 里手写的能力声明（未填 = undefined）。 */
-export function manualCapabilitiesOf(cfg: Config): {
+function manualCapabilitiesOf(cfg: Config): {
   vision?: boolean;
   tools?: boolean;
   reasoning?: boolean;
@@ -391,7 +391,7 @@ function declaredOutputLimit(
 }
 
 /** 一个模型的五项能力展示值（全部已归一成可打印字符串）。 */
-export interface ModelCapabilityView {
+interface ModelCapabilityView {
   contextWindow: string;
   maxOutputTokens: string;
   vision: string;

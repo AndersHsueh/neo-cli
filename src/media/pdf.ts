@@ -24,20 +24,20 @@ export const MAX_TEXT_PAGES = 10;
 export const MAX_PAGES_PER_READ = 20;
 
 /** 页渲染分辨率（dpi）。100 dpi 对 A4 约 827×1169，模型可读且字节可控。 */
-export const RENDER_DPI = 100;
+const RENDER_DPI = 100;
 
 /** 外部命令执行结果（runner 抽象的最小面）。 */
-export interface CmdResult {
+interface CmdResult {
   ok: boolean;
   /** stdout 原始字节（文本提取用 utf8 解；渲染路径不用）。 */
   stdout: Buffer;
   stderr: string;
 }
 
-export type CmdRunner = (cmd: string, args: string[]) => CmdResult;
+type CmdRunner = (cmd: string, args: string[]) => CmdResult;
 
 /** 默认 runner：spawnSync，返回码非 0 即失败。 */
-export const defaultRunner: CmdRunner = (cmd, args) => {
+const defaultRunner: CmdRunner = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: "buffer" as const });
   return {
     ok: r.status === 0,
@@ -54,7 +54,7 @@ export function isPdfPath(path: string): boolean {
  * PDF 页数：优先取页面树根的 /Count；取不到就数 /Type /Page 对象（不含 /Pages）。
  * 解析失败返回 null —— 调用方按「未知页数」处理，不猜。
  */
-export function pdfPageCount(buf: Buffer): number | null {
+function pdfPageCount(buf: Buffer): number | null {
   const s = buf.toString("latin1");
   // 1) /Type /Pages ... /Count N：取所有 Count 的最大值近似页面树根
   const counts = [...s.matchAll(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)/g)].map((m) => Number(m[1]));
@@ -66,7 +66,7 @@ export function pdfPageCount(buf: Buffer): number | null {
   return pages > 0 ? pages : null;
 }
 
-export function pdfPageCountOfFile(path: string): number | null {
+function pdfPageCountOfFile(path: string): number | null {
   try {
     return pdfPageCount(readFileSync(path));
   } catch {
@@ -187,13 +187,13 @@ export function pdfExtractText(
   return { ok: true, text: `PDF ${path}（${label}）文本层：\n\n${text}` };
 }
 
-export interface PdfPageRender {
+interface PdfPageRender {
   ok: true;
   /** 渲染出的 PNG（按页序）。dataUrl 供 image_url 通道使用。 */
   pages: { page: number; dataUrl: string; bytes: number }[];
   note: string;
 }
-export type PdfRenderResult = PdfPageRender | { ok: false; reason: string };
+type PdfRenderResult = PdfPageRender | { ok: false; reason: string };
 
 /** 判断 stderr 是否是「命令不存在」（ENOENT / not found / not recognized）。 */
 function isMissingTool(stderr: string): boolean {

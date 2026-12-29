@@ -15,7 +15,7 @@ import { resolveProjectMemoryLayout, resolveUserWikiLayout, userWikiRoot } from 
 import { todayStamp, writeAtomic } from "../wiki/write.ts";
 import { MemoryError } from "./types.ts";
 
-export type MemoryScope = "project" | "user";
+type MemoryScope = "project" | "user";
 
 /* ------------------------------------------------------------------ */
 /* 根目录                                                              */

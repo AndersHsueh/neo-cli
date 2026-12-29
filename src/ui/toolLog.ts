@@ -25,9 +25,9 @@ import {
 /** 内存里保留的调用条数（只存引用，不复制正文；20 条 × 上游限流后的输出）。 */
 export const MAX_TOOL_HISTORY = 20;
 /** `/last` 默认展示的行数。 */
-export const LAST_MAX_LINES = 40;
+const LAST_MAX_LINES = 40;
 /** 紧凑模式失败详情最多补几行（失败罕见，信息量最大）。 */
-export const FAILURE_DETAIL_LINES = 3;
+const FAILURE_DETAIL_LINES = 3;
 
 export interface ToolCallRecord {
   name: string;
@@ -116,7 +116,7 @@ export function summarizeFailure(
   return { tail: `错误: ${cleaned}${exitTag}`, detail };
 }
 
-export interface OutputLinesOptions {
+interface OutputLinesOptions {
   maxLines: number;
   width: number;
   /** 每行前缀，例如 "│ " / "  │ "。 */
